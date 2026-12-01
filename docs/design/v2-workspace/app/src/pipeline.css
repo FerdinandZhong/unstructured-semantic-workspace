@@ -24,6 +24,9 @@
 .pf-seg button.on { background: var(--soft); color: var(--accent); font-weight: 600; }
 .button.small { padding: 5px 10px; font-size: 12px; min-height: 0; }
 .pf-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* The record role of a link: a quiet labelled select at the end of the action row. */
+.pf-role { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; font-size: 12px; color: #586275; white-space: nowrap; }
+.pf-role select { font: inherit; font-size: 12px; padding: 4px 24px 4px 8px; border: 1px solid #d6dce8; border-radius: 7px; background-color: white; color: inherit; }
 
 /* Tags: small, square-ish, pastel; colour means state. */
 .pf-tag { display: inline-block; font-size: 11px; line-height: 1; padding: 4px 7px; border-radius: 4px; background: #f0f2f6; color: #4a5568; white-space: nowrap; font-weight: 500; }
@@ -66,6 +69,37 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-editor label { display: grid; gap: 3px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .pf-editor select, .pf-editor input { font: inherit; font-size: 13px; font-weight: 400; padding: 6px 8px; border: 1px solid #d6dce8; border-radius: 6px; min-width: 0; width: 100%; }
 .pf-editor-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* A cut table or form shown whole (OF-45): each cell is its passage; selecting one opens its links under the table, in the same box. */
+.pf-group { min-width: 0; }
+.pf-group-head { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: baseline; font-size: 13px; }
+.pf-legend { display: inline-flex; gap: 12px; font-size: 11px; color: var(--muted); }
+.pf-legend > span { display: inline-flex; gap: 5px; align-items: center; }
+.pf-legend .pf-cell-mark { display: inline-block; transform: none; }
+/* A wide table scrolls in its own box; a shadow at either edge shows there is more. */
+.pf-scroll { overflow-x: auto; min-width: 0;
+  background: linear-gradient(to right, white 30%, rgba(255,255,255,0)) left center / 32px 100% no-repeat local,
+    linear-gradient(to left, white 30%, rgba(255,255,255,0)) right center / 32px 100% no-repeat local,
+    linear-gradient(to right, rgba(20,30,48,.13), rgba(20,30,48,0)) left center / 10px 100% no-repeat scroll,
+    linear-gradient(to left, rgba(20,30,48,.13), rgba(20,30,48,0)) right center / 10px 100% no-repeat scroll; }
+.pf-group table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pf-group th, .pf-group td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.pf-group th { white-space: nowrap; color: var(--muted); font-weight: 600; }
+.pf-group tbody th, .pf-group tfoot th { font-weight: 500; }
+.pf-group th .pf-cell { color: inherit; font-weight: inherit; }
+.pf-group th.num, .pf-group td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pf-group [data-passage-table] td:not(.num):not(.pf-nowrap) { min-width: 12em; }
+.pf-group [data-passage-form] th { width: 1%; }
+.pf-group td.pf-nowrap { white-space: nowrap; }
+.pf-group tbody tr:last-child > * { border-bottom: 0; }
+.pf-group tfoot > tr > * { border-bottom: 0; border-top: 1px solid #d6dce8; }
+.pf-cell-detail { border-top: 1px solid var(--line); padding-top: 10px; display: grid; gap: 8px; min-width: 0; }
+.pf-cell-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.pf-cell { display: inline-flex; align-items: baseline; gap: 6px; background: none; border: 0; border-radius: 5px; padding: 3px 6px; margin: -3px -6px; font: inherit; color: var(--ink); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pf-cell:hover { background: #f3f5f9; }
+.pf-cell[aria-pressed="true"] { background: var(--soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.pf-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pf-cell-mark { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1px solid #9aa3b5; transform: translateY(-1px); }
+.pf-cell-mark.linked { background: var(--accent); border-color: var(--accent); }
 
 .pf-card { background: white; border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; min-width: 0; }
 .pf-card-head { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; }
@@ -154,10 +188,14 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-conclusion { margin: 0; }
 .pf-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
 .pf-two h3 { font-size: 12px; margin: 0 0 8px; color: #4a5568; }
-.pf-facts, .pf-citations { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.pf-two > section { min-width: 0; }
+.pf-facts, .pf-citations { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .pf-facts li { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 4px; }
 .pf-fact-head { display: flex; justify-content: space-between; gap: 10px; }
-.pf-fact-head strong { font-variant-numeric: tabular-nums; font-size: 15px; }
+.pf-fact-head strong { font-variant-numeric: tabular-nums; font-size: 15px; overflow-wrap: anywhere; }
+.pf-fact-head span { flex: 1 1 50%; min-width: 0; }
+.pf-fact-head strong { max-width: 60%; text-align: right; }
+.pf-fact-head .pf-fact-long { font-size: 12px; font-weight: 500; }
 .pf-facts pre { white-space: pre-wrap; font-size: 11px; background: #f3f5f9; padding: 8px; border-radius: 6px; overflow-x: auto; }
 .pf-citations blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--accent); background: #fafbfd; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pf-cite-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; margin-top: 4px; color: var(--muted); }
@@ -253,7 +291,8 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-suggest p { margin: 0; flex: 1 1 320px; }
 .pf-write-parts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 12px; align-items: start; }
 .pf-write-part { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.pf-write-part p { margin: 0; font-size: 13px; }
+.pf-write-part { grid-template-columns: minmax(0, 1fr); }
+.pf-write-part p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
 .pf-spark summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--accent); }
 .pf-spark { display: grid; gap: 6px; grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .pf-spark > * { min-width: 0; }
@@ -326,7 +365,16 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-reply > * { min-width: 0; }
 .pf-reply > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .pf-reply.pending { gap: 8px; }
-.pf-elapsed-line { display: flex; gap: 6px; align-items: baseline; }
+.pf-elapsed-line { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.pf-rail-group { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+/* the step rail: one tick per agent step that ran, out of the cap; the newest tick breathes while the step runs */
+.pf-rail { display: inline-flex; gap: 2px; flex: none; max-width: 100%; }
+.pf-rail i { width: 5px; height: 12px; border-radius: 1.5px; background: #e3e7ef; }
+.pf-rail i.on { background: #9fb3e6; }
+.pf-rail i.now { background: var(--accent); animation: pf-tick 1.4s ease-in-out infinite; }
+@keyframes pf-tick { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .pf-rail i.now { animation: none; } }
+.pf-rail-count { font-variant-numeric: tabular-nums; color: #4a5568; }
 
 /* composer: centred when empty, docked at the bottom of the viewport after the first message */
 .pf-composer { display: grid; gap: 8px; }
@@ -370,6 +418,17 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-isteps-live li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
 .pf-isteps-live li.done, .pf-isteps-live li.running { color: var(--ink); }
 .pf-isteps-live li.running .pf-ist-title { font-weight: 600; }
+.pf-isteps-live li { flex-wrap: wrap; }
+.pf-ist-log { flex-basis: 100%; list-style: none; margin: -2px 0 2px; padding: 0 0 0 24px; display: grid; gap: 2px; min-width: 0; }
+.pf-ist-log li { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 0; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.pf-ist-log li > span:first-child { flex: none; margin-right: 6px; color: #b4bccb; }
+.pf-ist-act { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pf-ist-count { flex: none; white-space: pre; }
+.pf-ist-log li.running { color: var(--accent); }
+.pf-ist-log li.running .pf-ist-act { animation: pf-act 1.4s ease-in-out infinite; }
+.pf-ist-log li.pf-ist-earlier { padding-left: 17px; font-size: 12px; opacity: .8; }
+@keyframes pf-act { 50% { opacity: .6; } }
+@media (prefers-reduced-motion: reduce) { .pf-ist-log li.running .pf-ist-act { animation: none; } }
 .pf-ist-icon { width: 16px; height: 16px; display: grid; place-items: center; flex: none; font-size: 11px; font-weight: 700; color: var(--green);
   border-radius: 50%; }
 .pf-isteps-live li.waiting .pf-ist-icon { border: 1.5px solid #cfd5df; width: 12px; height: 12px; }
@@ -452,3 +511,143 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .e360-cites .pf-chip { font-size: 11px; padding: 2px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none; cursor: default; }
 .e360-cites a.pf-chip { cursor: pointer; color: var(--accent); }
 .e360-items .pf-link-button { justify-self: start; }
+
+/* One uploaded file. */
+.pf-upload-title { margin: 0; font-size: 16px; overflow-wrap: anywhere; min-width: 0; flex: 1 1 260px; }
+.pf-upload-run { display: grid; gap: 10px; padding: 14px 16px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+.pf-upload-status { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font-size: 13px; }
+.pf-upload-status p { margin: 0; }
+.pf-upload-status b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.pf-upload-run progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 8px; border: 0; border-radius: 999px; overflow: hidden; background: #dfe7f5; }
+.pf-upload-run progress::-webkit-progress-bar { background: #dfe7f5; border-radius: 999px; }
+.pf-upload-run progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width .5s ease-out; }
+.pf-upload-run progress::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
+.pf-upload-run progress:indeterminate { background: linear-gradient(90deg, #dfe7f5 30%, var(--accent) 50%, #dfe7f5 70%) 0 0 / 200% 100%; animation: pf-upload-wait 1.4s linear infinite; }
+.pf-upload-run progress:indeterminate::-webkit-progress-bar { background: transparent; }
+@keyframes pf-upload-wait { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .pf-upload-run progress:indeterminate { animation: none; } .pf-upload-run progress::-webkit-progress-value { transition: none; } }
+.pf-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; margin: 0; }
+.pf-kpis div { background: #fafbfd; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.pf-kpis dt { font-size: 11px; font-weight: 600; color: var(--muted); }
+.pf-kpis dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pf-confirm { display: grid; gap: 10px; padding: 12px 14px; background: var(--soft); border-radius: 8px; }
+.pf-confirm p { margin: 0; font-size: 13px; }
+.pf-confirm p.pf-muted { font-size: 12px; }
+.pf-open { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; font-weight: 600; cursor: pointer; width: fit-content; max-width: 100%; }
+.pf-open input { margin: 2px 0 0; width: 16px; height: 16px; flex: none; accent-color: var(--accent); cursor: pointer; }
+.pf-open input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pf-flag { color: #7a5300; }
+
+/* Ontology tab (OF-46): entity cards as table cards; dashed = in the ontology, not bound to a table. */
+.pf-onto-info { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; justify-content: space-between; }
+.pf-swatch { display: inline-block; width: 14px; height: 10px; border: 1px solid #cfd7e6; border-top: 3px solid var(--accent); border-radius: 2px; background: white; }
+.pf-swatch.unbound, .pf-table-node.unbound { border-style: dashed; border-color: #b4bccb; border-top-color: #b4bccb; background: #fafbfd; }
+.pf-table-node.unbound { border-top-width: 3px; }
+.pf-table-node.unbound strong { color: #4a5568; }
+.pf-onto .react-flow__node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.pf-onto .react-flow__edge-textwrapper { opacity: var(--pf-edge-label, 0); }
+.pf-onto .react-flow__edge:hover { --pf-edge-label: 1; }
+.pf-onto-side { padding-top: 0; }
+.pf-onto-side .pf-side-head { position: sticky; top: 0; z-index: 1; background: white; padding: 14px 0 8px; border-bottom: 1px solid var(--line); }
+.pf-rels li { display: grid; gap: 2px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
+.pf-rels li:last-child { border-bottom: 0; }
+.pf-rel { margin: 0; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+.pf-rels .pf-linkish { font-size: 12px; }
+@media (min-width: 1101px) {   /* beside the canvas the panel scrolls on its own; a shadow at the bottom says there is more */
+  .pf-onto-side { background: linear-gradient(white 30%, rgba(255,255,255,0)) center top / 100% 28px no-repeat local,
+      linear-gradient(rgba(255,255,255,0), white 70%) center bottom / 100% 28px no-repeat local,
+      linear-gradient(rgba(20,30,48,.12), rgba(20,30,48,0)) center top / 100% 10px no-repeat scroll,
+      linear-gradient(rgba(20,30,48,0), rgba(20,30,48,.12)) center bottom / 100% 10px no-repeat scroll, white; }
+}
+
+/* Original beside the evidence (step 3). The pane follows the page of the passage you select. One column below 1100 px. */
+.pf-evi { display: grid; gap: 12px; min-width: 0; }
+.pf-evi-main { display: grid; gap: 10px; min-width: 0; align-content: start; container-type: inline-size; }
+.pf-original-bar { display: flex; gap: 8px; align-items: center; }
+.pf-original { display: flex; flex-direction: column; min-width: 0; height: min(70vh, 560px); background: white; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.pf-original-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: #fafbfd; }
+.pf-original-head > div { display: grid; min-width: 0; }
+.pf-original-head strong { font-size: 13px; }
+.pf-original-file { font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.pf-original-body { flex: 1; min-height: 0; display: grid; place-items: center; overflow: auto; background: #eef1f6; }
+.pf-original-body iframe { width: 100%; height: 100%; border: 0; background: white; }
+.pf-original-body img { max-width: 100%; height: auto; display: block; }
+.pf-original-body audio { width: calc(100% - 28px); }
+@media (min-width: 1100px) {
+  .pf-evi.with-original { grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr); gap: 14px; align-items: start; }
+  .pf-evi.with-original .pf-original { position: sticky; top: 12px; height: calc(100vh - 24px); max-height: 900px; }
+}
+/* Beside the pane the reading column is narrow: a passage sits over its links. */
+@container (max-width: 700px) {
+  .pf-evi-main .pf-row { grid-template-columns: minmax(0, 1fr); }
+  .pf-evi-main .pf-passage { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+.pf-passage:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pf-original-bar a.button, .pf-original-bar button { text-decoration: none; }
+
+/* Form block: Field | Value | Model field. The detail opens as a row under the clicked row. */
+.pf-mf { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pf-mf li { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pf-mf .pf-target { margin-right: 0; font-size: 12px; font-weight: 600; }
+.pf-group [data-passage-form] thead th { font-size: 11px; font-weight: 600; }
+.pf-group [data-passage-form] th { width: auto; }
+.pf-group [data-passage-form] tbody th { width: 28%; }
+.pf-group-head .pf-muted { margin-left: auto; }
+.pf-detail-row > td { padding: 0; background: #fafbfd; }
+.pf-scroll { container-type: inline-size; }
+.pf-detail-box { position: sticky; left: 0; width: min(100cqw, 100%); box-sizing: border-box; padding: 10px 8px; }
+.pf-detail-box .pf-cell-detail { border-top: 0; padding-top: 0; }
+.pf-group [data-passage-table] .pf-detail-row td:not(.num):not(.pf-nowrap) { min-width: 0; }
+.pf-showpage { margin-left: 8px; font-size: 11px; }
+.pf-showpage:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 3px; }
+
+/* Round 2: a text original, the note for an Adobe form, and the long-form toggle. */
+.pf-original.is-note, .pf-evi.with-original .pf-original.is-note { height: auto; }
+.pf-original-body.is-text, .pf-original.is-note .pf-original-body { display: block; place-items: stretch; background: white; }   /* block boxes obey justify-items too */
+.pf-original-body.is-text { overflow: hidden; }
+.pf-original-text { position: relative; height: 100%; overflow: auto; padding: 14px 16px; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.6; color: var(--ink); }
+.pf-original-text:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.pf-original-text mark { background: var(--soft); color: inherit; box-shadow: 0 0 0 2px var(--soft), inset 0 -2px 0 var(--accent); border-radius: 2px; }
+.pf-original-note { display: grid; gap: 8px; justify-items: start; padding: 16px; background: white; width: 100%; box-sizing: border-box; }
+.pf-original-note p { margin: 0; font-size: 13px; line-height: 1.5; }
+.pf-group-more { display: flex; padding: 8px 8px 2px; }
+.pf-group [data-passage-form] tbody th[title] { cursor: help; }
+
+/* Concepts step, 28 Nov 2026: the gate, the override in Approve all, and the Ontology lens (what the build added). */
+.pf-override { display: grid; gap: 6px; padding: 10px 12px; margin: 10px 0 8px; background: var(--soft); border-radius: 8px; }
+.pf-override p { margin: 0; font-size: 12px; }
+.pf-override .pf-open { font-size: 13px; }
+.pf-gate { display: grid; gap: 4px; font-size: 13px; }
+.pf-list-meta + .pf-list-meta { margin-top: 1px; }
+.pf-onto-added { display: grid; gap: 10px; min-width: 0; }
+.pf-onto-added .pf-onto-info { align-items: center; }
+.pf-downloads { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.pf-table-wrap { min-width: 0; overflow-x: auto; background: white; border: 1px solid var(--line); border-radius: 10px; }
+.pf-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.pf-table th, .pf-table td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.pf-table thead th { position: sticky; top: 0; background: #fafbfd; font-size: 11px; font-weight: 600; color: var(--muted); }
+.pf-table tbody th { font-weight: 600; }
+.pf-table tbody tr:last-child > * { border-bottom: 0; }
+.pf-table tbody tr.on { background: var(--soft); box-shadow: inset 3px 0 0 var(--accent); }
+.pf-table button:focus-visible, .pf-attach a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.pf-attach { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 0 8px 2px 0; }
+.pf-swatch.given-part { border-color: #dfe3ec; border-top-color: #c3cad8; background: #fafbfd; }
+.pf-swatch.added { border-color: var(--accent); border-top-width: 4px; background: var(--soft); }
+.pf-line { display: inline-block; width: 24px; border-top: 2.4px solid var(--accent); }
+.pf-line.structure { border-top: 1.4px dashed var(--accent); opacity: .5; }
+/* Entity cards of the added ontology: what was given stays quiet, what was added stands out. */
+.pf-table-node.given-part { border-color: #dfe3ec; border-top-color: #c3cad8; background: #fafbfd; }
+.pf-table-node.given-part strong { color: var(--muted); font-weight: 500; }
+.pf-table-node.added { border-color: var(--accent); border-top-width: 4px; background: var(--soft); box-shadow: 0 3px 10px rgba(30, 80, 200, .14); }
+.pf-table-node.added strong { color: var(--ink); }
+.pf-onto-added .react-flow__node:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+@media (max-width: 640px) {   /* a row becomes a card: no table that scrolls sideways */
+  .pf-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .pf-table, .pf-table tbody, .pf-table tr, .pf-table th, .pf-table td { display: block; }
+  .pf-table tr { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+  .pf-table tbody tr:last-child { border-bottom: 0; }
+  .pf-table th, .pf-table td { padding: 2px 0; border-bottom: 0; }
+  .pf-table td[data-label]::before { content: attr(data-label) ": "; font-size: 11px; color: var(--muted); }
+}
+@media (prefers-reduced-motion: reduce) { .pf-onto-added * { transition: none !important; animation: none !important; } }
+.pf-onto-added .pf-canvas { height: 52vh; min-height: 340px; }

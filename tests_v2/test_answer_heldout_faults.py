@@ -70,10 +70,15 @@ def test_a_stated_customer_filters_a_metric_on_its_own_table(answer_pg):
 
 
 def test_a_clarification_names_the_measure_the_question_lacks_a_parameter_for(answer_pg):
-    result = _answer(answer_pg, "How many customers do we have?", Script([plan(measure=CUSTOMERS)]))
-    assert result["status"] == "clarify" and "business date" in result["reason"]
-    assert result["definitions"] == ["financial-services:definition:finance_workbook_demo/metric/customers_on_business_date"]
+    # Changed in round 4 (24 November 2026): a business date alone is no longer asked for; the latest snapshot is used
+    # and said in a caveat. A parameter with no such default (the currency) is still named with the measure.
+    result = _answer(answer_pg, "What was the CASA transaction value?", Script([plan(measure="metric/casa_transaction_value")]))
+    assert result["status"] == "clarify" and "currency" in result["reason"]
+    assert result["definitions"] == ["financial-services:definition:finance_workbook_demo/metric/casa_transaction_value"]
     assert not result["facts"] and not result["citations"] and result["conclusion"] is None
+    dated = _answer(answer_pg, "How many customers do we have?", Script([plan(measure=CUSTOMERS)]))
+    # Changed for T1.5 (25 November 2026, user rule): what the system adds is returned under "assumed", not as a caveat.
+    assert dated["status"] == "answered" and any("latest business date" in c for c in dated.get("assumed") or [])
 
 
 class _Index:

@@ -133,14 +133,47 @@ const ICON = {done: '✓', failed: '✕', running: '', waiting: '', skipped: '�
 
 // Inline at the top of a reply, the way chat apps show their work: a live compact list while the request runs; when
 // it has finished, one line ("6 steps · 6.1 s") that opens the full list in place or in the side panel.
-export function InlineSteps({model, steps, live, onOpenPanel}) {
+// One action of the live log (GET /api/ask/progress `recent`), in the user's words: present with "…" while it runs, past
+// with its count when it is done (plan 2026-11-29 task 2). The server sends only what this reader may see.
+// [running, done, running without words, done without words, unit of the count]
+const LOG = {find_concepts: ['Looking up "{words}" in the semantic layer', 'Looked up "{words}" in the semantic layer',
+    'Looking up terms in the semantic layer', 'Looked up terms in the semantic layer', 'term'],
+  values_of: ['Reading the values of {words}', 'Read the values of {words}', 'Reading the values of a field', 'Read the values of a field', 'value'],
+  query: ['Querying the data', 'Queried the data', null, null, 'fact'], compare: ['Comparing two values', 'Compared two values'],
+  search_passages: ['Searching the documents for "{words}"', 'Searched the documents for "{words}"',
+    'Searching the documents', 'Searched the documents', 'passage'],
+  read_passage: ['Reading a passage', 'Read a passage']};
+const LOG_OF = {search_passages: ['Searching {document} for "{words}"', 'Searched {document} for "{words}"', 'Searching {document}', 'Searched {document}'],
+  read_passage: ['Reading a passage of {document}', 'Read a passage of {document}']};
+// The text of an action line and, apart, its count: only the text is cut when the line is too long.
+export function actionText(a) {
+  const done = a.state === 'done', base = LOG[a.tool];
+  if (!base) return {text: '', count: ''};
+  const label = (a.document && LOG_OF[a.tool]) || base;
+  const text = t((!a.words && label[done ? 3 : 2]) || label[done ? 1 : 0], {words: a.words || '', document: a.document || ''});
+  return {text: done ? text : text + '…', count: done && base[4] && typeof a.count === 'number' ? ` · ${plural(a.count, base[4])}` : ''};
+}
+
+// One tick per agent step that ran, out of the question's cap; the newest tick is the step running now.
+export function StepRail({count, max}) {
+  const total = Math.max(max || 0, count);
+  return <span className="pf-rail" role="img" aria-label={t('step {count} of {max}', {count, max: total})} data-step-rail>
+    {Array.from({length: total}, (_, i) => <i key={i} className={i < count - 1 ? 'on' : i === count - 1 ? 'on now' : ''} />)}</span>;
+}
+
+export function InlineSteps({model, steps, live, recent, earlier, onOpenPanel}) {
   const [open, setOpen] = useState(false);
   steps = steps || [];
   if (live) return <div className="pf-isteps live" data-steps aria-live="polite">
     {!steps.length ? <p className="pf-muted">{t("Waiting for the server's first recorded step…")}</p>
       : <ol className="pf-isteps-live">{steps.map(step => <li key={step.key} className={step.state} data-step={step.key} data-state={step.state}>
         <span className="pf-ist-icon" aria-hidden="true">{step.state === 'running' ? <span className="pf-spinner" /> : ICON[step.state]}</span>
-        <span className="pf-ist-title">{serverText(step.title)}</span><span className="pf-step-ms">{duration(step.ms)}</span></li>)}</ol>}
+        <span className="pf-ist-title">{serverText(step.title)}</span><span className="pf-step-ms">{duration(step.ms)}</span>
+        {step.state === 'running' && recent?.length > 0 && <ul className="pf-ist-log" data-action-log>
+          {earlier > 0 && <li className="pf-ist-earlier" data-earlier>{t('+{count} earlier', {count: earlier})}</li>}
+          {recent.map((a, i) => <li key={i} className={a.state} data-action={a.tool} data-state={a.state} title={actionText(a).text + actionText(a).count}>
+            <span aria-hidden="true">⎿</span><span className="pf-ist-act">{actionText(a).text}</span>
+            <span className="pf-ist-count">{actionText(a).count}</span></li>)}</ul>}</li>)}</ol>}
   </div>;
   if (!steps.length) return null;
   const total = Math.max(0, ...steps.map(step => (step.startMs ?? 0) + (step.ms ?? 0)));

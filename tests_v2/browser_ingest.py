@@ -147,6 +147,38 @@ def exercise(base):
             expect(original.locator("pre")).to_have_text(AMENDMENT.read_text().strip())
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
 
+        for width in WIDTHS:    # adding a file keeps the tab; the list pages by 10
+            page.set_viewport_size({"width": width, "height": 900})
+            visit(FACTORY)
+            page.reload()
+            rows = page.locator("[data-file-row]:not([hidden])")
+            pager, text = page.locator("#file-pager"), page.locator("#file-page-text")
+            expect(rows).to_have_count(10)
+            total = int(text.inner_text().split(" of ")[1])
+            assert total > 10
+            expect(page.get_by_role("button", name="Previous page")).to_be_disabled()
+            page.get_by_role("button", name="Next page").click()
+            expect(text).to_have_text(f"11-{min(20, total)} of {total}")
+            page.locator("#file-search").fill("e")
+            expect(text).to_contain_text("1-10 of")           # a search returns to page 1
+            page.locator("#file-search").fill("")
+            documents = page.locator('[data-ingest-mode="document"]')
+            everything = page.locator('[data-ingest-mode="all"]')
+            page.locator("#workspace-file").set_input_files(upload_bytes("MFG-ZH-05.pdf", "application/pdf", b"%PDF-1.4 x"))
+            expect(page.locator(".file-added")).to_have_count(1)
+            expect(everything).to_have_attribute("aria-pressed", "true")   # All sources stays selected
+            expect(page.locator(".file-added")).to_be_visible()            # and the new file is on the shown page
+            expect(text).to_have_text(f"1-10 of {total + 1}")              # no source disappeared
+            documents.click()
+            documents_total = rows.count()
+            assert 0 < documents_total < 10                                # Documents is a single page: no pager
+            expect(pager).to_be_hidden()
+            page.locator("#workspace-file").set_input_files(upload_bytes("MFG-ZH-06.pdf", "application/pdf", b"%PDF-1.4 y"))
+            expect(documents).to_have_attribute("aria-pressed", "true")    # a tab that shows the file is kept
+            expect(rows).to_have_count(documents_total + 1)
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+            page.reload()                                                   # drop the local file for the checks below
+
         visit(FINANCE, "cleaned_pdf_3")
         pages = page.locator('[data-setting="pages"]')
         open_settings(page)
@@ -303,6 +335,7 @@ def check_batch_prompts(page, base):
             expect(results).not_to_contain_text("A file-specific instruction.")
             back()
             page.get_by_role("button", name="Documents", exact=True).click()
+            page.locator("#file-search").fill(label)       # the list pages by 10; search first
             page.get_by_role("link", name=label + ".png", exact=True).click()
             page.get_by_role("button", name="Configure", exact=True).click()
             open_settings(page)

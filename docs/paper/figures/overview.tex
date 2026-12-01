@@ -1,9 +1,13 @@
 % Overview figure: build time (a), question time (b), and one worked example (right).
-\definecolor{pa}{HTML}{EAF2FB}\definecolor{pad}{HTML}{2F6DB5}
-\definecolor{pb}{HTML}{FFF4E5}\definecolor{pbd}{HTML}{C9781B}
-\definecolor{pc}{HTML}{F1ECFA}\definecolor{pcd}{HTML}{6B4BB0}
-\definecolor{ok}{HTML}{E7F5EA}\definecolor{okd}{HTML}{2E8B57}
-\definecolor{hum}{HTML}{FDECEC}\definecolor{humd}{HTML}{C0504D}
+% Palette aligned with the deck: model call FFEEE5/FF550C, code white/8A8AA5,
+% output ECECFE/5555F9, given input F3F3F7, human decision DDD9EE/100045.
+\definecolor{pa}{HTML}{F6F6FB}\definecolor{pad}{HTML}{8A8AA5}
+\definecolor{pb}{HTML}{FFF6F1}\definecolor{pbd}{HTML}{8A8AA5}
+\definecolor{pc}{HTML}{F1F1FE}\definecolor{pcd}{HTML}{5555F9}
+\definecolor{ok}{HTML}{ECECFE}\definecolor{okd}{HTML}{5555F9}
+\definecolor{hum}{HTML}{DDD9EE}\definecolor{humd}{HTML}{100045}
+\definecolor{mdl}{HTML}{FFEEE5}\definecolor{mdld}{HTML}{FF550C}
+\definecolor{giv}{HTML}{F3F3F7}\definecolor{pbe}{HTML}{FF550C}
 \begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\scriptsize,>=stealth,
   box/.style={draw=#1,fill=white,rounded corners=2pt,align=center,inner sep=3pt,minimum height=0.95cm,text width=2.05cm},
   box/.default=pad,
@@ -15,28 +19,28 @@
 \fill[pa,rounded corners=5pt] (0,4.75) rectangle (11.7,9.25);
 \draw[pad!50,rounded corners=5pt] (0,4.75) rectangle (11.7,9.25);
 \node[anchor=west,font=\sffamily\footnotesize\bfseries] at (0.2,8.95) {a. Build time: from sources to a published vocabulary};
-\fill[pb,rounded corners=5pt] (0,-0.9) rectangle (11.7,4.35);
-\draw[pbd!50,rounded corners=5pt] (0,-0.9) rectangle (11.7,4.35);
+\fill[pb,rounded corners=5pt] (0,-1.8) rectangle (11.7,4.35);
+\draw[pbe!40,rounded corners=5pt] (0,-1.8) rectangle (11.7,4.35);
 \node[anchor=west,font=\sffamily\footnotesize\bfseries] at (0.2,4.05) {b. Question time: the harness};
-\fill[pc,rounded corners=5pt] (12.1,-0.9) rectangle (16.0,9.25);
-\draw[pcd!50,rounded corners=5pt] (12.1,-0.9) rectangle (16.0,9.25);
+\fill[pc,rounded corners=5pt] (12.1,-1.8) rectangle (16.0,9.25);
+\draw[pcd!50,rounded corners=5pt] (12.1,-1.8) rectangle (16.0,9.25);
 \node[anchor=west,font=\sffamily\footnotesize\bfseries] at (12.25,8.95) {One question};
 % a: row 1
 \node[box] (src) at (1.45,7.85) {\textbf{Sources}\\letters, forms, calls};
-\node[box] (chk) at (4.25,7.85) {\textbf{Passages}\\split, pinned by hash};
-\node[box] (pA) at (7.05,7.85) {\textbf{Pipeline A}\\retrieve, decide, guard};
+\node[box] (chk) at (4.25,7.85) {\textbf{Passages}\\read, cut, pinned by hash};
+\node[box=mdld,fill=mdl] (pA) at (7.05,7.85) {\textbf{Pipeline A}\\retrieve, decide, guard};
 \node[res] (oA) at (9.95,7.85) {\textbf{Output A}\\evidence links};
 % a: row 2
-\node[box=black!55,fill=black!4] (giv) at (1.45,5.6) {\textbf{Given}\\tables and semantic model};
-\node[box] (pB) at (4.25,5.6) {\textbf{Pipeline B}\\anchor, induce, merge, vote};
-\node[res] (oB) at (7.05,5.6) {\textbf{Output B}\\concept catalog};
-\node[box=humd,fill=hum] (pub) at (9.95,5.6) {\textbf{Person}\\approve, publish a release};
+\node[box=pad,fill=giv] (giv) at (1.45,5.6) {\textbf{Given}\\tables, semantic model, ontology};
+\node[box=mdld,fill=mdl] (pB) at (4.25,5.6) {\textbf{Pipeline B}\\anchor, induce,\\merge, vote, gate,\\add entities};
+\node[res] (oB) at (7.05,5.6) {\textbf{Output B}\\new concepts; new entities and links};
+\node[box=humd,fill=hum] (pub) at (9.95,5.6) {\textbf{Person}\\approve links and\\concepts, publish};
 \draw[arr] (src)--(chk); \draw[arr] (chk)--(pA); \draw[arr] (pA)--(oA);
-\draw[arr] (pB)--(oB); \draw[arr] (oB)--(pub);
+\draw[arr] (pB)--(oB); \draw[arr] (oB)--(pub); \draw[arr] (oA.south)--(pub.north);
 \draw[arr] (oA.south) -- ++(0,-0.87) -| ([xshift=0.45cm]pB.north);
 \draw[arr] (giv.north) -- ++(0,0.92) -| ([xshift=-0.55cm]pA.south);
 \draw[arr] (giv)--(pB);
-\node[font=\sffamily\tiny,text=black!65,anchor=south west] at (6.9,6.5) {links become evidence for concepts};
+\node[font=\sffamily\tiny,text=black!65,anchor=south east] at (9.8,6.5) {links become evidence for concepts};
 % a -> b
 \node[font=\sffamily\tiny,text=black!65,anchor=west] at (10.0,4.55) {approved only};
 \draw[arr,dashed] (2.6,4.75) -- (2.6,4.35);
@@ -47,27 +51,29 @@
 \node[box=pbd,text width=1.7cm] (rt) at (5.25,3.0) {\textbf{Router}\\rules first, checked fallback};
 \node[tool,text width=1.45cm] (t1) at (7.4,3.45) {\textbf{Answer}};
 \node[tool,text width=1.45cm] (t2) at (7.4,2.45) {\textbf{Explain a term}};
-\node[box=pbd,text width=2.25cm] (ap) at (9.95,3.0) {\textbf{Answer path}\\gate, offer, plan, bind, SQL facts, evidence, decide};
-\node[box=pbd,text width=2.25cm] (cl) at (9.95,0.75) {\textbf{Clarify}\\choices from the semantic layer, built by code};
+\node[box=pbd,text width=2.85cm] (ap) at (10.1,3.2) {\textbf{1 Single-plan path}\\access check, plan,\\SQL, evidence, verify};
+\node[box=mdld,fill=mdl,text width=2.85cm] (lp) at (10.1,1.5) {\textbf{2 Agent loop}\\the fallback: read-only\\tools, a check at the end};
+\node[box=pbd,text width=2.85cm] (cl) at (10.1,-0.25) {\textbf{Clarify}\\choices from the layer,\\built by code};
 \draw[arr] (req)--(rw); \draw[arr] (rw)--(rt);
 \foreach \t in {t1,t2} \draw[arr] (rt.east) -- (\t.west);
 \draw[arr] (t1.east)--(ap.west|-t1.east);
-\draw[arr] (ap)--(cl);
-\draw[arr,dashed] (pub.south) -- (ap.north);
-\draw[arr] (cl.west) -- (1.05,0.75) -- (req.south);
-\node[font=\sffamily\tiny,text=black!65,anchor=south] at (4.9,0.78) {a click on a choice, or typed text, is the next turn};
-\node[font=\sffamily\tiny,text=black!65,anchor=west] at (10.0,1.83) {ambiguous};
+\draw[arr] (ap)--(lp); \draw[arr] (lp)--(cl);
+\draw[arr,dashed] (pub.south) -- (pub.south|-ap.north);
+\draw[arr] (cl.west) -- (1.05,-0.25) -- (req.south);
+\node[font=\sffamily\tiny,text=black!65,anchor=south] at (4.9,-0.22) {a click on a choice, or typed text, is the next turn};
+\node[font=\sffamily\tiny,text=black!65,anchor=west] at (10.2,2.35) {no final answer};
+\node[font=\sffamily\tiny,text=black!65,anchor=west] at (10.2,0.62) {still ambiguous};
 \node[font=\sffamily\tiny,text=black!65,align=center,text width=1.95cm] at (3.15,1.75) {one model call, only when the text may lean on earlier turns};
 \node[font=\sffamily\tiny,text=black!65,align=center,text width=1.95cm] at (5.25,1.75) {one model call, only for an incomplete request to act};
 \node[font=\sffamily\tiny,text=black!65,align=center,text width=1.9cm] at (7.4,1.68) {concepts, definitions and passages};
-\node[font=\sffamily\tiny,text=black!70,anchor=west,align=left] at (0.2,-0.45) {The access policy is checked on every request. A withheld source is never read, cited or summarised,\\and a value the account may not read is never offered as a choice.};
+\node[font=\sffamily\tiny,text=black!70,anchor=west,align=left] at (0.2,-1.35) {The access policy is checked on every request. A withheld source is never read, cited or summarised,\\and a value the account may not read is never offered as a choice.};
 % right column
-\node[box=pcd,text width=3.2cm] (q) at (14.05,7.85) {\textbf{Question}\\``What minimum credit turnover must the customer now keep?''};
-\node[box=pbd,fill=pb,text width=3.2cm,minimum height=0.6cm] (h) at (14.05,6.35) {\textbf{Harness} (b)};
+\node[box=humd,fill=hum,text width=3.2cm] (q) at (14.05,7.85) {\textbf{Question}\\``What minimum credit turnover must the customer now keep?''};
+\node[box=pbd,fill=white,text width=3.2cm,minimum height=0.6cm] (h) at (14.05,6.35) {\textbf{Harness} (b)};
 \node[res,text width=3.2cm,minimum height=0.6cm] (r1) at (14.05,5.2) {\textbf{Conclusion}\ \ USD 45,000};
 \node[res,text width=3.2cm,minimum height=0.6cm] (r2) at (14.05,4.4) {\textbf{Citations}\ \ letter and its amendment};
 \node[res,text width=3.2cm,minimum height=0.6cm] (r3) at (14.05,3.6) {\textbf{Path}\ \ table $\to$ field $\to$ value};
-\node[box=humd,fill=hum,text width=3.2cm,minimum height=0.6cm] (r4) at (14.05,2.45) {\textbf{or a refusal} with its reason};
+\node[box=okd,fill=ok,dashed,text width=3.2cm,minimum height=0.6cm] (r4) at (14.05,2.45) {\textbf{or a refusal} with its reason};
 \draw[arr] (q)--(h); \draw[arr] (h)--(r1);
 \node[font=\sffamily\tiny,text=black!65] at (14.05,3.03) {status and arithmetic set by code};
 \draw[arr,dashed] (11.7,6.35) -- (h.west);

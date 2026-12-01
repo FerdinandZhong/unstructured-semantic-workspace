@@ -94,22 +94,25 @@ Generated from the live model. Edit the overlay file, not this sheet.
 
 | Metric | Label | Expression | Unit | Grain | Time field | Concept | Description | Synonyms | Example questions |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `sales_ordered_units` | Sales ordered units | `SUM(Sales_SalesOrderDetail.OrderQty)` | each | sales-order line | Sales_SalesOrderHeader.OrderDate | ordered_quantity | Sum of ordered units on sales-order lines. Not shipments, revenue or contract compliance. The order date and the customer are on the order header. The metric is computed on the line table. A filter on the order date or on a product attribute reaches the header or the product table through the declared joins from the line. A customer filter is two joins away, through the order header, and the compiler follows one declared join. | units ordered, ordered quantity, order volume, quantity ordered, sales volume | How many units of product 954 did customer 29641 order in 2024?, What is the ordered quantity by customer this year? |
-| `production_requested_units` | Production requested units | `SUM(Production_WorkOrder.OrderQty)` | each | work order | StartDate | production_volume | Sum requested units for a selected product and period using StartDate. Keep separate from sales quantities. | production quantity, quantity to build, planned production quantity, build quantity | How many units were requested on work orders for this product in 2024? |
-| `production_scrapped_units` | Production scrapped units | `SUM(Production_WorkOrder.ScrappedQty)` | each | work order | StartDate | scrap_quality_context | Sum scrapped units for a selected product and period using StartDate. Not a defect percentage. | scrap quantity, scrapped units, scrap volume, rejects | How many units were scrapped for this product in 2024? |
-| `inventory_units` | Inventory units | `SUM(Production_ProductInventory.Quantity)` | each | product/location | none recorded | inventory_position | Sum of inventory units for a selected product across selected locations. The source records no business date for inventory (ModifiedDate is an audit timestamp), so the metric takes no date filter and is not a stock trend. | stock on hand, on-hand quantity, inventory level, stock quantity, QOH | How many units of this product are in stock at each location? |
-| `sales_order_count` | Sales order count | `COUNT(DISTINCT Sales_SalesOrderHeader.SalesOrderID)` | count | sales order | OrderDate | sales_order | Count of distinct sales orders. Excludes duplicates across the header table. Time filter uses OrderDate. | number of orders, order count, orders placed, order volume | How many sales orders did this customer place in 2024? |
-| `sales_line_revenue` | Sales line revenue | `SUM(Sales_SalesOrderDetail.LineTotal)` | currency amount (currency not recorded in the source) | sales-order line | Sales_SalesOrderHeader.OrderDate | revenue | Total sales revenue across order lines, as recorded in LineTotal. Not a margin or profit figure. The source records no currency. The order date and the customer are on the order header. This metric is computed on the line table only, so a date or customer filter needs a join that the metric compiler does not support. | revenue, sales value, sales amount, order value, turnover | What was the sales value of this product in 2024?, What is revenue by sales territory? |
-| `average_unit_price` | Average sales unit price | `AVG(Sales_SalesOrderDetail.UnitPrice)` | currency amount per unit (currency not recorded in the source) | sales-order line | Sales_SalesOrderHeader.OrderDate | unit_price | Average unit price across all sales order lines before discount. Not a list price. The source records no currency. The order date and the customer are on the order header. This metric is computed on the line table only, so a date or customer filter needs a join that the metric compiler does not support. | average selling price, ASP, average price, mean unit price | What was the average selling price of this product in 2024? |
-| `production_scrap_rate` | Production scrap rate | `production_scrapped_units / production_requested_units` | ratio | work order | StartDate | production_scrap | Ratio of scrapped units to requested units across work orders. Use StartDate for period filtering. Zero denominator returns NULL. Not a contract-quality determination. | scrap rate, scrap percentage, reject rate, scrap ratio | What was the scrap rate for this product in 2024? |
-| `late_dispatch_orders` | Late dispatch orders | `COUNT(CASE WHEN Sales_SalesOrderHeader.ShipDate > Sales_SalesOrderHeader.DueDate THEN 1 END)` | count | sales order | OrderDate | delivery_lateness | Count of sales orders where the ship date is recorded after the due date. Each counted row is one order header. Zero in the pinned demo fixture; expression is correct for production data. | late shipments, orders shipped late, overdue shipments, shipped after due date | How many orders shipped after their due date for this customer? |
-| `open_work_orders` | Open work orders | `COUNT(CASE WHEN Production_WorkOrder.EndDate IS NULL THEN 1 END)` | count | work order | StartDate | work_order_status | Count of work orders with no recorded completion date. Zero in the pinned demo fixture; expression is correct for live production data. | work in progress orders, WIP orders, unfinished work orders, outstanding work orders | How many work orders are still open for this product? |
+| `sales_ordered_units` | Sales ordered units | `SUM(Sales_SalesOrderDetail.OrderQty)` | each | sales-order line | Sales_SalesOrderHeader.OrderDate | ordered_quantity | Sum of ordered units on sales-order lines. Not shipments, revenue or contract compliance. The metric is computed on the line table. A product attribute filter reaches the product table through the declared join from the line. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path. | units ordered, ordered quantity, order volume, quantity ordered, sales volume, 销量, 销售数量, 卖了多少件 | How many units of product 954 did customer 29641 order in 2024?, What is the ordered quantity by customer this year? |
+| `production_requested_units` | Production requested units | `SUM(Production_WorkOrder.OrderQty)` | each | work order | StartDate | production_volume | Sum requested units for a selected product and period using StartDate. Keep separate from sales quantities. Requires a ProductID filter or grouping. | production quantity, quantity to build, planned production quantity, build quantity, 计划生产数量, 生产数量 | How many units were requested on work orders for this product in 2024? |
+| `production_scrapped_units` | Production scrapped units | `SUM(Production_WorkOrder.ScrappedQty)` | each | work order | StartDate | scrap_quality_context | Sum scrapped units for a selected product and period using StartDate. Not a defect percentage. Requires a ProductID filter or grouping. | scrap quantity, scrapped units, scrap volume, 报废数量, 报废件数 | How many units were scrapped for this product in 2024? |
+| `inventory_units` | Inventory units | `SUM(Production_ProductInventory.Quantity)` | each | product/location | none recorded | inventory_position | Sum of inventory units for a selected product across selected locations. The source records no business date for inventory (ModifiedDate is an audit timestamp), so the metric takes no date filter and is not a stock trend. Requires a ProductID filter or grouping. | stock on hand, on-hand quantity, inventory level, stock quantity, QOH, 库存数量, 现有库存 | How many units of this product are in stock at each location? |
+| `sales_order_count` | Sales order count | `COUNT(DISTINCT Sales_SalesOrderHeader.SalesOrderID)` | count | sales order | OrderDate | sales_order | Count of distinct sales orders. Excludes duplicates across the header table. Time filter uses OrderDate. | number of orders, order count, orders placed, 订单数, 销售订单数 | How many sales orders did this customer place in 2024? |
+| `sales_line_revenue` | Sales line revenue | `SUM(Sales_SalesOrderDetail.LineTotal)` | currency amount (currency not recorded in the source) | sales-order line | Sales_SalesOrderHeader.OrderDate | revenue | Total sales revenue across order lines, as recorded in LineTotal. Not a margin or profit figure. The source records no currency. The metric is computed on the line table. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path. | revenue, sales value, sales amount, order value, turnover, 销售额, 销售收入, 营业额 | What was the sales value of this product in 2024?, What is revenue by sales territory? |
+| `average_unit_price` | Average sales unit price | `AVG(Sales_SalesOrderDetail.UnitPrice)` | currency amount per unit (currency not recorded in the source) | sales-order line | Sales_SalesOrderHeader.OrderDate | unit_price | Average unit price across all sales order lines before discount. Not a list price. The source records no currency. The metric is computed on the line table. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path. | average selling price, ASP, average price, mean unit price, 平均单价, 平均售价 | What was the average selling price of this product in 2024? |
+| `production_scrap_rate` | Production scrap rate | `SUM(Production_WorkOrder.ScrappedQty) / NULLIF(SUM(Production_WorkOrder.OrderQty), 0)` | ratio | work order | StartDate | production_scrap | Ratio of scrapped units to requested units across work orders. Use StartDate for period filtering. Zero denominator returns NULL. Not a contract-quality determination. | scrap rate, scrap percentage, reject rate, scrap ratio, 报废率 | What was the scrap rate for this product in 2024? |
+| `late_dispatch_orders` | Late dispatch orders | `COUNT(CASE WHEN Sales_SalesOrderHeader.ShipDate > Sales_SalesOrderHeader.DueDate THEN 1 END)` | count | sales order | OrderDate | delivery_lateness | Count of sales orders where the ship date is recorded after the due date. Each counted row is one order header. Zero in the pinned demo fixture; expression is correct for production data. | late shipments, orders shipped late, overdue shipments, shipped after due date, 逾期发货订单数, 延迟发货订单数 | How many orders shipped after their due date for this customer? |
+| `open_work_orders` | Open work orders | `COUNT(CASE WHEN Production_WorkOrder.EndDate IS NULL THEN 1 END)` | count | work order | StartDate | work_order_status | Count of work orders with no recorded completion date. Zero in the pinned demo fixture; expression is correct for live production data. | work in progress orders, WIP orders, unfinished work orders, outstanding work orders, 未完工工单数, 在制工单数 | How many work orders are still open for this product? |
+| `purchase_rejection_rate` | Purchase rejection rate | `SUM(Purchasing_PurchaseOrderDetail.RejectedQty) / NULLIF(SUM(Purchasing_PurchaseOrderDetail.ReceivedQty), 0)` | ratio | purchase-order line | Purchasing_PurchaseOrderHeader.OrderDate | rejected_quantity | Rejected units divided by received units on purchase-order lines. Filter the vendor and the period through the purchase order header (VendorID, OrderDate). Zero received returns NULL. A ratio, not a percentage. | rejection rate, reject rate on receipt, vendor defect rate, 不合格率, 拒收率 | What was the rejection rate of this vendor in 2013? |
+| `ordering_customer_count` | Ordering customer count | `COUNT(DISTINCT Sales_SalesOrderHeader.CustomerID)` | count | sales order | OrderDate | customer_identifier | Number of distinct customer accounts with at least one sales order in the selected period (OrderDate). Not the number of accounts in the customer table. | number of customers, customer count, ordering customers, 客户数, 下单客户数 | How many customers placed an order in 2013? |
+| `purchase_line_spend` | Purchase line spend | `SUM(Purchasing_PurchaseOrderDetail.LineTotal)` | currency amount (currency not recorded in the source) | purchase-order line | Purchasing_PurchaseOrderHeader.OrderDate | purchase_order | Sum of purchase-order line totals (ordered quantity times unit price). Excludes tax and freight. Filter vendor and period through the purchase order header. The source records no currency. | purchase spend, procurement spend, spend with vendor, 采购金额, 采购支出 | What was the purchase spend with this vendor in 2013? |
 
 ## Postal address (`Person_Address`)
 
 Street addresses of customers, employees and vendors. One row per address. Sales orders point here for the bill-to and the ship-to address.
 
-Synonyms: address, delivery address, ship-to address, bill-to address, site address. Primary key: AddressID.
+Synonyms: address, delivery address, ship-to address, bill-to address, site address, 地址, 收货地址. Primary key: AddressID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -127,7 +130,7 @@ Synonyms: address, delivery address, ship-to address, bill-to address, site addr
 
 Components required to make bicycles and subassemblies. One row per parent assembly, component and start date. It gives the parent-to-component hierarchy and the quantity of each component per assembly. Top-level rows have no parent assembly.
 
-Synonyms: BOM, product structure, parts list, components list, material list. Primary key: BillOfMaterialsID.
+Synonyms: BOM, product structure, parts list, components list, material list, 物料清单. Primary key: BillOfMaterialsID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -157,7 +160,7 @@ Synonyms: party, party key, business partner. Primary key: BusinessEntityID.
 
 Customer accounts that sales orders are placed against. One row per account. An account is an individual person (18,484 rows), a reseller store (701 rows), or a store with a named person (635 rows). Names are in the person and store tables.
 
-Synonyms: customer, account, buyer, client, sold-to party. Primary key: CustomerID.
+Synonyms: customer, account, buyer, client, sold-to party, 客户, 客户账户. Primary key: CustomerID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -165,7 +168,7 @@ Synonyms: customer, account, buyer, client, sold-to party. Primary key: Customer
 | `PersonID` | Person ID | identifier | contact_person |  | Key of the person on the account. This is an individual customer, or the named person when a store is also set. Empty when the account is a store without a named person. | contact, individual customer, contact person |  |
 | `StoreID` | Store ID | identifier | reseller_store |  | Key of the reseller store the account belongs to. Empty for individual customers. | reseller, dealer, store account, business customer |  |
 | `TerritoryID` | Sales territory ID | dimension | sales_territory |  | Key of the sales territory in which the customer is located. Territories 1 to 10 occur. The territory lookup is not included in this pack, so territory names are not available. | sales region, sales territory, region |  |
-| `AccountNumber` | Customer account number | identifier | customer_identifier |  | Customer number assigned by the accounting system. The source computes it as AW followed by the zero-padded customer ID. | customer number, account no., customer account, customer code |  |
+| `AccountNumber` | Customer account number | identifier | customer_identifier |  | Customer number assigned by the accounting system. The source computes it as AW followed by the zero-padded customer ID. | customer number, account no., customer account, customer code, 客户编号 |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
 
@@ -196,7 +199,7 @@ Synonyms: manual, maintenance document, service guide, assembly instructions, wo
 
 Places where inventory is stored and work centres where manufacturing operations run. One row per location. Fourteen locations exist. Seven are storage or support areas and seven are work centres with a cost rate and capacity.
 
-Synonyms: work centre, work center, storage location, production area, shop-floor location, station. Primary key: LocationID.
+Synonyms: work centre, work center, storage location, production area, shop-floor location, station, 库位, 工作中心. Primary key: LocationID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -232,25 +235,25 @@ Synonyms: contact, contact person, individual, individual customer, representati
 
 Products sold or used in the manufacturing of sold products. One row per product. It holds 504 products. 295 are salable finished goods and 239 are manufactured in-house. It carries the product number, standard cost, list price and planning values.
 
-Synonyms: item, part, material, SKU, article, product master, item master. Primary key: ProductID.
+Synonyms: item, part, material, SKU, article, product master, item master, 产品, 产品主数据. Primary key: ProductID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ProductID` | Product ID | identifier | product_identifier |  | Unique numeric key of one product in the AdventureWorks namespace. Order lines, inventory, work orders and bills of materials reference it. | item ID, material ID, part ID, product key |  |
-| `Name` | Product name | dimension | product |  | Name of the product as on the product master. It usually includes model, color and size. | item name, item description, part name, material description, product description |  |
-| `ProductNumber` | Product number | identifier | product_identifier |  | Unique product identification number in the AdventureWorks namespace, the code printed on documents. The same text in another supplier or customer namespace does not establish identity. | SKU, part number, item number, item code, P/N, article number |  |
+| `Name` | Product name | dimension | product |  | Name of the product as on the product master. It usually includes model, color and size. | item name, item description, part name, material description, product description, 产品名称, 名称 |  |
+| `ProductNumber` | Product number | identifier | product_identifier |  | Unique product identification number in the AdventureWorks namespace, the code printed on documents. The same text in another supplier or customer namespace does not establish identity. | SKU, part number, item number, item code, P/N, article number, 规格型号, 产品编号 |  |
 | `MakeFlag` | Make or buy flag | dimension | make_or_buy |  | Whether the product is manufactured in-house or purchased. Codes come from the source comment. | make or buy, manufactured in-house, purchased part, bought-in part | 0 = Product is purchased; 1 = Product is manufactured in-house |
 | `FinishedGoodsFlag` | Salable item flag | dimension |  |  | Whether the product is a salable item. Codes come from the source comment. | finished goods, FG, salable item, saleable product | 0 = Product is not a salable item; 1 = Product is salable |
-| `Color` | Color | dimension |  |  | Product color. Nine colors occur. Empty for about half of the products. | colour, finish |  |
+| `Color` | Color | dimension |  |  | Product color. Nine colors occur. Empty for about half of the products. | colour, finish, 颜色 |  |
 | `SafetyStockLevel` | Safety stock level | attribute | safety_stock | units (unit of measure not recorded in the source) | Minimum inventory quantity that should be kept for the product. It is a planning threshold on the product master, not a quantity on hand. | safety stock, buffer stock, minimum stock level, min stock |  |
 | `ReorderPoint` | Reorder point | attribute | reorder_point | units (unit of measure not recorded in the source) | Inventory level that triggers a purchase order or a work order for the product. It is a planning threshold, not a quantity on hand or on order. | ROP, reorder level, replenishment point, order point |  |
-| `StandardCost` | Standard cost | attribute | standard_cost | currency amount per unit (currency not recorded in the source) | Standard cost of one unit of the product. It is an internal costing value. It is not the list price, the unit price on an order line or a vendor price. It is 0 for 200 products. | std cost, standard unit cost, cost price, unit cost |  |
-| `ListPrice` | List price | attribute | list_price | currency amount per unit (currency not recorded in the source) | Catalogue selling price of one unit before any discount. The price actually charged is the unit price on the sales-order line. It is 0 for 200 products, none of them salable. | catalogue price, catalog price, price list price, base price, selling price |  |
-| `Size` | Size | dimension |  |  | Product size as text. Values mix numbers from 38 to 70 and the letter sizes S, M, L and XL. Empty for products without a size. | frame size, dimension, product size |  |
+| `StandardCost` | Standard cost | attribute | standard_cost | currency amount per unit (currency not recorded in the source) | Standard cost of one unit of the product. It is an internal costing value. It is not the list price, the unit price on an order line or a vendor price. It is 0 for 200 products. | std cost, standard unit cost, cost price, unit cost, 标准成本 |  |
+| `ListPrice` | List price | attribute | list_price | currency amount per unit (currency not recorded in the source) | Catalogue selling price of one unit before any discount. The price actually charged is the unit price on the sales-order line. It is 0 for 200 products, none of them salable. | catalogue price, catalog price, price list price, base price, selling price, 目录价, 标价 |  |
+| `Size` | Size | dimension |  |  | Product size as text. Values mix numbers from 38 to 70 and the letter sizes S, M, L and XL. Empty for products without a size. | frame size, dimension, product size, 尺寸, 车架尺寸 |  |
 | `SizeUnitMeasureCode` | Size unit of measure | dimension | unit_of_measure |  | Unit of measure of the size. Only CM occurs. Empty where no unit is recorded. | size unit, size UoM | CM = Centimeter |
 | `WeightUnitMeasureCode` | Weight unit of measure | dimension | unit_of_measure |  | Unit of measure of the weight. Two codes occur. Empty where no weight is recorded. | weight unit, weight UoM | G = Gram; LB = US pound |
-| `Weight` | Weight | attribute |  | grams or US pounds (see WeightUnitMeasureCode) | Product weight in the unit given by the weight unit of measure, grams or US pounds. Convert units before comparing or adding weights. Empty for 299 products. | unit weight, net weight, mass |  |
-| `DaysToManufacture` | Days to manufacture | attribute | manufacturing_lead_time | days | Number of days required to manufacture the product. Values 0, 1, 2 and 4 occur. It is a product master value, not the measured duration of a work order. | manufacturing lead time, production lead time, build time, make time |  |
+| `Weight` | Weight | attribute |  | grams or US pounds (see WeightUnitMeasureCode) | Product weight in the unit given by the weight unit of measure, grams or US pounds. Convert units before comparing or adding weights. Empty for 299 products. | unit weight, net weight, mass, 重量, 整车重量 |  |
+| `DaysToManufacture` | Days to manufacture | attribute | manufacturing_lead_time | days | Number of days required to manufacture the product. Values 0, 1, 2 and 4 occur. It is a product master value, not the measured duration of a work order. | manufacturing lead time, production lead time, build time, make time, 制造天数, 生产周期 |  |
 | `ProductLine` | Product line | dimension | product_line |  | Product line of the product. Codes come from the source comment and are padded with a trailing space. Empty for 226 products. | line, range, product range | M = Mountain; R = Road; S = Standard; T = Touring |
 | `Class` | Product class | dimension |  |  | Class of the product. Codes come from the source comment. The source does not say what is rated high, medium or low. Empty for 257 products. | class, grade, tier | H = High; L = Low; M = Medium |
 | `Style` | Product style | dimension |  |  | Style of the product. Codes come from the source comment. Empty for 293 products. | style, gender, fit | M = Mens; U = Universal; W = Womens |
@@ -266,12 +269,12 @@ Synonyms: item, part, material, SKU, article, product master, item master. Prima
 
 Top-level product categories. One row per category. Four exist. Bikes, Components, Clothing and Accessories.
 
-Synonyms: category, product group, product family. Primary key: ProductCategoryID.
+Synonyms: category, product group, product family, 产品类别, 品类. Primary key: ProductCategoryID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ProductCategoryID` | Product category ID | identifier | product_category |  | Unique key of one top-level product category. | category ID, category code |  |
-| `Name` | Product category name | dimension | product_category |  | Name of the top-level product category. One of Bikes, Components, Clothing or Accessories. | category, product group, product family |  |
+| `Name` | Product category name | dimension | product_category |  | Name of the top-level product category. One of Bikes, Components, Clothing or Accessories. | category, product group, product family, 类别名称 |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
 
@@ -291,7 +294,7 @@ Synonyms: document link, applicable documents, product documentation link. Prima
 
 Quantity of each product held at each inventory location at the source snapshot, with its shelf and bin. One row per product and location. It is a single snapshot, not a stock history, and not available-to-promise inventory.
 
-Synonyms: stock, inventory, stock on hand, stock balance, on-hand inventory. Primary key: ProductID, LocationID.
+Synonyms: stock, inventory, stock on hand, stock balance, on-hand inventory, 库存, 产品库存. Primary key: ProductID, LocationID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -299,7 +302,7 @@ Synonyms: stock, inventory, stock on hand, stock balance, on-hand inventory. Pri
 | `LocationID` | Location ID | identifier | location |  | Inventory location where the stock is held. All fourteen locations hold stock in this data. | storage location, warehouse location, stock location |  |
 | `Shelf` | Shelf | dimension |  |  | Storage compartment within the inventory location, held as a letter code. The text N/A is recorded on 290 rows where no shelf is given. | rack, shelf location, storage compartment |  |
 | `Bin` | Bin | dimension |  |  | Storage container on a shelf within the inventory location, held as a number. Every row with shelf N/A has bin 0. | bin location, storage bin, container, slot |  |
-| `Quantity` | Inventory quantity | measure | inventory_position | units (unit of measure not recorded in the source) | Quantity of the product held at one location at the source snapshot. Shelf and bin describe its position. It is not available-to-promise inventory, not a quantity on order, and not verified stock at any business date. | stock on hand, on-hand quantity, inventory level, stock quantity, QOH, stock balance |  |
+| `Quantity` | Inventory quantity | measure | inventory_position | units (unit of measure not recorded in the source) | Quantity of the product held at one location at the source snapshot. Shelf and bin describe its position. It is not available-to-promise inventory, not a quantity on order, and not verified stock at any business date. | stock on hand, on-hand quantity, inventory level, stock quantity, QOH, stock balance, 库位库存数量 |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the inventory row was last updated in the source system. The inventory metric uses it as its time field because the table has no snapshot date. Treat it as an update timestamp, not a stock-count date. |  |  |
 
@@ -307,7 +310,7 @@ Synonyms: stock, inventory, stock on hand, stock balance, on-hand inventory. Pri
 
 Product models. One row per model. 128 exist. A model groups product variants that differ by attributes such as size and color. A few models carry a catalogue description or manufacturing instructions as XML text.
 
-Synonyms: model, product family, model range. Primary key: ProductModelID.
+Synonyms: model, product family, model range, 产品型号系列, 车型. Primary key: ProductModelID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -322,7 +325,7 @@ Synonyms: model, product family, model range. Primary key: ProductModelID.
 
 Second-level product groupings inside a category, such as road bikes, brakes or helmets. One row per subcategory. 37 exist.
 
-Synonyms: subcategory, product type, sub-group. Primary key: ProductSubcategoryID.
+Synonyms: subcategory, product type, sub-group, 产品子类别. Primary key: ProductSubcategoryID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -336,17 +339,17 @@ Synonyms: subcategory, product type, sub-group. Primary key: ProductSubcategoryI
 
 Which vendor supplies which product, with the supply terms recorded for that pair. Average lead time, usual price, last receipt, order quantity limits and unit of measure. One row per product and vendor. These are system records, not contract terms.
 
-Synonyms: approved vendor list, supplier catalogue, vendor item, sourcing record, purchasing info record. Primary key: ProductID, BusinessEntityID.
+Synonyms: approved vendor list, supplier catalogue, vendor item, sourcing record, purchasing info record, 供货条件, 供应商产品条款. Primary key: ProductID, BusinessEntityID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `ProductID` | Product ID | identifier | product_identifier |  | Product that the vendor supplies. | item, part, purchased item, material |  |
 | `BusinessEntityID` | Vendor ID | identifier | supplier_identifier |  | Vendor that supplies the product. It refers to the vendor key. | supplier ID, vendor number, supplier |  |
-| `AverageLeadTime` | Average supplier lead time | measure | supplier_lead_time | days | Source-described average time in days between placing a purchase order with the vendor and receiving the product. Values range from 10 to 120 days. It is a recorded average, not a contract promise. A promised lead time in a contract may also count from a different start event. | lead time, supplier lead time, vendor lead time, average lead time, delivery lead time |  |
+| `AverageLeadTime` | Average supplier lead time | measure | supplier_lead_time | days | Source-described average time in days between placing a purchase order with the vendor and receiving the product. Values range from 10 to 120 days. It is a recorded average, not a contract promise. A promised lead time in a contract may also count from a different start event. | lead time, supplier lead time, vendor lead time, average lead time, delivery lead time, 平均交货周期 |  |
 | `StandardPrice` | Vendor standard price | attribute | supplier_unit_price | currency amount per unit (currency not recorded in the source) | The vendor's usual selling price for the product. It is a reference price on the vendor-product record, not the unit price of a specific purchase order. | vendor price, supplier price, standard purchase price, usual price |  |
 | `LastReceiptCost` | Last receipt cost | attribute |  | currency amount per unit (currency not recorded in the source) | The selling price when the product was last purchased from this vendor. | last purchase price, last cost, most recent price |  |
 | `LastReceiptDate` | Last receipt date | time |  |  | Date the product was last received. The source comment says: Date the product was last received by the vendor. Observed data: all 460 rows hold a value, from 2022-07-21 to 2025-10-21, and 406 of them equal the row's ModifiedDate. This model does not resolve who received the product. | last delivery date, last goods receipt date, last received |  |
-| `MinOrderQty` | Minimum order quantity | measure | minimum_order_quantity | vendor unit of measure (see UnitMeasureCode) | Smallest quantity that should be ordered from the vendor, read from the column name. Unresolved conflict. The source comment says maximum. Domain-owner review is required and the field is excluded from certified metrics. In the data it never exceeds the maximum order quantity. | MOQ, minimum order, min order qty, minimum order size |  |
+| `MinOrderQty` | Minimum order quantity | measure | minimum_order_quantity | vendor unit of measure (see UnitMeasureCode) | Smallest quantity that should be ordered from the vendor, read from the column name. Unresolved conflict. The source comment says maximum. Domain-owner review is required and the field is excluded from certified metrics. In the data it never exceeds the maximum order quantity. | MOQ, minimum order, min order qty, minimum order size, 最小订购量 |  |
 | `MaxOrderQty` | Maximum order quantity | measure | maximum_order_quantity | vendor unit of measure (see UnitMeasureCode) | Largest quantity that should be ordered from the vendor, read from the column name. Unresolved conflict. The source comment says minimum. Domain-owner review is required and the field is excluded from certified metrics. In the data it is never below the minimum order quantity. | maximum order, max order qty, order ceiling, order cap |  |
 | `OnOrderQty` | Quantity on order | measure | on_order_quantity | vendor unit of measure (see UnitMeasureCode) | Quantity of the product currently on order with the vendor. Empty for 305 of 460 rows. The source does not say whether empty means zero. | on order, open order quantity, outstanding order quantity, quantity on order |  |
 | `UnitMeasureCode` | Vendor unit of measure | dimension | unit_of_measure |  | Unit of measure in which the vendor supplies the product. Seven codes occur. Names come from the unit of measure lookup. Note that CTN is named Container there. | UoM, purchase unit, order unit, pack unit | CAN = Canister; CS = Case; CTN = Container; DZ = Dozen; EA = Each; GAL = Gallon; PAK = Pack |
@@ -356,27 +359,27 @@ Synonyms: approved vendor list, supplier catalogue, vendor item, sourcing record
 
 Products ordered on a purchase order. One row per purchase-order line. It holds the ordered, received, rejected and stocked quantities, the unit price and the expected receipt date. It has no actual receipt date.
 
-Synonyms: PO line, PO line item, purchase order item, goods receipt line. Primary key: PurchaseOrderID, PurchaseOrderDetailID.
+Synonyms: PO line, PO line item, purchase order item, goods receipt line, 采购订单明细. Primary key: PurchaseOrderID, PurchaseOrderDetailID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `PurchaseOrderID` | Purchase order ID | identifier | purchase_order |  | Purchase order that the line belongs to. | PO, PO number, purchase order number |  |
 | `PurchaseOrderDetailID` | Purchase order line ID | identifier |  |  | Key of one line of the purchase order. One line per purchased product. | PO line, line item, line number |  |
 | `DueDate` | Expected receipt date | time | expected_receipt_date |  | Date the product on this line is expected to be received from the vendor. It is an expectation recorded on the order. It is not the actual receipt date, which this table does not hold, and not a contractual delivery promise. | expected delivery date, PO due date, need-by date, required-by date, delivery due date |  |
-| `OrderQty` | Purchase ordered quantity | measure | purchase_ordered_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity of the product ordered from the vendor on this line. It is what was asked for. It is not the quantity received, rejected or stocked. | ordered quantity, PO quantity, quantity ordered, order qty |  |
+| `OrderQty` | Purchase ordered quantity | measure | purchase_ordered_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity of the product ordered from the vendor on this line. It is what was asked for. It is not the quantity received, rejected or stocked. | ordered quantity, PO quantity, quantity ordered, order qty, 采购数量 |  |
 | `ProductID` | Product ID | identifier | product_identifier |  | Product ordered from the vendor on this line. | item, part, purchased item, material |  |
-| `UnitPrice` | Purchase unit price | measure | supplier_unit_price | currency amount per unit (currency not recorded in the source) | The vendor's selling price for one unit on this purchase-order line. It is the price on this order, which can differ from the vendor standard price. | purchase price, PO price, unit cost, price per unit |  |
+| `UnitPrice` | Purchase unit price | measure | supplier_unit_price | currency amount per unit (currency not recorded in the source) | The vendor's selling price for one unit on this purchase-order line. It is the price on this order, which can differ from the vendor standard price. | purchase price, PO price, unit cost, price per unit, 采购单价 |  |
 | `LineTotal` | Purchase line total | measure |  | currency amount (currency not recorded in the source) | Value of the purchase-order line. The source computes it as ordered quantity times unit price and stores a snapshot. It is based on the ordered quantity, not the received quantity. It excludes tax and freight. | line amount, extended price, PO line value, line value |  |
-| `ReceivedQty` | Received quantity | measure | received_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity actually received from the vendor for this line, before inspection. It includes units that were later rejected. It is below the ordered quantity on 380 of 8,845 lines and never above it. | goods received, quantity received, delivered quantity, receipt quantity, GR quantity |  |
-| `RejectedQty` | Rejected quantity | measure | rejected_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity rejected during inspection, out of the received quantity. It is above zero on 563 lines. The source records no rejection reason for purchases. | rejects, inspection rejects, quantity rejected, non-conforming quantity, failed inspection |  |
-| `StockedQty` | Stocked quantity | measure | stocked_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity accepted into inventory. The source computes it as received quantity minus rejected quantity and stores a snapshot. It is not the ordered quantity. | accepted quantity, quantity accepted into stock, quantity put away, quantity stocked |  |
+| `ReceivedQty` | Received quantity | measure | received_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity actually received from the vendor for this line, before inspection. It includes units that were later rejected. It is below the ordered quantity on 380 of 8,845 lines and never above it. | goods received, quantity received, delivered quantity, receipt quantity, GR quantity, 到货数量, 收货数量 |  |
+| `RejectedQty` | Rejected quantity | measure | rejected_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity rejected during inspection, out of the received quantity. It is above zero on 563 lines. The source records no rejection reason for purchases. | rejects, inspection rejects, quantity rejected, non-conforming quantity, failed inspection, 不合格数量, 拒收数量 |  |
+| `StockedQty` | Stocked quantity | measure | stocked_quantity | units (unit of measure is not recorded on the purchase-order line) | Quantity accepted into inventory. The source computes it as received quantity minus rejected quantity and stores a snapshot. It is not the ordered quantity. | accepted quantity, quantity accepted into stock, quantity put away, quantity stocked, 入库数量 |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
 
 ## Purchase order (`Purchasing_PurchaseOrderHeader`)
 
 Purchase orders placed with vendors. One row per purchase order. It holds the vendor, status, order date, estimated ship date, shipping method and order-level amounts. It has 4,012 orders dated April 2022 to September 2025.
 
-Synonyms: PO, purchase order, supplier order, procurement order. Primary key: PurchaseOrderID.
+Synonyms: PO, purchase order, supplier order, procurement order, 采购订单. Primary key: PurchaseOrderID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -386,31 +389,31 @@ Synonyms: PO, purchase order, supplier order, procurement order. Primary key: Pu
 | `EmployeeID` | Buyer (employee ID) | identifier |  |  | Employee who created the purchase order. The employee table is not included in this pack, so only the key is available. | buyer, purchaser, purchasing agent |  |
 | `VendorID` | Vendor ID | identifier | supplier_identifier |  | Vendor with whom the purchase order is placed. It refers to the vendor key. | supplier, vendor, seller, supplier ID |  |
 | `ShipMethodID` | Shipping method ID | identifier | ship_method |  | Shipping method used for the purchase order. All five methods occur on purchase orders. | carrier, shipping method, delivery method |  |
-| `OrderDate` | Purchase order date | time | order_date |  | Date the purchase order was created. It is the start of the order-to-receipt span. It is not the date the goods shipped or arrived. | PO date, date ordered, order placement date |  |
+| `OrderDate` | Purchase order date | time | order_date |  | Date the purchase order was created. It is the start of the order-to-receipt span. It is not the date the goods shipped or arrived. | PO date, date ordered, order placement date, 采购日期 |  |
 | `ShipDate` | Estimated vendor ship date | time |  |  | Estimated shipment date from the vendor. It is an estimate, per the source. It is not a confirmed dispatch and not the date the goods were received. | estimated ship date, expected dispatch date, vendor ship date |  |
 | `SubTotal` | Purchase order subtotal | measure |  | currency amount (currency not recorded in the source) | Sum of the line totals of the purchase order, before tax and freight. | subtotal, net order value, goods value |  |
 | `TaxAmt` | Purchase order tax amount | measure | tax_amount | currency amount (currency not recorded in the source) | Tax amount on the purchase order, held at order level. | tax, purchase tax, VAT, GST |  |
 | `Freight` | Purchase order freight | measure | freight_charge | currency amount (currency not recorded in the source) | Shipping cost on the purchase order, held at order level. | freight, shipping cost, inbound freight, carriage, delivery charge |  |
-| `TotalDue` | Purchase order total due | measure | order_total | currency amount (currency not recorded in the source) | Total due to the vendor for the purchase order. The source computes it as subtotal plus tax plus freight. It is an order amount, not a record of payment. | PO total, total due, amount due to vendor, order value |  |
+| `TotalDue` | Purchase order total due | measure | order_total | currency amount (currency not recorded in the source) | Total due to the vendor for the purchase order. The source computes it as subtotal plus tax plus freight. It is an order amount, not a record of payment. | PO total, total due, amount due to vendor, 采购订单总额 |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
 
 ## Sales order line (`Sales_SalesOrderDetail`)
 
 Products sold on a sales order. One row per sales-order line. It holds the ordered quantity, unit price, discount and line total. Order, due and ship dates and the customer are on the sales order. The model declares a derived join from ProductID to the product table. The source schema links order lines to products only through SpecialOfferProduct, which is outside the 25-table projection, so the join is derived from two source foreign keys.
 
-Synonyms: order line, SO line, line item, order item, order position. Primary key: SalesOrderID, SalesOrderDetailID.
+Synonyms: order line, SO line, line item, order item, order position, 销售订单明细, 订单行. Primary key: SalesOrderID, SalesOrderDetailID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `SalesOrderID` | Sales order ID | identifier | sales_order |  | Sales order that the line belongs to. | SO, order number, order ID |  |
 | `SalesOrderDetailID` | Sales order line ID | identifier |  |  | Unique incremental key of one sales-order line. One line per product sold on the order. | order line, line item, SO line, line number |  |
 | `CarrierTrackingNumber` | Carrier tracking number | attribute | tracking_number |  | Shipment tracking number supplied by the shipper. It is filled on every line of sales-person orders and empty on every line of online orders. | tracking number, waybill number, consignment number, shipment reference |  |
-| `OrderQty` | Sales ordered quantity | measure | ordered_quantity | units (unit of measure not recorded in the source) | Count of product units ordered on one sales-order line. It is an order quantity. It is not a contractual minimum, a shipped quantity or proof of delivery. | ordered quantity, quantity ordered, order qty, units ordered, sales quantity |  |
+| `OrderQty` | Sales ordered quantity | measure | ordered_quantity | units (unit of measure not recorded in the source) | Count of product units ordered on one sales-order line. It is an order quantity. It is not a contractual minimum, a shipped quantity or proof of delivery. | ordered quantity, quantity ordered, order qty, units ordered, sales quantity, 订购数量, 订单行数量 |  |
 | `ProductID` | Product ID | identifier | product_identifier |  | Product sold to the customer on this line. The model declares a derived join from this key to the product table, so a product attribute such as the product name can filter the line. | item, product, SKU, part |  |
 | `SpecialOfferID` | Special offer ID | identifier |  |  | Promotional code applied to the line. Twelve codes occur and code 1 is on most lines. The special offer table is not included in this pack, so the meaning of each code is not recorded in the source available here. | promotion, promo code, special offer, deal |  |
-| `UnitPrice` | Sales unit price | measure | unit_price | currency amount per unit (currency not recorded in the source) | Selling price of one unit on this sales-order line, before the line discount. It can differ from the product list price. It is not the standard cost. | selling price, price per unit, sales price, unit selling price |  |
-| `UnitPriceDiscount` | Unit price discount | attribute | line_discount |  | Discount on the sales-order line. The source comment says: Discount amount. Observed data: values lie between 0 and 0.40 and are non-zero on 3,282 of 121,317 lines. On every line LineTotal equals OrderQty times UnitPrice times (1 minus this value). This model does not resolve the difference. | discount, price reduction |  |
-| `LineTotal` | Sales line total | measure | revenue | currency amount (currency not recorded in the source) | Value of the sales-order line. The source computes it as unit price times (1 minus discount) times ordered quantity and stores a snapshot. It excludes tax and freight. It is an ordered value, not proof of delivery or payment. | line amount, extended price, net line amount, sales amount, line value |  |
+| `UnitPrice` | Sales unit price | measure | unit_price | currency amount per unit (currency not recorded in the source) | Selling price of one unit on this sales-order line, before the line discount. It can differ from the product list price. It is not the standard cost. | selling price, price per unit, sales price, unit selling price, 成交单价, 销售单价 |  |
+| `UnitPriceDiscount` | Unit price discount | attribute | line_discount |  | Discount on the sales-order line. The source comment says: Discount amount. Observed data: values lie between 0 and 0.40 and are non-zero on 3,282 of 121,317 lines. On every line LineTotal equals OrderQty times UnitPrice times (1 minus this value). This model does not resolve the difference. | discount, price reduction, 折扣 |  |
+| `LineTotal` | Sales line total | measure | revenue | currency amount (currency not recorded in the source) | Value of the sales-order line. The source computes it as unit price times (1 minus discount) times ordered quantity and stores a snapshot. It excludes tax and freight. It is an ordered value, not proof of delivery or payment. | line amount, extended price, net line amount, sales amount, line value, 订单行金额, 明细金额 |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
 
@@ -418,19 +421,19 @@ Synonyms: order line, SO line, line item, order item, order position. Primary ke
 
 Sales orders placed by customers. One row per sales order. It holds the customer, the order, due and ship dates, status, channel, addresses and order-level amounts. It has 31,465 orders dated 30 May 2022 to 29 June 2025. All are in status shipped.
 
-Synonyms: customer order, SO, order, sales order header. Primary key: SalesOrderID.
+Synonyms: customer order, SO, order, sales order header, 销售订单. Primary key: SalesOrderID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `SalesOrderID` | Sales order ID | identifier | sales_order |  | Unique numeric key of one sales order. | SO, order ID, order number, customer order |  |
 | `RevisionNumber` | Sales order revision number | attribute |  |  | Counter that tracks changes to the sales order over time. It counts changes. It does not say what changed and it is not a contract amendment number. | order revision, version, change counter |  |
-| `OrderDate` | Order date | time | order_date |  | Date the sales order was created. Sales metrics use it for period filters. It is not the due date or the ship date. | date ordered, order placement date, booking date, order entry date |  |
-| `DueDate` | Order due date | time | delivery_promise |  | Date the order is due to the customer, as recorded on the sales order. It is the operational due date. It does not establish a negotiated delivery promise. A contract or amendment may promise another date and does not change this field. It is not the ship date or an actual receipt date. In this data it is 12 or more days after the order date. | due date, required date, requested delivery date, delivery due date, required-by date |  |
-| `ShipDate` | Shipment date | time | shipment_date |  | Date the order was shipped to the customer. Shipment does not prove delivery or customer acceptance. In this data it is never after the due date. | ship date, dispatch date, despatch date, shipped date, date of dispatch |  |
+| `OrderDate` | Order date | time | order_date |  | Date the sales order was created. Sales metrics use it for period filters. It is not the due date or the ship date. | date ordered, order placement date, booking date, order entry date, 订单日期, 下单日期 |  |
+| `DueDate` | Order due date | time | delivery_promise |  | Date the order is due to the customer, as recorded on the sales order. It is the operational due date. It does not establish a negotiated delivery promise. A contract or amendment may promise another date and does not change this field. It is not the ship date or an actual receipt date. In this data it is 12 or more days after the order date. | due date, required date, requested delivery date, delivery due date, required-by date, 应交货日期, 订单到期日 |  |
+| `ShipDate` | Shipment date | time | shipment_date |  | Date the order was shipped to the customer. Shipment does not prove delivery or customer acceptance. In this data it is never after the due date. | ship date, dispatch date, despatch date, shipped date, date of dispatch, 发货日期 |  |
 | `Status` | Sales order status | dimension | sales_order_status |  | Current status of the sales order. Codes come from the source comment. Only 5 occurs in this data. | order status, order state, fulfilment status | 1 = In process; 2 = Approved; 3 = Backordered; 4 = Rejected; 5 = Shipped; 6 = Cancelled |
 | `OnlineOrderFlag` | Online order flag | dimension | sales_channel |  | Whether the order was placed online by the customer or by a sales person. Codes come from the source comment. 27,659 orders are online and 3,806 are sales-person orders. | sales channel, online order, web order, order channel | 0 = Order placed by sales person; 1 = Order placed online by customer |
-| `SalesOrderNumber` | Sales order number | identifier | sales_order |  | Readable sales order number. The source computes it as SO followed by the sales order ID. | SO number, order reference, order no. |  |
-| `PurchaseOrderNumber` | Customer purchase order number | attribute | customer_po_reference |  | The customer's own purchase order number quoted on the sales order. It is a customer reference. It is not a key into this company's purchase orders. It is filled on every sales-person order and empty on every online order. | customer PO, customer PO number, buyer's order number, customer reference |  |
+| `SalesOrderNumber` | Sales order number | identifier | sales_order |  | Readable sales order number. The source computes it as SO followed by the sales order ID. | SO number, order reference, order no., 销售订单号 |  |
+| `PurchaseOrderNumber` | Customer purchase order number | attribute | customer_po_reference |  | The customer's own purchase order number quoted on the sales order. It is a customer reference. It is not a key into this company's purchase orders. It is filled on every sales-person order and empty on every online order. | customer PO, customer PO number, buyer's order number, customer reference, 买受人采购单号, 客户采购单号 |  |
 | `AccountNumber` | Accounting reference number | attribute |  |  | Financial accounting number reference on the order. It uses a different numbering scheme from the customer account number on the customer record. | accounting reference, ledger account, financial account number |  |
 | `CustomerID` | Customer ID | identifier | customer_identifier |  | Customer account that placed the order. The source comment names Customer.BusinessEntityID, but the key and the join in this model use the customer ID. | customer, buyer, account, sold-to party |  |
 | `SalesPersonID` | Sales person ID | identifier |  |  | Sales person who created the sales order. Empty on every online order. The sales person table is not included in this pack, so only the key is available. | sales rep, salesperson, account manager |  |
@@ -441,19 +444,20 @@ Synonyms: customer order, SO, order, sales order header. Primary key: SalesOrder
 | `CreditCardID` | Credit card ID | identifier |  |  | Key of the credit card used on the order. Empty on 1,131 orders. The credit card table is not included in this pack. | payment card, card on file |  |
 | `CreditCardApprovalCode` | Credit card approval code | attribute |  |  | Approval code provided by the credit card company for the order payment. | authorisation code, authorization code, approval code |  |
 | `CurrencyRateID` | Currency rate ID | identifier |  |  | Key of the currency exchange rate used for the order. Empty on 17,489 orders. The currency rate table is not included in this pack, so the order currency cannot be determined here. | exchange rate, FX rate, currency conversion |  |
-| `SubTotal` | Sales order subtotal | measure |  | currency amount (currency not recorded in the source) | Sum of the line totals of the sales order, before tax and freight. | subtotal, net order value, goods value, order value before tax |  |
+| `SubTotal` | Sales order subtotal | measure |  | currency amount (currency not recorded in the source) | Sum of the line totals of the sales order, before tax and freight. | subtotal, net order value, goods value, order value before tax, 订单小计, 订单不含税金额 |  |
 | `TaxAmt` | Sales order tax amount | measure | tax_amount | currency amount (currency not recorded in the source) | Tax amount on the sales order, held at order level. | tax, sales tax, VAT, GST |  |
 | `Freight` | Sales order freight | measure | freight_charge | currency amount (currency not recorded in the source) | Shipping cost on the sales order, held at order level. | freight, shipping cost, delivery charge, carriage, outbound freight |  |
-| `TotalDue` | Sales order total due | measure | order_total | currency amount (currency not recorded in the source) | Total due from the customer for the sales order. The source computes it as subtotal plus tax plus freight. It is an order amount, not a record of payment. | order total, total due, amount due, grand total, invoice total |  |
+| `TotalDue` | Sales order total due | measure | order_total | currency amount (currency not recorded in the source) | Total due from the customer for the sales order. The source computes it as subtotal plus tax plus freight. It is an order amount, not a record of payment. | order total, total due, amount due, grand total, invoice total, 订单总额, 应收总额 |  |
 | `Comment` | Sales representative comment | attribute |  |  | Free-text comments from the sales representative. Empty on every order in this data. | order notes, remarks, comments |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
 | `ModifiedDate` | Last modified | audit |  |  | Date and time the row was last updated in the source system. It is a system audit timestamp, not a business event date. It can fall outside the transaction period. |  |  |
+| `SalesChannel` | Sales channel | dimension | sales_channel |  | Channel of the order. online when OnlineOrderFlag is set, otherwise reseller (placed by a sales person). Derived from OnlineOrderFlag; not a stored column. | channel, sales channel, 渠道, 销售渠道 | online = Order placed online by the customer; reseller = Order placed by a sales person |
 
 ## Scrap reason (`Production_ScrapReason`)
 
 Lookup of manufacturing failure reasons. One row per reason. Sixteen exist. Work orders with scrap point to one reason.
 
-Synonyms: failure reason, defect type, reject reason, non-conformance reason, scrap code. Primary key: ScrapReasonID.
+Synonyms: failure reason, defect type, reject reason, non-conformance reason, scrap code, 报废原因. Primary key: ScrapReasonID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -465,7 +469,7 @@ Synonyms: failure reason, defect type, reject reason, non-conformance reason, sc
 
 Lookup of shipping companies and services. One row per method. Five exist. Both purchase orders and sales orders reference it.
 
-Synonyms: carrier, shipping company, freight carrier, delivery service, mode of transport. Primary key: ShipMethodID.
+Synonyms: carrier, shipping company, freight carrier, delivery service, mode of transport, 运输方式. Primary key: ShipMethodID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -480,12 +484,12 @@ Synonyms: carrier, shipping company, freight carrier, delivery service, mode of 
 
 Business customers that resell the company's products. One row per store. 701 exist. The store name is the customer name used for a business account.
 
-Synonyms: reseller, dealer, retailer, store, business customer, distributor. Primary key: BusinessEntityID.
+Synonyms: reseller, dealer, retailer, store, business customer, distributor, 经销商, 门店客户. Primary key: BusinessEntityID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `BusinessEntityID` | Store ID | identifier | reseller_store |  | Unique key of one reseller store, taken from the shared business-entity key. Customer accounts reference it as the store ID. | reseller ID, dealer ID, store number |  |
-| `Name` | Store name | dimension | reseller_store |  | Name of the reseller store. Use it as the customer name of a business account. | customer name, reseller, dealer, retailer, account name, buyer |  |
+| `Name` | Store name | dimension | reseller_store |  | Name of the reseller store. Use it as the customer name of a business account. | customer name, reseller, dealer, retailer, account name, buyer, 客户名称, 经销商名称, 门店名称 |  |
 | `SalesPersonID` | Assigned sales person ID | identifier |  |  | Sales person assigned to the store. The sales person table is not included in this pack, so only the key is available. | account manager, sales rep, assigned salesperson |  |
 | `Demographics` | Store survey | attribute |  |  | Demographic information about the store, such as number of employees, annual sales and store type, stored as XML text. It is not broken out into columns. | store profile, store survey, reseller profile |  |
 | `rowguid` | Row GUID | audit |  |  | Technical row identifier used by the source database for a replication sample. It has no business meaning. Do not use it to match documents or records. |  |  |
@@ -507,14 +511,14 @@ Synonyms: UoM, UOM, unit, measurement unit. Primary key: UnitMeasureCode.
 
 Companies from whom the company purchases parts or other goods. One row per vendor. 104 exist. It holds the name, account number, credit rating and the preferred and active flags.
 
-Synonyms: supplier, vendor, seller, provider, source of supply. Primary key: BusinessEntityID.
+Synonyms: supplier, vendor, seller, provider, source of supply, 供应商. Primary key: BusinessEntityID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `BusinessEntityID` | Vendor ID | identifier | supplier_identifier |  | Unique key of one vendor, taken from the shared business-entity key. Purchase orders and vendor product terms reference it. | supplier ID, vendor number, supplier number, supplier code |  |
-| `AccountNumber` | Vendor account number | identifier | supplier_identifier |  | Vendor account (identification) number, a readable text code for the vendor. | vendor account, supplier account number, vendor code |  |
-| `Name` | Vendor name | dimension | supplier |  | Company name of the vendor. | supplier, supplier name, vendor, seller, provider |  |
-| `CreditRating` | Vendor credit rating | dimension | vendor_credit_rating |  | Credit rating of the vendor. Codes come from the source comment. 1 is the best. It rates credit standing. It does not rate delivery or quality performance. | credit rating, creditworthiness, credit standing, credit score | 1 = Superior; 2 = Excellent; 3 = Above average; 4 = Average; 5 = Below average |
+| `AccountNumber` | Vendor account number | identifier | supplier_identifier |  | Vendor account (identification) number, a readable text code for the vendor. | vendor account, supplier account number, vendor code, 供应商编号 |  |
+| `Name` | Vendor name | dimension | supplier |  | Company name of the vendor. | supplier, supplier name, vendor, seller, provider, 供应商名称 |  |
+| `CreditRating` | Vendor credit rating | dimension | vendor_credit_rating |  | Credit rating of the vendor. Codes come from the source comment. 1 is the best. It rates credit standing. It does not rate delivery or quality performance. | credit rating, creditworthiness, credit standing, credit score, 信用等级 | 1 = Superior; 2 = Excellent; 3 = Above average; 4 = Average; 5 = Below average |
 | `PreferredVendorStatus` | Preferred vendor status | dimension | preferred_supplier |  | Whether the vendor is preferred over other vendors supplying the same product. Codes come from the source comment. | preferred supplier, preferred vendor, primary source | 0 = Do not use if another vendor is available; 1 = Preferred over other vendors supplying the same product |
 | `ActiveFlag` | Active vendor flag | dimension |  |  | Whether the vendor is actively used. Codes come from the source comment. Four vendors are no longer used. | active supplier, vendor status, inactive vendor | 0 = Vendor no longer used; 1 = Vendor is actively used |
 | `PurchasingWebServiceURL` | Purchasing web service URL | attribute |  |  | Web address of the vendor's purchasing service, read from the column name. The source gives no description. Filled for 6 of 104 vendors. | supplier portal, ordering URL, e-procurement link |  |
@@ -524,16 +528,16 @@ Synonyms: supplier, vendor, seller, provider, source of supply. Primary key: Bus
 
 Production orders to build a quantity of one product. One row per work order. It holds the order, stocked and scrapped quantities, the start, end and due dates and the scrap reason. It has 72,591 work orders started June 2022 to June 2025. The pinned source has no column comments for this table. Meanings follow column names, keys, the computed expression and data, and need domain review.
 
-Synonyms: WO, production order, manufacturing order, job, shop order. Primary key: WorkOrderID.
+Synonyms: WO, production order, manufacturing order, job, shop order, 生产工单, 工单. Primary key: WorkOrderID.
 
 | Field | Label | Role | Concept | Unit | Description | Synonyms | Values |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `WorkOrderID` | Work order ID | identifier | work_order |  | Unique key of one work order. | WO, work order number, production order number, job number |  |
 | `ProductID` | Product ID | identifier | product_identifier |  | Product that the work order builds. | item, part, product built, assembly |  |
-| `OrderQty` | Production order quantity | measure | production_volume | units (unit of measure not recorded in the source) | Requested product quantity on a work order, the quantity to build. It is not the customer sales-order quantity and not the quantity that reached stock. | quantity to build, planned production quantity, build quantity, work order quantity, lot size |  |
+| `OrderQty` | Production order quantity | measure | production_volume | units (unit of measure not recorded in the source) | Requested product quantity on a work order, the quantity to build. It is not the customer sales-order quantity and not the quantity that reached stock. | quantity to build, planned production quantity, build quantity, work order quantity, lot size, 工单计划数量 |  |
 | `StockedQty` | Production quantity stocked | measure | production_stocked_quantity | units (unit of measure not recorded in the source) | Quantity built and put into inventory. The source computes it as order quantity minus scrapped quantity and stores a snapshot. It equals the order quantity on all but 729 work orders. It is not the stock on hand. | good quantity, completed quantity, yield, output quantity, quantity to stock |  |
-| `ScrappedQty` | Scrapped quantity | measure | scrap_quality_context | units (unit of measure not recorded in the source) | Quantity scrapped on one work order. It is above zero on 729 work orders. A nonzero quantity does not by itself establish a contract-quality breach. | scrap, scrap quantity, scrapped units, rejects, defective units, waste |  |
-| `StartDate` | Work order start date | time |  |  | Date the work order started. Production metrics use it for period filters. | production start date, start of production, start date |  |
+| `ScrappedQty` | Scrapped quantity | measure | scrap_quality_context | units (unit of measure not recorded in the source) | Quantity scrapped on one work order. It is above zero on 729 work orders. A nonzero quantity does not by itself establish a contract-quality breach. | scrap, scrap quantity, scrapped units, rejects, defective units, waste, 工单报废数量 |  |
+| `StartDate` | Work order start date | time |  |  | Date the work order started. Production metrics use it for period filters. | production start date, start of production, start date, 开工日期 |  |
 | `EndDate` | Work order end date | time |  |  | Date the work order finished. An empty value would mean the work order is still open. Every work order in this data has one. It is after the due date on 22,790 work orders. | completion date, finish date, actual end date, closed date |  |
 | `DueDate` | Work order due date | time | work_order_due_date |  | Date the work order is due to be finished. It is a production due date. It is not the sales-order due date and not a customer delivery promise. | production due date, required completion date, target finish date, scheduled completion |  |
 | `ScrapReasonID` | Scrap reason ID | identifier | scrap_reason |  | Reason for the scrap on the work order. It is filled exactly on the 729 work orders that have scrap. | scrap reason, failure reason, defect code, reject reason |  |

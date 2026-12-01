@@ -195,6 +195,12 @@
 .file-table tbody tr:hover, .file-table tbody tr:focus-within { background: #f5f8ff; }
 .file-table .file-added { background: var(--soft); }
 .file-library-empty { margin: 14px 16px; }
+nav.file-pager { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; margin: 0; padding: 10px 16px; }
+nav.file-pager[hidden] { display: none; }
+#file-page-text { margin: 0 6px 0 0; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; order: -1; }
+.file-page-step { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; background: white; color: var(--accent); border: 1px solid #e0e7f1; border-radius: 8px; cursor: pointer; }
+.file-page-step:hover:not(:disabled) { background: var(--soft); border-color: #bbccec; }
+.file-page-step:disabled { color: var(--muted); opacity: .45; cursor: default; }
 @media (max-width: 700px) {
   .file-table th:nth-child(1) { width: 48%; }
   .file-table th:nth-child(3) { width: 22%; }
@@ -369,3 +375,7 @@
 .lang-switch { display: inline-flex; gap: 4px; }
 .lang-switch .badge { border: 0; cursor: pointer; }
 .lang-switch .badge:not(.blue) { background: transparent; color: #5c687c; }
+
+/* Uploaded file: the one next step, above the OCR result. */
+.next-step { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; margin: 12px 0 20px; padding: 12px 14px; background: var(--soft); border: 1px solid #e0e7f1; border-radius: 8px; }
+.next-step p { flex: 1 1 180px; min-width: 0; margin: 0; font-size: 13px; }

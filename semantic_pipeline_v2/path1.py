@@ -21,6 +21,8 @@ import numpy as np
 
 from .definition_cards import load_cards
 from .semantic_retrieval import DefinitionCatalog, label_query, words
+from . import zh_text
+from .zh_text import with_gloss
 
 ARMS = ("lexical", "hybrid", "hybrid_context")
 # Frozen on 2026-11-20. See the report of action C3 for how each value was chosen.
@@ -96,6 +98,8 @@ def compatibility(text, card, *, source_kind=None, constrained=False):
     `constrained` marks a recorded field that an allegation or adverse media may not supply.
     """
     reasons, label = [], f"{card['label']} {_spaced(card['name'])}"
+    if zh_text.enabled("text") and zh_text.has_cjk(text):   # V2_ZH_LINKING: 2024年3月7日 is a date, as 2024-03-07 is
+        text = zh_text.normalise(text)
     if constrained:
         if source_kind == "adverse-media":
             return {"relation": "rejected", "selectable": False,
@@ -165,7 +169,7 @@ class Path1Mapper:
     def _lexical(self, item, k):
         text, context = item["text"], item.get("context", "")
         if self.full_query:
-            query, ctx = text, context
+            query, ctx = with_gloss(text), context   # V2_ZH_LINKING: a Chinese passage gains an English gloss
         else:
             label, nested = item.get("label") or label_query(text, item.get("anchor_kind", ""))[0], ""
             query, ctx = label, f"{nested} {context}".strip()
@@ -184,7 +188,7 @@ class Path1Mapper:
         if self._matrix is None:
             raw = np.asarray(self.embedder.embed([self.cards[i][self.variant] for i in self.ids]), dtype=np.float32)
             self._matrix = raw / np.maximum(np.linalg.norm(raw, axis=1, keepdims=True), 1e-9)
-        queries = [(f"{x['text']}\n{x.get('context', '')}" if self.full_query else
+        queries = [(f"{with_gloss(x['text'])}\n{x.get('context', '')}" if self.full_query else
                     f"{x.get('label') or label_query(x['text'], x.get('anchor_kind', ''))[0]} {x.get('context', '')}"
                     ).strip()[:2000] for x in items]
         raw = np.asarray(self.embedder.embed(queries), dtype=np.float32)

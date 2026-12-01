@@ -1,0 +1,299 @@
+# Evidence mapping: document passages -> finance_ontology relationships.
+# OUR EXTENSION. NOT PART OF THE OSSIE SPECIFICATION. The official validator will not accept this file;
+# export (task T3.2) leaves it out of the OSSIE bundle. Same shape as the Manufacturing reference.
+#
+# Purpose: say how a document passage states a relationship, so that an approved passage link can be checked.
+# An approved passage link has five parts:
+#   relationship  Concept.relationship of the ontology, e.g. Commitment.threshold_amount
+#   value         the value as stated, e.g. "45,000"
+#   unit          the unit as stated, e.g. USD (empty when the value has none)
+#   entity_key    the entity the value belongs to, e.g. {stated_in: FIN-002, clause: "3.1"}
+#   passage       the chunk id that states it
+# A link passes when all five checks hold:
+#   1. relationship is listed under evidence_mappings below.
+#   2. value parses as the base type of value_type (Decimal, Integer or Date).
+#   3. unit normalises (see units) to the mapping's unit. A value with a different or missing unit is
+#      flagged, never converted or guessed.
+#   4. entity_key holds every key the entity rule of the relationship's concept asks for, and each resolves.
+#   5. the passage contains one of the labels, or is a passage of the listed form.
+# Identity: a resolve step marked identity: true links a document party to a workbook Customer, Account
+# or Transaction. Such a link stays PROPOSED until a person approves it. No score, string match or
+# check approves it. Until then the ontology relationship it would populate (Document.concerns,
+# Commitment.on_account, Document.cites, Facility.granted_to, Allegation.about, ReportedAccount.same_as,
+# ReportedEntity.same_as) is empty, and a question that needs it answers "no approved link".
+# Keys of this file:
+#   units, entities (key, resolve), evidence_mappings (relationship, value_type, unit, forms, labels,
+#   compare_with), examples. Forms: labelled_field, clause, call_turn (one speaker turn of a call, or one
+#   numbered statement of a call note such as FIN-005), table_cell.
+# Sources: ../documents/markdown/FIN-001 .. FIN-012. The synthetic RM call transcript in ../ names a
+# party that is not a workbook customer, so none of its turns resolves an entity; it has no entry here.
+version: 0.2.0.dev0
+name: finance_evidence_mapping
+description: How the Financial Services documents state commitments, facility terms and recorded facts. Our extension, not OSSIE.
+ontology_ref:
+  name: finance_ontology
+  iri: finance_ontology.yaml
+model_mapping_ref:
+  name: finance_model_mapping
+  iri: finance_model.mapping.yaml
+units:
+  currency: [USD, SGD, HKD, EUR, JPY]
+  transaction: [transactions, transaction, credit transactions, card transactions, postings, foreign exchange transactions]
+  month: [months, month]
+entities:
+  Document:
+    key:
+      - relationship: document_id
+        from: label
+        columns: [Document ID]
+    resolve:
+      - relationship: concerns
+        via: Customer.id
+        from: label
+        columns: [Entity scope, Customer ID]
+        identity: true
+      - relationship: amends
+        via: Document.document_id
+        from: label
+        columns: [amends facility letter, Amendment to]
+      # The cited account's product type picks the kind. The stated ID, date and amount must equal one row.
+      - relationship: cites
+        via: [CasaTransaction.id, CreditCardTransaction.id, LoanTransaction.id, InvestmentTransaction.id, FxTransaction.id, LcTransaction.id]
+        from: document
+        columns: [Deal, transaction, Posting]
+        identity: true
+  Commitment:
+    key:
+      - relationship: stated_in
+        from: document
+      - relationship: clause
+        from: row
+        columns: [clause number]
+    resolve:
+      - relationship: on_account
+        via: Account.number
+        from: row
+        columns: [account, account number]
+        identity: true
+  Facility:
+    key:
+      - relationship: reference
+        from: label
+        columns: [Facility reference]
+    resolve:
+      - relationship: granted_to
+        via: Customer.id
+        from: label
+        columns: [Customer ID]
+        identity: true
+  Allegation:
+    key:
+      - relationship: stated_in
+        from: document
+      - relationship: clause
+        from: row
+        columns: [clause number]
+    resolve:
+      - relationship: about
+        via: Customer.id
+        from: label
+        columns: [Customer ID]
+        identity: true
+  # Report forms: the model mapping already identifies these rows. Only the identity decision is evidence.
+  ReportedAccount:
+    key:
+      - relationship: report
+        from: document
+      - relationship: position
+        from: row
+        columns: [group position]
+    resolve:
+      - relationship: same_as
+        via: Account.number
+        from: row
+        columns: [AccNum]   # a string match is only a candidate
+        identity: true
+  ReportedEntity:
+    key:
+      - relationship: report
+        from: document
+      - relationship: position
+        from: row
+        columns: [group position]
+    resolve:
+      - relationship: same_as
+        via: Customer.id
+        from: row
+        columns: []         # the form holds no Customer ID; a person decides from independent evidence
+        identity: true
+evidence_mappings:
+  # ----- recorded facts a document restates; the table is the check, never replaced -----
+  - relationship: Customer.risk_rating
+    value_type: RiskRating
+    unit: null
+    forms: [clause, call_turn]
+    labels: [risk rating as, recorded risk rating stays]
+    compare_with: Customer.risk_rating
+  - relationship: Customer.segment
+    value_type: CustomerSegment
+    unit: null
+    forms: [clause]
+    labels: [segment]
+    compare_with: Customer.segment
+  - relationship: Customer.type
+    value_type: CustomerType
+    unit: null
+    forms: [clause]
+    labels: [recorded as a]
+    compare_with: Customer.type
+  - relationship: Customer.industry
+    value_type: IndustryCode
+    unit: null
+    forms: [clause]
+    labels: [industry code is]
+    compare_with: Customer.industry
+  - relationship: CoverageAssignment.manager
+    value_type: RelationshipManager
+    unit: null
+    forms: [clause]
+    labels: [covers the Customer as Primary RM]
+    compare_with: CoverageAssignment.manager
+  - relationship: Account.currency
+    value_type: Currency
+    unit: null
+    forms: [clause]
+    labels: [held in]
+    compare_with: Account.currency
+  - relationship: Account.status
+    value_type: AccountStatus
+    unit: null
+    forms: [clause]
+    labels: [with status]
+    compare_with: Account.status
+  - relationship: Account.opened_on
+    value_type: Date
+    unit: null
+    forms: [clause]
+    labels: [opened on]
+    compare_with: Account.opened_on
+  - relationship: Account.held_at
+    value_type: Branch
+    unit: null
+    forms: [clause]
+    labels: [at branch, held at branch]
+    compare_with: Account.held_at
+  # ----- document level -----
+  - relationship: Document.dated
+    value_type: Date
+    unit: null
+    forms: [labelled_field]
+    labels: [Date]
+  - relationship: Document.amends
+    value_type: Document
+    unit: null
+    forms: [labelled_field, clause]
+    labels: [Amendment to, amends facility letter]
+  # ----- commitments (document only; no table states them) -----
+  - relationship: Commitment.measure
+    value_type: CommitmentMeasure
+    unit: null
+    forms: [clause, call_turn]
+    labels: [credit turnover, credit, debits, card spending, transactions, postings, stay Active, keep account]
+  - relationship: Commitment.bound
+    value_type: Bound
+    unit: null
+    forms: [clause, call_turn]
+    labels: [at least, no more than, not make more than, not book more than, within]
+  - relationship: Commitment.threshold_amount
+    value_type: Amount
+    unit: currency
+    forms: [clause, call_turn]
+    labels: [credit turnover of at least, at least, within, of credits]
+  - relationship: Commitment.threshold_currency
+    value_type: Currency
+    unit: null
+    forms: [clause, call_turn]
+    labels: [credit turnover of at least, at least, within, of credits]
+  - relationship: Commitment.threshold_count
+    value_type: Count
+    unit: transaction
+    forms: [clause, call_turn]
+    labels: [at least, no more than, not make more than, not book more than]
+  # "above 50,000" in FIN-001 4.2 and FIN-010 3.3 states no currency: such a link is flagged by check 3.
+  - relationship: Commitment.per_transaction_above
+    value_type: Amount
+    unit: currency
+    forms: [clause]
+    labels: [transactions above]
+  - relationship: Commitment.required_status
+    value_type: AccountStatus
+    unit: null
+    forms: [clause, call_turn]
+    labels: [stay Active, keep account, stayed Active]
+    compare_with: Account.status
+  - relationship: Commitment.period_start
+    value_type: Date
+    unit: null
+    forms: [clause, call_turn]
+    labels: [during the first review period, during the review period, during]
+  - relationship: Commitment.period_end
+    value_type: Date
+    unit: null
+    forms: [clause, call_turn]
+    labels: [during the first review period, during the review period, during]
+  # FIN-002 3.1 replaces FIN-001 4.1. The replaced clause stays; a question uses the replacement.
+  - relationship: Commitment.replaced_by
+    value_type: Commitment
+    unit: null
+    forms: [clause]
+    labels: [is replaced]
+  # ----- facility (FIN-001) -----
+  - relationship: Facility.limit
+    value_type: Amount
+    unit: currency
+    forms: [clause]
+    labels: [facility limit is]
+  - relationship: Facility.limit_currency
+    value_type: Currency
+    unit: null
+    forms: [clause]
+    labels: [facility limit is]
+  - relationship: Facility.tenor_months
+    value_type: Months
+    unit: month
+    forms: [clause]
+    labels: [tenor is]
+  - relationship: Facility.review_interval_months
+    value_type: Months
+    unit: month
+    forms: [clause]
+    labels: [review the facility once every]
+  # ----- allegation; never compared with or written to Customer.risk_rating -----
+  - relationship: Allegation.verification
+    value_type: VerificationState
+    unit: null
+    forms: [call_turn, clause]
+    labels: [unverified, hypothesis and not a finding]
+# Worked examples: links that must pass the five checks. Values as the documents state them.
+# Test inputs for check_reference.py, not a gold set.
+examples:
+  - relationship: Commitment.threshold_amount
+    value: "45,000"
+    unit: USD
+    entity_key: {stated_in: FIN-002, clause: "3.1"}
+    label: credit turnover of at least
+  - relationship: Commitment.threshold_count
+    value: "2"
+    unit: transactions
+    entity_key: {stated_in: FIN-004, clause: "3.5"}
+    label: not book more than
+  - relationship: Facility.tenor_months
+    value: "36"
+    unit: months
+    entity_key: {reference: FAC-2026-0417}
+    label: tenor is
+  - relationship: Commitment.per_transaction_above
+    value: "40,000"
+    unit: SGD
+    entity_key: {stated_in: FIN-009, clause: "3.3"}
+    label: transactions above

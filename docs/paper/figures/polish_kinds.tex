@@ -1,0 +1,13 @@
+% Share of expected links found, development set, means of 3 runs. Source: tables/polish_dev.tex.
+\begin{tikzpicture}[x=7cm,y=0.85cm,font=\small]
+\foreach \name/\old/\new/\row in {Prose values/0.20/0.63/4, Amended values/0.14/0.57/3, Labelled values/0.27/0.64/2,
+                                  Document-only values/0.00/1.00/1, Record key/0.00/0.65/0} {
+  \node[anchor=east] at (-0.02,\row) {\name};
+  \fill[cBase] (0,\row+0.04) rectangle (\old,\row+0.32);
+  \fill[cMeth] (0,\row-0.32) rectangle (\new,\row-0.04);
+}
+\draw (0,-0.6) -- (1,-0.6);
+\foreach \t in {0,0.25,0.5,0.75,1} {\draw (\t,-0.6) -- (\t,-0.68); \pgfmathtruncatemacro{\p}{100*\t}\node[anchor=north] at (\t,-0.68) {\p\%};}
+\fill[cBase] (0.55,4.55) rectangle (0.59,4.75); \node[anchor=west] at (0.60,4.65) {before};
+\fill[cMeth] (0.80,4.55) rectangle (0.84,4.75); \node[anchor=west] at (0.85,4.65) {after};
+\end{tikzpicture}

@@ -6,6 +6,9 @@ Third-party material shipped in this repository
   Licence text: demo_data/manufacturing/LICENSE-MICROSOFT.txt. Source pin: demo_data/manufacturing/SOURCES.md.
 - UI bundle docs/design/v2-workspace/pipeline.js and pipeline.css: bundled npm packages and their licences
   are listed in docs/design/v2-workspace/pipeline.NOTICE.txt.
+- Apache Ossie converter files (semantic_pipeline_v2/vendor/ossie_nvidia_auto_ontology): Apache License 2.0,
+  Copyright 2026 The Apache Software Foundation. Copied unchanged; the folder holds the upstream LICENSE and NOTICE
+  and a README with the source commit.
 - The registry entry for the Singapore exports chart (demo_data/extra_sources.json) cites Wikimedia Commons,
   CC BY-SA 4.0. The chart image itself is not shipped.
 

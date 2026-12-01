@@ -12,7 +12,7 @@ from tempfile import SpooledTemporaryFile
 from urllib.parse import urlencode
 
 from .core import v1_repository
-from .workspace import EXTRA_SOURCES, FACTORY, FINANCE, ROOT, scoped
+from .workspace import FACTORY, FINANCE, ROOT, registry_items, scoped
 
 
 BLOCK_SIZE = 64 * 1024
@@ -23,6 +23,8 @@ TYPES = {
     ".txt": ("text/plain; charset=utf-8", True),
     ".m4a": ("audio/mp4", True),
     ".mp3": ("audio/mpeg", True),
+    ".wav": ("audio/wav", True),     # an uploaded wav or ogg is stored under its digest with this suffix
+    ".ogg": ("audio/ogg", True),
     ".mp4": ("video/mp4", True),
     ".webm": ("video/webm", True),
     ".png": ("image/png", True),
@@ -39,6 +41,11 @@ class Original:
     relative: Path
     digest: str
     size: int | None
+    title: str | None = None   # the client's name of an uploaded file; the stored name is its digest
+
+    @property
+    def filename(self):
+        return self.title or self.relative.name
 
     @property
     def content_type(self):
@@ -64,7 +71,7 @@ def load_originals():
             ROOT / FACTORY, Path(doc["primary_path"]), doc["sha256"], None
         )
     for dataset in ("financial-services", "manufacturing"):   # wider corpus, pinned in the registry
-        for item in json.loads((ROOT / EXTRA_SOURCES).read_text())[dataset]:
+        for item in registry_items(dataset):
             originals[scoped(dataset, "source", item["key"])] = Original(ROOT, Path(item["path"]), item["sha256"], None)
     return originals
 
@@ -94,7 +101,7 @@ def original_info(dataset, source_id, original, status, size=None):
     query = urlencode({"dataset": dataset, "sourceId": source_id})
     return {
         "status": status,
-        "filename": original.relative.name if original else None,
+        "filename": original.filename if original else None,
         "mimeType": mime_type.split(";", 1)[0] if mime_type else None,
         "bytes": size if available else None,
         "canPreview": available and preview,

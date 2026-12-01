@@ -95,7 +95,7 @@ def check_reader(page, base, user, dataset):
         expect(page.locator("#workspace-main")).not_to_contain_text(protected)
     else:
         expect(page.locator(".canvas-node").first).to_be_visible()
-    page.get_by_role("link", name="Ontology", exact=True).click()
+    page.get_by_role("link", name="Concept catalog", exact=True).click()
     expect(page.locator(".canvas-node").first).to_be_visible()
     page.goto(base + f"#{dataset}/review")
     expect(page.locator("#workspace-main")).to_contain_text("Access unavailable")

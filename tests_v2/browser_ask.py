@@ -63,7 +63,8 @@ Q = {
                         hintKind="question", hintNote="Business dates in the data: 4 November 2026, 5 November 2026 and 6 November 2026.",
                         hints=[{"label": "6 November 2026 · SGD", "text": HINT},
                                {"label": "5 November 2026 · SGD", "text": "Q5 hint on 5 November 2026 for currency SGD?"}],
-                        plan={"measure": "metric/casa_transaction_value", "time_field": None, "evidence": []}),
+                        plan={"measure": "metric/casa_transaction_value", "time_field": None, "evidence": []},
+                        conversation="c-q5"),
     "Q5 plain": reply("Q5 plain", status="clarify", reason="CASA transaction value needs business date and currency.",
                        plan={"measure": "metric/casa_transaction_value", "time_field": None, "evidence": []}),
     "Q6 form": reply("Q6 form", facts=[], conclusion="SAR_FILED", summary="Case status: SAR_FILED",
@@ -507,6 +508,8 @@ def run(base, width):
         expect(page.locator("[data-answer]").last.locator("h2")).to_have_text(HINT, timeout=20000)
         assert asks[-1]["text"] == HINT and asks[-1]["hint"] is True, asks[-1]
         assert asks[-1]["history"][-1]["text"] == "Q5 clarify" and asks[-1]["history"][-1]["status"] == "clarify", asks[-1]
+        # Ask stage 4, T3 (plan A7): the reply to a clarification names its stored run, so the server continues it
+        assert asks[-1]["conversation"] == "c-q5", asks[-1]
         # a card with hints shows no suggestion that only completes the question (its detail was read, then dropped)
         expect(card.locator("[data-suggestion]")).to_have_count(0)
         assert any(d.get("handle") == "r-Q5" for d in state["details"]), state["details"]
@@ -516,6 +519,7 @@ def run(base, width):
         plain.locator("[data-suggestion]").first.click()
         expect(page.locator("[data-answer]").last.locator("h2")).to_have_text("Q1 date", timeout=20000)
         assert "hint" not in asks[-1], asks[-1]                       # a typed or suggested question is not flagged
+        assert "conversation" not in asks[-1], asks[-1]               # a clarification without a stored run names none
 
         # Q6: the operation needs the confirm click
         card = ask("Q6 form")
@@ -795,7 +799,7 @@ def run(base, width):
 if __name__ == "__main__":
     port, state = free_port(), tempfile.mkdtemp(prefix="v2-ask-")   # an empty private state of its own
     env = {k: v for k, v in os.environ.items() if k not in ("MISTRAL_API_KEY", "V2_ICEBERG_SETTINGS_DIR", "CDE_TOKEN")}
-    env["V2_PG_BIN"] = env.get("V2_PG_BIN", "")
+    assert env.get("V2_PG_BIN"), "set V2_PG_BIN to the PostgreSQL bin folder"
     process = subprocess.Popen([str(ROOT / ".venv-v2/bin/python"), "-B", "-m", "semantic_pipeline_v2.workspace_server",
                                 "--port", str(port), "--state-dir", state + "/state"],
                                cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

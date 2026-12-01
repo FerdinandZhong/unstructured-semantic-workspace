@@ -2,6 +2,10 @@
 """Apply an authored semantics overlay to a base Ossie model.
 
 Writes a review candidate and a review sheet. Never edits the base model.
+The live model is a fixpoint: enrich(live, overlay) == live. Rebuild with the live model as BASE and OUT.
+Besides labels, descriptions and synonyms (which replace), an overlay may set model_instructions, a metric
+expression, allowed_dimensions or required_filters, a field datatype, and add extra_fields, unique_keys, new_metrics and
+append_synonyms (appended, never replacing). A field with role measure never keeps a dimension block.
 Usage: enrich_ossie.py BASE.yaml OVERLAY.yaml OUT.yaml OUT.md [--schema ossie-schema.json]
 """
 import argparse
@@ -50,10 +54,68 @@ def _ai(node, synonyms=None, examples=None):
         node['ai_context'] = ctx
 
 
+def _upsert(items, node):
+    """Replace the item with the same name, or append it."""
+    names = [i['name'] for i in items]
+    if node['name'] in names:
+        items[names.index(node['name'])] = node
+    else:
+        items.append(node)
+
+
+def _new_node(item, core):
+    """An Ossie node from an overlay item: core keys stay, synonyms and examples go to ai_context, the rest to HELIOS."""
+    node = {k: copy.deepcopy(item[k]) for k in core if k in item}
+    _set_ext(node, {k: v for k, v in item.items() if k not in core and k not in ('synonyms', 'examples')})
+    _ai(node, item.get('synonyms'), item.get('examples'))
+    return node
+
+
+def _add_definitions(model, overlay, unknown):
+    """New fields (`extra_fields`), unique keys and new metrics (`new_metrics`). Adding twice gives the same model."""
+    datasets = {d['name']: d for d in model['datasets']}
+    for name, items in (overlay.get('extra_fields') or {}).items():
+        if name not in datasets:
+            unknown.append(f'dataset {name}')
+            continue
+        for item in items:
+            _upsert(datasets[name]['fields'], _new_node(
+                item, ('name', 'expression', 'label', 'description', 'datatype', 'custom_extensions', 'dimension')))
+    for name, keys in (overlay.get('unique_keys') or {}).items():
+        if name not in datasets:
+            unknown.append(f'dataset {name}')
+            continue
+        fields = {f['name'] for f in datasets[name]['fields']}
+        unknown += [f'unique key {name}.{c}' for key in keys for c in key if c not in fields]
+        datasets[name]['unique_keys'] = [list(key) for key in keys]
+    for item in overlay.get('new_metrics') or []:
+        _upsert(model.setdefault('metrics', []),
+                _new_node(item, ('name', 'expression', 'description', 'datatype', 'custom_extensions')))
+
+
+def _append_synonyms(model, added, unknown):
+    """Append terms (for example Chinese ones) after the overlay's own lists, skipping terms already present."""
+    datasets = {d['name']: d for d in model['datasets']}
+    nodes = {('datasets', n): d for n, d in datasets.items()}
+    nodes.update({('fields', f'{n}.{f["name"]}'): f for n, d in datasets.items() for f in d.get('fields') or []})
+    nodes.update({('metrics', m['name']): m for m in model.get('metrics') or []})
+    for section in ('datasets', 'fields', 'metrics'):
+        for name, terms in (added.get(section) or {}).items():
+            node = nodes.get((section, name))
+            if node is None:
+                unknown.append(f'{section} {name}')
+                continue
+            have = _synonyms(node)
+            _ai(node, have + [t for t in terms if t not in have])
+
+
 def enrich(base, overlay):
     """Return a new model: base plus overlay. Raise ValueError on an unknown overlay name."""
     model = copy.deepcopy(base)
     unknown = []
+    if overlay.get('model_instructions'):
+        model['ai_context'] = {**(model.get('ai_context') or {}), 'instructions': overlay['model_instructions']}
+    _add_definitions(model, overlay, unknown)
     area_of = {d: a['id'] for a in overlay.get('subject_areas') or [] for d in a.get('datasets') or []}
     datasets = {d['name']: d for d in model['datasets']}
     unknown += [f'dataset {n}' for n in set(overlay.get('datasets') or {}) | set(area_of) if n not in datasets]
@@ -67,20 +129,26 @@ def enrich(base, overlay):
         unknown += [f'field {name}.{n}' for n in o.get('fields') or {} if n not in fields]
         for fname, field in fields.items():
             fo = (o.get('fields') or {}).get(fname) or {}
-            for key in ('label', 'description'):
+            for key in ('label', 'description', 'datatype'):
                 if fo.get(key):
                     field[key] = fo[key]
             _ai(field, fo.get('synonyms'), fo.get('examples'))
             _merge_ext(field, role=fo.get('role'), concept=fo.get('concept'), unit=fo.get('unit'), values=fo.get('values'))
+            if ext(field).get('role') == 'measure':
+                field.pop('dimension', None)   # a dimension block makes a field groupable; an amount is never grouped by
     metrics = {m['name']: m for m in model.get('metrics') or []}
     unknown += [f'metric {n}' for n in overlay.get('metrics') or {} if n not in metrics]
     for name, metric in metrics.items():
         mo = (overlay.get('metrics') or {}).get(name) or {}
         if mo.get('description'):
             metric['description'] = mo['description']
+        if mo.get('expression'):
+            metric['expression'] = {'dialects': [{'dialect': 'ANSI_SQL', 'expression': mo['expression']}]}
         _ai(metric, mo.get('synonyms'), mo.get('examples'))
-        _merge_ext(metric, label=mo.get('label'), scope_required=mo.get('scope_required'))
+        _merge_ext(metric, label=mo.get('label'), scope_required=mo.get('scope_required'),
+                   allowed_dimensions=mo.get('allowed_dimensions'), required_filters=mo.get('required_filters'))
     _add_relationships(model, overlay.get('relationships') or [], unknown)
+    _append_synonyms(model, overlay.get('append_synonyms') or {}, unknown)
     if unknown:
         raise ValueError('overlay names not in the base model: ' + ', '.join(sorted(unknown)))
     _merge_ext(model, concepts=overlay.get('concepts'), subject_areas=overlay.get('subject_areas'),
@@ -190,6 +258,8 @@ def lint(model):
                 errors.append(f'{where}: {role} has no synonyms')
             if role == 'measure' and not data.get('unit'):
                 errors.append(f'{where}: measure has no unit')
+            if role == 'measure' and 'dimension' in field:
+                errors.append(f'{where}: measure has a dimension block')
             errors += _currency_errors(where, data.get('unit'), {}, model.get('description') or '')
             if data.get('concept'):
                 bound.add(data['concept'])

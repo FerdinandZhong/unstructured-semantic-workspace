@@ -74,6 +74,13 @@ def _validate_metric_expr(expr_str: str, tables: dict, defined_metrics: set) -> 
             if rn not in defined_metrics:
                 raise ValueError(f'ratio references unknown metric {rn!r}')
             return set()
+        # Pattern 1b: AGG(...) / NULLIF(AGG(...), 0) over one table (an Ossie metric cannot reference another metric).
+        if isinstance(right, exp.Nullif) and isinstance(right.expression, exp.Literal) and right.expression.this == '0':
+            referenced = (_validate_metric_expr(left.sql(), tables, set())
+                          | _validate_metric_expr(right.this.sql(), tables, set()))
+            if len(referenced) > 1:
+                raise ValueError('a ratio of aggregates must read one table')
+            return referenced
         raise ValueError('ratio operands must be unqualified declared metric names')
 
     # Pattern 2: allowlisted aggregate function
@@ -135,6 +142,23 @@ def _check_case(case_node, tables: dict) -> set:
     if len(referenced) > 1:
         raise ValueError('CASE WHEN in aggregate must reference at most one single table')
     return referenced
+
+
+def _derived_field_ok(expr_str: str, columns) -> bool:
+    """A derived field: one scalar expression over unqualified plain columns of its own table, no aggregate or subquery."""
+    import sqlglot
+    import sqlglot.expressions as exp
+    try:
+        stmt = sqlglot.parse_one(f"SELECT {expr_str}")
+    except Exception:
+        return False
+    if not isinstance(stmt, exp.Select) or len(stmt.expressions) != 1:
+        return False
+    node = stmt.expressions[0]
+    if any(isinstance(n, (exp.Subquery, exp.Select, exp.AggFunc)) for n in node.walk() if n is not stmt):
+        return False
+    cols = list(node.find_all(exp.Column))
+    return bool(cols) and all(not c.table and c.name in columns for c in cols)
 
 
 def digest(data: bytes) -> str:
@@ -210,7 +234,7 @@ def normalize(raw: bytes, checksum: str):
         records.append({'source_id':source_id,'revision':checksum,'definition':description,
                         'expression':expression,'execution':'metadata_only','source_metadata':metadata or {},
                         'semantics':_semantics(metadata or {})})
-    def expression(value, metric=False):
+    def expression(value, metric=False, columns=frozenset()):
         if not isinstance(value, dict) or set(value) != {'dialects'}:
             raise ValueError('unsupported expression structure')
         entries=value['dialects']
@@ -219,25 +243,30 @@ def normalize(raw: bytes, checksum: str):
         for entry in entries:
             if set(entry) != {'dialect','expression'} or entry['dialect'] != 'ANSI_SQL':
                 raise ValueError('unsupported expression dialect')
-            if not metric and not re.fullmatch(r'[A-Za-z_]\w*',entry['expression']):
+            if not metric and not re.fullmatch(r'[A-Za-z_]\w*',entry['expression']) \
+                    and not _derived_field_ok(entry['expression'], columns):
                 raise ValueError('unsupported expression')
         return entries
     for table in model.get('datasets',[]):
-        if set(table)-{'name','source','description','ai_context','primary_key','fields','custom_extensions'}:
+        if set(table)-{'name','source','description','ai_context','primary_key','unique_keys','fields','custom_extensions'}:
             raise ValueError('unsupported dataset feature')
         if not re.fullmatch(r'[A-Za-z_][\w]*',table['name']):
             raise ValueError('invalid dataset identity')
         record('dataset',table['name'],table.get('description'),metadata=table)
         fields=set()
+        # A derived field reads plain columns of its own table; the SQL compiler never reads it (metric_sql._model_columns).
+        plain={f.get('name') for f in table['fields'] if f.get('expression') == {'dialects':[{'dialect':'ANSI_SQL','expression':f.get('name')}]}}
         for field in table['fields']:
             if set(field)-{'name','expression','label','description','ai_context','datatype','custom_extensions','dimension'}:
                 raise ValueError('unsupported field feature')
             if not re.fullmatch(r'[A-Za-z_][\w]*',field['name']):
                 raise ValueError('invalid field identity')
-            record('field',f"{table['name']}/{field['name']}",field.get('description'),expression(field['expression']),metadata=field)
+            record('field',f"{table['name']}/{field['name']}",field.get('description'),expression(field['expression'],columns=plain),metadata=field)
             fields.add(field['name'])
         if not set(table.get('primary_key',[])) <= fields:
             raise ValueError('dangling primary key')
+        if not all(isinstance(key,list) and key and set(key) <= fields for key in table.get('unique_keys',[])):
+            raise ValueError('dangling unique key')
         tables[table['name']]=fields
     for rel in model.get('relationships',[]):
         if set(rel)-{'name','from','to','from_columns','to_columns','custom_extensions'}:

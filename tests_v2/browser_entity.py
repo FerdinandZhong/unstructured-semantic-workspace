@@ -249,7 +249,7 @@ def run(base, width):
 if __name__ == "__main__":
     port, state = free_port(), tempfile.mkdtemp(prefix="v2-e360-")   # an empty private state of its own
     env = {k: v for k, v in os.environ.items() if k not in ("MISTRAL_API_KEY", "V2_ICEBERG_SETTINGS_DIR", "CDE_TOKEN")}
-    env["V2_PG_BIN"] = env.get("V2_PG_BIN", "")
+    assert env.get("V2_PG_BIN"), "set V2_PG_BIN to the PostgreSQL bin folder"
     process = subprocess.Popen([str(ROOT / ".venv-v2/bin/python"), "-B", "-m", "semantic_pipeline_v2.workspace_server",
                                 "--port", str(port), "--state-dir", state + "/state"],
                                cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

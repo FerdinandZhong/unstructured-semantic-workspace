@@ -35,15 +35,16 @@ import re
 from .ask_trace import count as _trace_count, mark as _mark, note as _note   # progress observer: records, never decides
 from .chunk_index import visible as chunk_visible
 from .interpreter import ChatError, ChatMiss, _unit_families
+from .metric_sql import rows_repeat
 from .metric_sql import (AGGREGATES, ClarificationNeeded, Filter, MetricPlan, MetricQueryError, SourceWithheld,
                          MAX_HOPS, _declared_path, _get_ansi_expr, _helios, _list_distinct_values, _list_metric_defs,
-                         _metric_tables, _model_columns, _ratio_parts, column_range, compute_metric, counts_distinct,
+                         _check_sources, _metric_tables, _model_columns, _ratio_parts, column_range, compute_metric, counts_distinct,
                          extract_dates, loaded_tables, query_field, table_date_field, table_key)
 from .path1 import _card_unit
 from .metric_sql import _STOP
-from .periods import _DAY as _DAY_WORDS, _day, blank, parse_periods
+from .periods import _DAY as _DAY_WORDS, _GRAIN, _day, blank, parse_periods, preceding, shifted
 from .semantic_retrieval import words
-from . import ui_lang
+from . import ask_verify, ui_lang
 
 MIN_CLAUSE_SCORE = 2  # question words a clause (with its heading and document title) must share, unless it names an entity
 MAX_CLAUSES = 12
@@ -177,6 +178,16 @@ class _Ctx:
         self.offers = self.choice = None     # what a clarification's hints are built from
         self.fixed = None        # the definition the person chose on a clarification (a clicked choice)
         self.caveats = []        # conditions a chosen definition could not take, said on the card
+        self.combined = None     # two facts combined by code (a change or a share)
+        self.wanted = None       # what the question states, read on its own (V2_ASK_VERIFY)
+        self.gap = None          # what the plan left out or made up, sent back once
+        self.ungrounded = False  # no word of the question names a definition, a record or a document
+        self.why = False         # the question asks why: only a document states a reason
+        self.having = False      # the plan keeps the groups whose own value meets a condition (not computed here)
+        self.read_concepts = set()   # catalog concepts whose linked passages were offered to the reader
+        self.assumed = []        # what the system added that the question does not state (a default date): never shown as asked
+        self.assumed_filters = set()   # (column lower, value) of the filters it added: marked on each fact as `assumed`
+        self.typed = None        # what the person typed, in its own language
 
     def column(self, table, column):
         d = self.fields.get((table.lower(), column.lower()))
@@ -195,6 +206,15 @@ def _short(ident):
     return re.sub(r"^.*?:definition:[^/]+/", "", ident)
 
 
+# The refusal reasons that are access decisions (a source or data withheld for this account): final, never retried by
+# another engine (ask_actions._fallback). A new access reason belongs here; tests_v2/test_ask_first.py checks that every
+# refusalReason below is classified. The reasons and NO_MODEL stay literal at their call sites: the page's translation
+# check (tests_v2/test_i18n_server_text.py) reads them from this file's source.
+SOURCE_WITHHELD = "source withheld"
+ACCESS_REASONS = frozenset({SOURCE_WITHHELD})
+NO_MODEL = "No model is configured to plan the question, so no answer is given."
+
+
 def _refusal(ctx, status, reason, **extra):
     return {"status": status, "reason": reason, "question": ctx.question, "dataset": ctx.dataset, "definitions": [],
             "facts": [], "citations": [], "conclusion": None, "summary": reason, "entities": [], "notes": ctx.notes,
@@ -209,7 +229,7 @@ def _name_columns(ctx):
     for f in ctx.ws["knowledge"]["structured"]["fields"]:
         table, column = f["name"].split("/")
         key = ctx.ek.single_key.get(table)
-        if key and column != key and column.endswith("Name") and f.get("datatype") == "String":
+        if key and column != key and column.endswith("Name") and f.get("datatype") == "String" and _readable(ctx, table):
             out.append((table, key, column))
     return out
 
@@ -224,11 +244,12 @@ def _entities(ctx):
     Stated: exact identifiers of key columns. Named: a name value of two or more words whose words, in any order, equal
     a span of the question, or a span of two or more distinctive words that few names hold. A span several rows share
     is offered as ambiguous, never defaulted."""
-    found = [{"table": t, "column": c, "value": v, "how": "stated", "text": v} for t, c, v in ctx.ek.stated(ctx.question)]
+    found = [{"table": t, "column": c, "value": v, "how": "stated", "text": v} for t, c, v in ctx.ek.stated(ctx.question)
+             if _readable(ctx, t)]      # a record of a withheld table is never resolved
     # a number after a word that labels several key columns ("order 51131": a sales, purchase or work order) is offered
     # once per column that holds it; the planner picks the one the question means
     for table, column, _, weak in ctx.ek._label_patterns():
-        for match in (weak.finditer(ctx.question) if weak else ()):
+        for match in (weak.finditer(ctx.question) if weak and _readable(ctx, table) else ()):
             number = match.group(1)
             if number in ctx.ek.values(table, column) and not any(e["value"] == number for e in found if e["how"] == "stated"):
                 found.append({"table": table, "column": column, "value": number, "how": "labelled", "text": match.group(0)})
@@ -306,18 +327,39 @@ def _reference_tokens(ctx, question, offers):
 
 
 def _document_keys(ctx, question):
-    """The keys that the chunks containing the question's identifier tokens state."""
+    """The keys that the chunks containing the question's identifier tokens state (chunks of registered sources only)."""
     tokens = _id_tokens(ctx, question)
-    keys = {}
+    keys, registered = {}, {s["id"] for s in ctx.ws["sources"]}
     for chunk in _search(ctx, " ".join(tokens), limit=20)[0] if tokens else []:
-        if any(t in chunk["text"] for t in tokens):
+        if chunk["source_id"] in registered and any(t in chunk["text"] for t in tokens):
             for k in ctx.ek.chunk_keys(chunk["text"]):
-                keys.setdefault(k["key"], k)
+                if _readable(ctx, k["key"].split(".", 1)[0]):     # a record of a withheld table is never confirmed
+                    keys.setdefault(k["key"], k)
     out = []
     for name in keys:
         table, rest = name.split(".", 1)
         column, value = rest.split("=", 1)
         out.append({"table": table, "column": column, "value": value, "how": "document", "text": name})
+    return out
+
+
+_DATA_KINDS = ("workbook", "structured-model", "mapping-reference")
+
+
+def _named_documents(ctx, question):
+    """Ids of the readable documents the question names by title or file name ("MFG-ZH-01", "the warranty addendum"):
+    the only documents read for it (T1.1). A name counts when it holds a digit or two words, so a one-word title such
+    as "Warranty" names no document."""
+    text = _norm(f"{question} {ctx.typed or ''}").casefold()
+    out = []
+    for s in ctx.ws["sources"]:
+        if s.get("kind") in _DATA_KINDS or s["id"] in ctx.principal["withheld"] or not chunk_visible(ctx.ws, ctx.principal, s["id"]):
+            continue
+        title, path = s.get("title") or "", os.path.basename((s.get("citation") or {}).get("path") or "")
+        names = {_norm(n).casefold() for n in (title, path, os.path.splitext(title)[0], os.path.splitext(path)[0])}
+        if any(len(n) >= 4 and (re.search(r"\d", n) or len(n.split()) >= 2)
+               and re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", text) for n in names):
+            out.append(s["id"])
     return out
 
 
@@ -345,8 +387,31 @@ def _first_sentence(text, limit=220):
     return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " ..."
 
 
-def _card(ctx):
-    """The semantic model as the planner sees it: metrics with their needs, tables with fields and listed values."""
+def _readable(ctx, table):
+    """False when the source behind the table is withheld for this account (`_check_sources`): its values, dates, rows
+    and records are never read into a reply, a hint or a prompt."""
+    try:
+        _check_sources(ctx.ws, {str(table).lower()})
+    except SourceWithheld:
+        return False
+    return True
+
+
+def _plan_tables(ctx, plan):
+    """The tables a plan reads: its measure's, and those of every filter, the grouping and the date field."""
+    tables = set()
+    for ident in [plan.get("measure"), plan.get("group_by"), plan.get("time_field"),
+                  *(f.get("field") for f in plan.get("filters") or () if isinstance(f, dict))]:
+        d = ctx.by_short.get(ident) if isinstance(ident, str) else None
+        if d is not None:
+            tables |= _metric_tables(d, ctx.defs) if d["kind"] == "metric" else {d["source_id"].split("/")[-2].lower()}
+    return tables
+
+
+def _card(ctx, hidden=False):
+    """The semantic model as the planner sees it: metrics with their needs, tables with fields and listed values.
+    A table whose source is withheld lists no values (`hidden`: list them anyway, for a decision code makes and never
+    shows, such as the Ask loop's "no such field")."""
     metrics = []
     for d in ctx.defs:
         if d.get("kind") != "metric":
@@ -371,7 +436,7 @@ def _card(ctx):
         if ctx.names.get(_short(d["id"])):     # reviewed catalog names the question states, beside the field they name
             label += f" (also called: {', '.join(ctx.names[_short(d['id'])])})"
         row = [_short(d["id"]), label, (d.get("source_metadata") or {}).get("datatype") or ""]
-        if h.get("role") not in ("identifier", "measure", "time"):
+        if h.get("role") not in ("identifier", "measure", "time") and (hidden or _readable(ctx, table)):
             values = ctx.ek.values(table, column)
             if 0 < len(values) <= LISTED_VALUES and all(len(v) <= 40 for v in values):   # codes and labels, not text bodies
                 row.append(sorted(values))
@@ -399,8 +464,11 @@ def _plan_user(ctx, offers):
                       ensure_ascii=False, sort_keys=True)
 
 
-PLAN_KEYS = {"measure", "aggregate", "entities", "filters", "time", "time_field", "group_by", "answer", "document", "evidence",
-             "compare", "parties", "unsupported"}
+PLAN_KEYS = {"measure", "aggregate", "entities", "filters", "time", "time_field", "group_by", "order", "limit", "combine",
+             "answer", "document", "evidence", "compare", "parties", "unsupported"}
+BUCKETS = ("month", "quarter", "year")
+COMBINES = ("compare", "share")
+MAX_GROUP_ROWS = 20          # rows a grouped answer shows; more are cut and the reply says so
 
 
 def _canonical_id(ctx, ident):
@@ -452,7 +520,17 @@ def _normalize(plan, ctx, offers):
         if len({_measure_table(ctx, f) for f in fields}) == 1 and None not in {_measure_table(ctx, f) for f in fields}:
             plan["measure"] = sorted(fields)[0]
     base = _measure_table(ctx, plan["measure"])
-    plan["group_by"] = _resolve_field(ctx, plan.get("group_by"), base)
+    bucket = str(plan.get("group_by") or "").strip().lower()
+    plan["group_by"] = bucket if bucket in BUCKETS else _resolve_field(ctx, plan.get("group_by"), base)
+    order = str(plan.get("order") or "").strip().lower()
+    plan["order"] = {"descending": "desc", "ascending": "asc"}.get(order, order) or None
+    limit = plan.get("limit")
+    if isinstance(limit, str) and limit.strip() in offers["numbers"]:
+        limit = offers["numbers"][limit.strip()]          # an offered number id stands for its number
+    if isinstance(limit, str) and re.fullmatch(r"\s*\d+\s*", limit):
+        limit = int(limit)
+    plan["limit"] = limit
+    plan["combine"] = str(plan["combine"]).strip().lower() if isinstance(plan.get("combine"), str) and plan["combine"].strip() else plan.get("combine")
     plan["time_field"] = _resolve_field(ctx, plan.get("time_field"), base)
     if plan.get("answer") not in ANSWERS and isinstance(plan.get("answer"), str):
         plan["answer"] = _kind_word(plan["answer"], ANSWERS)
@@ -488,9 +566,28 @@ def _normalize(plan, ctx, offers):
     measure = ctx.by_short.get(plan["measure"]) if isinstance(plan["measure"], str) else None
     expression = (_get_ansi_expr(measure) or "").casefold() if measure and measure["kind"] == "metric" else ""
     kept, bounds = [], {}
+    group = plan["group_by"]
     for f in plan["filters"]:
         if not isinstance(f, dict):
             kept.append(f)
+            continue
+        if group and _resolve_field(ctx, f.get("field"), base) == group and (
+                str(f.get("op") or "=").strip().lower() not in ("=", "==", "eq") or f.get("value") is None or isinstance(f.get("value"), list)):
+            values = f.get("value") if isinstance(f.get("value"), list) else []
+            if FILTER_OPS.get(str(f.get("op") or "").strip().lower()) in (">", ">=", "<", "<=") and _is_number(f.get("value")):
+                # a number compared with the grouping field ("customer id > 10" for "more than 10 orders"): a condition
+                # on each group, which this path does not compute, never the list of the groups
+                ctx.having = True
+                continue
+            if len(values) == 2:     # two values of the grouping field: two parts to compare (`_settle_compare`)
+                kept += [{"field": group, "value": str(v)} for v in values]
+            else:
+                ctx.notes.append(f"The plan's condition on {group} lists its groups; the question is answered per group.")
+            continue
+        if str(f.get("op") or "=").strip().lower() in ("=", "==", "eq", "in") and isinstance(f.get("value"), list) \
+                and len(f["value"]) in (1, 2) and all(isinstance(v, (str, int, float)) for v in f["value"]):
+            # "territory 1 and territory 5" written as one filter with a list: one value each (two are compared)
+            kept += [{"field": _resolve_field(ctx, f.get("field"), base), "value": v} for v in f["value"]]
             continue
         op = FILTER_OPS.get(str(f.get("op") or "=").strip().lower(), f.get("op"))
         f = {"field": _resolve_field(ctx, f.get("field"), base), "value": _pair(f.get("value")) if op == "between" else f.get("value"),
@@ -546,11 +643,143 @@ def _normalize(plan, ctx, offers):
     plan["filters"] = kept
     plan["time"] += [t for t in moved_t if t not in plan["time"]]
     plan["entities"] += [e for e in moved_e if e not in plan["entities"]]
+    if plan["group_by"] in ctx.by_short and plan["order"]:
+        # a ranking's grouping key "bounded" by values the question never states (territory 1 and 10) is not two sides
+        column = plan["group_by"].rsplit("/", 1)[-1]
+        plan["filters"] = [f for f in plan["filters"] if not (
+            isinstance(f, dict) and str(f.get("field")).rsplit("/", 1)[-1] == column and f.get("op", "=") == "="
+            and not re.search(rf"(?<![\w-]){re.escape(str(f.get('value')))}(?![\w-])", ctx.question))]
+    _settle_compare(ctx, plan, offers)
     if plan.get("answer") not in ANSWERS:
         ops = [c.get("op") for c in _compares(plan) if isinstance(c, dict)]
         op = ops[0] if ops else None
         plan["answer"] = ("number" if op == "difference" and len(ops) == 1 else "boolean") if op else (
             "number" if measure and measure["kind"] == "metric" else "text")
+
+
+def _list_measure(ctx, plan):
+    """For a grouping with no measure ("which products were in those orders"): the row count of the one table that a
+    declared path joins to the grouping's table and to every condition's table, nearest first. None when there is not
+    exactly one such table."""
+    group = ctx.by_short.get(plan.get("group_by") or "")
+    if group is None:
+        return None
+    need = {group["source_id"].split("/")[-2]} | {ctx.by_short[f["field"]]["source_id"].split("/")[-2] for f in plan["filters"]
+                                                  if isinstance(f, dict) and f.get("field") in ctx.by_short}
+    if plan.get("time_field") in ctx.by_short:
+        need.add(ctx.by_short[plan["time_field"]]["source_id"].split("/")[-2])
+    ctx.bridge = False
+    found = {}
+    for table in {d["source_id"].split("/")[-2] for d in ctx.defs if d.get("kind") == "field"} - ctx.empty:
+        try:
+            found[table] = sum(len(_declared_path(table, t, ctx.defs)) for t in need)
+        except ClarificationNeeded:
+            continue
+    best = sorted(found.items(), key=lambda x: x[1])
+    if not best or (len(best) > 1 and best[0][1] == best[1][1]):
+        return None
+    table = best[0][0]
+    keys = [c for c in (next((d.get("source_metadata") or {} for d in ctx.defs if d.get("kind") == "dataset"
+                              and (d.get("source_metadata") or {}).get("name") == table), {}).get("primary_key") or [])
+            if (table.lower(), c.lower()) in ctx.fields]
+    return f"field/{table}/{keys[-1]}" if keys else None
+
+
+_RANK_WORDS = {"most", "least", "fewest", "highest", "lowest", "largest", "smallest", "biggest", "greatest", "best", "worst",
+               "top", "bottom", "rank", "ranking", "ranked"}
+
+
+def _covered(ctx, plan):
+    """True when every content word of the question (not a stop word, a number, a period or a ranking word) is a word of
+    the names of the plan's measure, its grouping field, its filters, or their tables."""
+    words = {_stem(w) for w in _qwords(blank(ctx.question, parse_periods(ctx.question)[0]))
+             if w not in _STOP and not w.isdigit() and w not in _RANK_WORDS}
+    names = set()
+    for ident in [plan["measure"], plan["group_by"], *(f.get("field") for f in plan["filters"] if isinstance(f, dict))]:
+        d = ctx.by_short.get(ident) if isinstance(ident, str) else None
+        if d is None:
+            continue
+        texts = [d.get("label") or "", _name(ctx, d), *(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or []),
+                 *ctx.names.get(_short(d["id"]), []), *d["source_id"].split("/")[-2:]]
+        if d["kind"] == "metric":
+            texts.append(_metric_base(d, ctx.defs) or "")
+        names |= {_stem(w) for t in texts if isinstance(t, str) for w in _split_name(t)}
+    return bool(words) and words <= names
+
+
+def _two_values(ctx, plan, offers):
+    """True when the plan states two values for one slot: two periods, two "=" values of one field, two records of one
+    key. Code compares them (`_parts`)."""
+    fields = [f.get("field") for f in plan["filters"] if isinstance(f, dict) and f.get("op", "=") == "="]
+    keys = [(e["table"], e["column"]) for e in offers["entities"] if e["id"] in plan["entities"] and e.get("value")]
+    return len(plan["time"]) == 2 or any(fields.count(f) == 2 for f in fields) or any(keys.count(k) == 2 for k in keys)
+
+
+def _settle_compare(ctx, plan, offers):
+    """The planner writes ranking, share and two-part comparison into `compare`. What its words settle, before
+    validation (each change is noted):
+    - an op that ranks ("min", "highest") is the ranking's order; an op that divides ("ratio", "share") is dropped
+      (the question's own words decide a share);
+    - "-", "change" and the like are "difference";
+    - two values of the grouping field are two parts to compare, not groups;
+    - a comparison of fact with fact, or with an id the question does not state, when the plan states two values for
+      one slot, is the comparison of those two parts, which code computes;
+    - fact against an id that the question does not state at all compares nothing the question asks."""
+    group = plan.get("group_by")
+    column = ctx.by_short[group]["source_id"].split("/")[-1] if isinstance(group, str) and group in ctx.by_short else None
+    keys = [e for e in offers["entities"] if e["id"] in plan["entities"] and e.get("value") and e["column"] == column]
+    if isinstance(group, str) and (len(keys) == 2 or sum(1 for f in plan["filters"] if isinstance(f, dict) and f.get("field") == group
+                                                         and f.get("op", "=") == "=") == 2):
+        ctx.notes.append(f"The question names two values of {group}: they are compared, not grouped.")
+        plan["group_by"] = group = None
+    compare = plan.get("compare")
+    items = compare if isinstance(compare, list) else [compare] if isinstance(compare, dict) else []
+    if not items:
+        return
+    stated = {"fact", *offers["numbers"], *offers["dates"], *(f"V{i}" for i in range(1, len(plan["evidence"]) + 1))}
+    two = _two_values(ctx, plan, offers)
+    kept = []
+    for c in items:
+        if not isinstance(c, dict):
+            kept.append(c)
+            continue
+        op = str(c.get("op") or "").strip().lower()
+        sides = [c.get("left"), c.get("right")]
+        # an offered number the plan already uses as a condition ("territory 4") is that condition, not a value to compare
+        conditions = {str(f.get("value")).strip() for f in plan["filters"] if isinstance(f, dict) and f.get("op", "=") == "="}
+        unknown = [x for x in sides if (isinstance(x, str) and x not in stated)
+                   or (isinstance(x, (int, float)) and not isinstance(x, bool))
+                   or (isinstance(x, str) and x in offers["numbers"] and offers["numbers"][x] in conditions)]
+        threshold = [x for x in sides if (isinstance(x, str) and x in offers["numbers"])
+                     or (isinstance(x, (int, float)) and not isinstance(x, bool))]
+        if group and op in (">", ">=", "<", "<=", "==") and "fact" in sides and not two:
+            size = _rank_size(ctx.question)
+            if threshold and size and all(float(str(offers["numbers"].get(x, x)).replace(",", "")) == size for x in threshold):
+                plan["limit"] = plan.get("limit") or size     # "the 3 best-selling products": the number is the size of the ranking
+            elif threshold:
+                ctx.having = True       # "customers with more than one account": a condition on each group's own value
+            else:
+                ctx.notes.append(f"The plan's comparison {op!r} beside a grouping ranks the groups; the question's words set the order.")
+            continue
+        if op in RANK_OPS:
+            plan["order"] = plan.get("order") or ("asc" if op in LOW_OPS else "desc")
+            ctx.notes.append(f"The plan's comparison {op!r} ranks; it was read as the order of a ranking.")
+            continue
+        if op in SHARE_OPS:
+            ctx.notes.append(f"The plan's comparison {op!r} divides two values; it was left out.")
+            continue
+        if op in CHANGE_OPS:
+            c = {**c, "op": "difference"}
+        if two and all(x == "fact" or x in unknown or (isinstance(x, str) and (x in offers["numbers"] or x in offers["dates"]))
+                       for x in sides):
+            ctx.notes.append("The question states two values to compare; code compares the two figures.")
+            continue
+        if unknown and all(x == "fact" or x in unknown for x in sides):
+            ctx.notes.append(f"The plan compared with {', '.join(map(str, unknown))}, which the question does not state; "
+                             "the comparison was left out.")
+            continue
+        kept.append(c)
+    plan["compare"] = kept[0] if len(kept) == 1 else (kept or None)
 
 
 def _described_key(ctx, plan, f, op):
@@ -703,7 +932,8 @@ def validate_plan(raw, ctx, offers):
         raise PlanError("The reply was not JSON. Reply with one JSON object.") from error
     if not isinstance(plan, dict):
         raise PlanError("The reply was not a JSON object.")
-    for key in ("aggregate", "group_by", "document", "compare", "unsupported", "measure", "time_field"):
+    for key in ("aggregate", "group_by", "document", "compare", "unsupported", "measure", "time_field", "order", "limit",
+                "combine"):
         plan.setdefault(key, None)
     for key in LIST_KEYS:
         plan.setdefault(key, [])
@@ -743,6 +973,9 @@ def validate_plan(raw, ctx, offers):
         problems.append(f"{table} holds no rows in the data (it is filled from documents, and none are loaded), so no "
                         "plan can read it; choose a metric or field of a table that holds the records the question names"
                         + (f" (the question names: {', '.join(named)})." if named else "."))
+    if d is not None and d["kind"] == "metric" and plan["aggregate"] == "avg" and not _averages(ctx, d):
+        problems.append(f"aggregate avg does not apply to {measure}, which is a total or a count; an average is a field "
+                        "of TABLES with aggregate avg.")
     if d is not None and d["kind"] == "metric" and plan["aggregate"] is not None:
         plan["aggregate"] = None       # a metric carries its own aggregation
     if d is not None and d["kind"] == "field":
@@ -784,8 +1017,15 @@ def validate_plan(raw, ctx, offers):
         tf = ctx.by_short.get(plan["time_field"])
         if (tf or {}).get("kind") != "field" or not (((tf.get("source_metadata") or {}).get("dimension") or {}).get("is_time")):
             problems.append(f"time_field {plan['time_field']!r} must be null or a date field id.")
-    if plan["group_by"] is not None and (ctx.by_short.get(plan["group_by"]) or {}).get("kind") != "field":
-        problems.append(f"group_by {plan['group_by']!r} must be null or a field id.")
+    if plan["group_by"] is not None and plan["group_by"] not in BUCKETS \
+            and (ctx.by_short.get(plan["group_by"]) or {}).get("kind") != "field":
+        problems.append(f"group_by {plan['group_by']!r} must be null, a field id, or month, quarter or year.")
+    if plan["order"] not in (None, "desc", "asc"):
+        problems.append(f"order {plan['order']!r} must be null, desc or asc.")
+    if plan["limit"] is not None and (isinstance(plan["limit"], bool) or not isinstance(plan["limit"], int) or plan["limit"] < 1):
+        problems.append(f"limit {plan['limit']!r} must be null or a whole number of groups.")
+    if plan["combine"] not in (None, *COMBINES):
+        problems.append(f"combine {plan['combine']!r} must be null, compare or share.")
     evidence = plan["evidence"]
     for i, e in enumerate(evidence):
         if not isinstance(e, dict) or not isinstance(e.get("need"), str) or e.get("type") not in TYPES \
@@ -850,6 +1090,113 @@ def _lint(ctx, plan, offers):
     return " ".join(problems) or None
 
 
+def _stated_values(ctx):
+    """[(field id, value)]: values of short listed columns (codes and labels) the question states next to a word of the
+    column's own table or field ("private banking customers", "in the private segment"). Numbers, one-value columns and
+    values that are words of a table name are left out: they state no condition of their own."""
+    if getattr(ctx, "_stated", None) is not None:
+        return ctx._stated
+    tables = {_stem(w) for d in ctx.defs if d.get("kind") == "field" for w in _split_name(d["source_id"].split("/")[-2])}
+    words = _qwords(ctx.question)
+    out = []
+    for (table, column), d in ctx.fields.items():
+        if _helios(d.get("source_metadata") or {}).get("role") in ("identifier", "measure", "time", "audit") \
+                or not _readable(ctx, table):      # a withheld table's values are never matched, so never echoed
+            continue
+        values = ctx.ek.values(d["source_id"].split("/")[-2], d["source_id"].split("/")[-1])
+        if not 1 < len(values) <= LISTED_VALUES:
+            continue
+        near = {_stem(w) for w in [*_split_name(d["source_id"].split("/")[-2]), *_split_name(d["source_id"].split("/")[-1]),
+                                    *_qwords(d.get("label") or "")]}
+        for value in values:
+            parts = _qwords(value)
+            if len(value.strip()) < 3 or not parts or not value.strip().isalpha() or {_stem(p) for p in parts} <= tables:
+                continue
+            for i in range(len(words) - len(parts) + 1):
+                if [_stem(w) for w in words[i:i + len(parts)]] == [_stem(p) for p in parts] and \
+                        {_stem(w) for w in words[max(0, i - 2):i] + words[i + len(parts):i + len(parts) + 3]} & near:
+                    out.append((_short(d["id"]), value.strip()))
+                    break
+    ctx._stated = out
+    return out
+
+
+def _against_question(ctx, plan):
+    """(kind, message) when a valid plan answers another question than the one asked, else None:
+    - "dropped": a condition the question states (`_stated_values`) is in no filter, grouping or measure name;
+    - "identifier": a filter compares an identifier with a number (customer id > 10 is never a count of orders);
+    - "list": the question asks for a list of records a table holds, and the plan reads one document value."""
+    d = ctx.by_short.get(plan["measure"]) if isinstance(plan["measure"], str) else None
+    for f in plan["filters"]:
+        field = ctx.by_short.get(f.get("field")) if isinstance(f, dict) else None
+        if field and f.get("op", "=") != "=" and _helios(field.get("source_metadata") or {}).get("role") == "identifier":
+            return "identifier", (f"filters compare the identifier {f['field']} with a number; an identifier is not a count "
+                                  "or an amount. A condition on how many rows each record has is not supported: leave it out.")
+    listed = _LIST_ASK.search(ctx.question)
+    noun = _stem(next(g for g in listed.groups() if g).lower()) if listed else None
+    tables = {d2["source_id"].split("/")[-2] for d2 in ctx.defs if d2.get("kind") == "field"}
+    offers = ctx.offers or {}
+    listing = ctx.wanted is not None and ctx.wanted["asks"] == "list" and not ctx.wanted["measure"]
+    if d is None and not plan["group_by"] and (noun or listing) and (offers.get("dates") or offers.get("numbers") or offers.get("entities")) \
+            and (listing or any(noun in {_stem(w) for w in _split_name(t)} for t in tables)):
+        return "list", (f"the question asks for a list of {listed.group(0).split()[-1] if listed else 'records'}, which the TABLES hold: set group_by to "
+                        "the key field of that table and keep the question's conditions as filters (measure may be null).")
+    if d is None:
+        return None
+    fixed = (_helios(d.get("source_metadata") or {}).get("required_filters") or {}) if d["kind"] == "metric" else {}
+    for f in plan["filters"]:
+        column = str(f.get("field")).rsplit("/", 1)[-1] if isinstance(f, dict) else None
+        value = fixed.get(column)
+        if isinstance(value, str) and f.get("op", "=") == "=" and not value.startswith(("single_", "inclusive_")) \
+                and str(f.get("value")).strip().casefold() != value.casefold():
+            return "dropped", (f"{plan['measure']} counts only {column} {value!r}, and the question states {f.get('value')!r}: choose a "
+                               "measure that does not fix it.")
+    said = " ".join(str(x).casefold() for x in [_name(ctx, d), d.get("label"), _get_ansi_expr(d) if d["kind"] == "metric" else "",
+                                                *(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or [])])
+    kept = {str(f.get("value")).strip().casefold() for f in plan["filters"] if isinstance(f, dict)}
+    grouped = {plan["group_by"]} if plan["group_by"] else set()
+    missing = []
+    for field, value in _stated_values(ctx):
+        holders = [k for k, x in ctx.fields.items() if value in {v.strip() for v in ctx.ek.values(*x["source_id"].split("/")[-2:])}]
+        if value.casefold() in kept or value.casefold() in said or any(_short(ctx.fields[k]["id"]) in grouped for k in holders):
+            continue
+        missing.append((field, value))
+    if missing:
+        return "dropped", "the question states " + "; ".join(
+            f"{v!r} (add the filter {{\"field\": \"{f}\", \"value\": \"{v}\"}})" for f, v in missing) + \
+            ", and the plan has no condition on it. Keep every condition the question states."
+    return None
+
+
+DROPPED = ("The question states {conditions}, and the plan left it out twice, so I did not answer another question. "
+           "Choose the question with that condition.")
+
+
+def _other_period_hints(ctx, plan, measure):
+    """A comparison with one side: the stated year, quarter or month compared with the one before and the one after."""
+    dates = [ctx.offers["dates"][t] for t in plan["time"] if t in ctx.offers["dates"]]
+    if measure is None or len(dates) != 1 or dates[0]["kind"] not in _GRAIN:
+        return {}
+    conds = "".join(" " + p for p in _conditions(ctx, plan))
+    others = [shifted(dates[0], -_GRAIN[dates[0]["kind"]]), shifted(dates[0], _GRAIN[dates[0]["kind"]])]
+    return {"hints": [{"label": o, "text": f"Compare the {_name(ctx, measure)}{conds} with {o}?", "definition": measure["id"]}
+                      for o in others], "hintKind": "choice"}
+
+
+def _dropped_hints(ctx, plan, stated):
+    """The measure asked with every stated condition written out, as one choice."""
+    d = ctx.by_short.get(plan["measure"])
+    if d is None or not stated:
+        return {}
+    conds = _conditions(ctx, {**plan, "filters": [*plan["filters"], *({"field": f, "value": v} for f, v in stated)]})
+    text = f"{_what(ctx, d)}{''.join(' ' + p for p in conds)}?"
+    return {"hints": [{"label": _and(v for _, v in stated), "text": text, "definition": d["id"]}], "hintKind": "choice"}
+
+
+# "which products", "what products did they contain", "list the products": a list of the records of a table
+_LIST_ASK = re.compile(r"\b(?:which|what)\s+(?!of\b)([a-z]+s)\b|\blist\s+(?:all\s+)?(?:the\s+|of\s+the\s+)?([a-z]+s)\b", re.I)
+
+
 def _is_number(value):
     if isinstance(value, bool):
         return False
@@ -905,6 +1252,17 @@ def _reaches(ctx, base, table):
     """True when `table` is `base` or one declared path (see metric_sql._declared_path) joins `base` to it."""
     try:
         _declared_path(base, table, ctx.defs, bridge=ctx.bridge)
+        return True
+    except ClarificationNeeded:
+        return False
+
+
+def _many_to_one(ctx, base, table):
+    """True when a grouping by a field of `table` can be read for rows of `base` (as `_group_spec` requires)."""
+    if not base or base.lower() == table.lower():
+        return True
+    try:
+        _declared_path(base, table, ctx.defs)
         return True
     except ClarificationNeeded:
         return False
@@ -998,11 +1356,16 @@ def _link_value(ctx, field, stated):
             match = [stated]           # a record that exists and has no rows here: the condition selects none
         else:
             identifying = True
+    meta = field.get("source_metadata") or {}
+    if not match and (meta.get("datatype") in ("Decimal", "Float", "Double") or _helios(meta).get("role") == "measure"):
+        raise ClarificationNeeded(column, stated, set(), message=(
+            f"{stated!r} is not a value to filter {field.get('label') or column} by: it is a figure, not a filter value. "
+            "Compare it with a number instead, for example above or below it."))
     if not match and identifying and (known or owners):
         raise UnknownRecord(f"The data holds no record of {(owners or [table])[0]} whose {label} is {stated!r}, so no "
                             "recorded value can be given for it.")
     if len(match) != 1:
-        listed = ", ".join(sorted(known)[:10])
+        listed = ", ".join(_shown(float(v)) if _is_number(v) and "." in str(v) else str(v) for v in sorted(known)[:10])
         raise ClarificationNeeded(column, stated, known, message=(
             f"{label} holds no values to match {stated!r}." if not known else
             f"{stated!r} is not a known value of {label}. Known values include: {listed}." if not match else
@@ -1026,7 +1389,7 @@ def _relocate(ctx, measure, stated):
     want = str(stated).strip().casefold()
     hits = []
     for (table, column), d in ctx.fields.items():
-        if table != base.lower() and not _reaches(ctx, base, d["source_id"].split("/")[-2]):
+        if (table != base.lower() and not _reaches(ctx, base, d["source_id"].split("/")[-2])) or not _readable(ctx, table):
             continue
         values = ctx.ek.values(d["source_id"].split("/")[-2], d["source_id"].split("/")[-1])
         if 0 < len(values) <= LISTED_VALUES and any(v.strip().casefold() == want for v in values):
@@ -1131,6 +1494,14 @@ def _wording(ctx, plan):
                              f"{'minimum' if low else 'maximum'} of {column} was read, not a total.")
             plan["measure"], plan["aggregate"] = column, "min" if low else "max"
             return
+    counted = _count_named(ctx, d) if plain and plain.group(1).upper() == "SUM" else None
+    if counted:
+        # "compare the orders of territory 4 and 9" planned as ordered units: the question never names what the total
+        # adds (units), and one count metric names exactly the records it asks about (orders)
+        ctx.notes.append(f"The question names {_name(ctx, ctx.by_short[counted])} and not what {_name(ctx, d)} adds, so the "
+                         "records were counted.")
+        plan["measure"] = counted
+        return
     asked = _HOW_MANY.search(ctx.question)
     key = table_key(ctx.defs, base) if total and asked else None
     if not key or f"field/{base}/{key}" not in ctx.by_short:
@@ -1146,6 +1517,31 @@ def _wording(ctx, plan):
         plan["measure"], plan["aggregate"] = f"field/{base}/{key}", "count"
 
 
+_GENERIC = {"total", "sum", "value", "amount", "number", "count", "figure"}
+
+
+def _count_named(ctx, d):
+    """The one COUNT metric whose name words all stand in the question, when no distinctive word of the SUM metric `d`
+    (its name, column and synonyms, less its table's words) does; else None."""
+    asked = {_stem(w) for w in _qwords(ctx.question)}
+    base = _metric_base(d, ctx.defs) or ""
+    table = {_stem(w) for w in _split_name(base)} | {_stem(w) for t in ctx.defs if t.get("kind") == "dataset"
+                                                    and t.get("source_id", "").rsplit("/", 1)[-1] == base for w in _split_name(t.get("label"))}
+    own = {_stem(w) for text in [_name(ctx, d), d.get("label") or "", *(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or [])]
+           if isinstance(text, str) for w in _split_name(text)}
+    distinctive = own - table - set(_STOP) - _GENERIC
+    if not distinctive or distinctive & asked:
+        return None
+    found = []
+    for m in ctx.defs:
+        plain = _PLAIN_AGG.match((_get_ansi_expr(m) or "").strip()) if m.get("kind") == "metric" else None
+        if plain and plain.group(1).upper() == "COUNT":
+            words = {_stem(w) for w in _split_name(_name(ctx, m))} - set(_STOP) - _GENERIC
+            if words and words <= asked:
+                found.append(_short(m["id"]))
+    return found[0] if len(found) == 1 else None
+
+
 def _direction(ctx, plan):
     """The value filter a direction or type word of the question names when the plan leaves it out ("credit turnover":
     DebitCredit CR). A word counts only when it names the column itself (its label or synonyms) and, through the
@@ -1156,12 +1552,16 @@ def _direction(ctx, plan):
     if d is None or (d["kind"] == "field" and plan["aggregate"] not in ("sum", "count")):
         return None
     base = _measure_table(ctx, plan["measure"])
+    if not _readable(ctx, base or ""):
+        return None         # a withheld table's values are never read; the query refuses it
     expression = (_get_ansi_expr(d) or "") if d["kind"] == "metric" else ""
     taken = {str(f.get("field")).rsplit("/", 1)[-1].lower() for f in plan["filters"] if isinstance(f, dict)}
     split = _split_name
     asked = _qwords(ctx.question)
     names = set()      # word pairs of the model's other names: a word inside one of them names that, not a value
     for other in ctx.defs:
+        if other.get("kind") == "metric" and _metric_base(other, ctx.defs) == base:
+            continue   # a metric of the measured table ("CASA credit turnover") names one of its values, not another thing
         for text in (other.get("label"), other.get("source_id", "").rsplit("/", 1)[-1]):
             ws = split(text)
             names |= set(zip(ws, ws[1:]))
@@ -1305,12 +1705,20 @@ def _facts(ctx, plan, offers):
     d = ctx.by_short.get(plan["measure"]) if plan["measure"] else None
     if d is None:
         return []
-    if plan["group_by"]:
-        raise ClarificationNeeded("dimension", plan["group_by"], set(), message=(
-            "The question asks for a value per group. This path answers one value per question and does not group. "
-            "Ask for one total, or filter to one value."))
+    # access first: a table whose source is withheld refuses the plan before any of its values, dates or rows is read
+    # into an error, a clarification or a hint (`_link_value`, `_check_period`, `_relocate`)
+    _check_sources(ctx.ws, _plan_tables(ctx, plan))
     label = _name(ctx, d) if d["kind"] == "metric" else d.get("label") or _short(d["id"])
     ctx.bridge = _bridge(ctx, d, plan["aggregate"])
+    base_table = _measure_table(ctx, plan["measure"])
+    group = _group_spec(ctx, plan, d, base_table, label)
+    if group:        # values of the grouping field written as filters are the groups, not a condition
+        plan = {**plan, "filters": [f for f in plan["filters"] if f.get("field") != plan["group_by"]]}
+        shown = min(plan.get("limit") or MAX_GROUP_ROWS, MAX_GROUP_ROWS) if plan.get("order") else MAX_GROUP_ROWS
+        # a breakdown by a field lists its largest groups first (a cut list keeps them); periods stay in time order
+        grouping = {"group": group, "order": plan.get("order") or (None if group[2] else "desc"), "limit": shown + 1}
+    else:
+        grouping = {}
     entities = [e for e in offers["entities"] if e["id"] in plan["entities"]]
     entities += [e for e in plan.get("_narrow", ()) if e not in entities]     # records the cited clauses name
     for e in entities:
@@ -1365,6 +1773,17 @@ def _facts(ctx, plan, offers):
         base = _metric_base(d, ctx.defs)
         filters = _filters(ctx, base, entities) + placed(base)
         missing = _required_missing(d, plan, filters)
+        batch = next(((s.get("citation") or {}).get("sha256") for s in ctx.ws["sources"]
+                      if s.get("kind") == "workbook" and s.get("access") != "withheld"), None)
+        if missing == ["business date"] and not offers["dates"] and rows_repeat(ctx.db, ctx.dataset, base, table_key(ctx.defs, base), batch):
+            # a snapshot table (the same records on each date, unlike transactions): no date stated reads the latest
+            latest = _latest_snapshot(ctx, base, "BusinessDate")
+            if latest:       # no date stated: the latest snapshot the table holds, said on the card
+                periods = [{"text": _spoken(latest), "kind": "day", "from": latest, "to": latest}]
+                plan = {**plan, "time": ["_latest"]}
+                missing = []
+        if group and not group[2] and group[0].lower() == base.lower():    # per currency: one value per group
+            missing = [m for m in missing if m != re.sub(r"(?<=[a-z])(?=[A-Z])", " ", group[1]).lower()]
         required = _helios(d.get("source_metadata") or {}).get("required_filters") or {}
         if periods:       # a period wholly outside the data is refused before any missing parameter is asked for
             dated_by = ctx.by_short[plan["time_field"]]["source_id"].split("/")[-2:] if plan["time_field"] else (
@@ -1417,14 +1836,14 @@ def _facts(ctx, plan, offers):
             elif isinstance(value, str) and not value.startswith(("single_", "inclusive_")):
                 filters.append(Filter(field=column, op="=", value=value))     # fixed by the metric (RiskRating High)
         fact = compute_metric(ctx.ws, d, MetricPlan(metric=_short(d["id"]).split("/")[-1], filters=filters), ctx.db, ctx.defs,
-                              max_hops=MAX_HOPS)
+                              max_hops=MAX_HOPS, **grouping)
         if fact is None:
             raise LookupError(f"The data returned no value of {label} for these filters.")
         view, used = _filters_view(ctx, fact, base)
         for column, value in (h.get("required_filters") or {}).items():     # what the metric fixes itself is not asked
             if isinstance(value, str) and not value.startswith(("single_", "inclusive_")) and str(view.get(column)) == value:
                 view.pop(column)
-        return [{**_shape(fact), "filters": view, "usedDefinitions": used}]
+        return [{**_shape(fact), "filters": view, "usedDefinitions": used, **({"rows": fact["rows"]} if group else {})}]
     table = d["source_id"].split("/")[-2]
     filters = _filters(ctx, table, entities, require=True) + placed(table)
     if periods:     # outside the data: refused before a clarification about the record or the period count
@@ -1432,6 +1851,10 @@ def _facts(ctx, plan, offers):
             table, table_date_field(ctx.defs, table)[0])
         if tcolumn and (ttable.lower() == table.lower() or _reaches(ctx, table, ttable)):
             _check_period(ctx, ttable, tcolumn, periods, label)
+    if group and plan["aggregate"] in ("value", "range"):
+        raise ClarificationNeeded("dimension", plan["group_by"], set(), message=(
+            f"A value per group needs a total, a count, an average, a minimum or a maximum of {label}, and the question "
+            "reads one recorded value. Say which one you mean."))
     if plan["aggregate"] == "value" and not filters:
         kind = _record_kind(table) if _record_key(ctx, table) else None
         raise ClarificationNeeded("record", "", set(), message=(
@@ -1457,23 +1880,178 @@ def _facts(ctx, plan, offers):
         _check_period(ctx, table, date_field or table_date_field(ctx.defs, table)[0], periods, label)
     aggregates = {"value": [None], "range": ["min", "max"]}.get(plan["aggregate"], [plan["aggregate"]])
     counted = _count_field(ctx, table, dimension, date_field if periods else None, bool(periods)) if plan["aggregate"] == "count" else None
-    out = []
-    for aggregate in aggregates:
-        fact = query_field(ctx.ws, (counted or d)["id"], filters, ctx.db, aggregate=aggregate, period=period, date_field=date_field,
-                           max_hops=MAX_HOPS)
-        if fact is None:
-            raise LookupError(f"The data holds no {label} for the record the question names.")
-        view, used = _filters_view(ctx, fact, table)
-        out.append({**_shape(fact), "filters": view, "usedDefinitions": used, "aggregate": aggregate})
-    for one in plan.get("_uniform") or ():       # a value the source metric requires once must be one value here
+    # a value the source metric requires once (one currency) must be one value in the rows read, also for a grouped field
+    # total the question asks for directly: a ranking of amounts in several currencies is never given.
+    # ponytail: an ungrouped field total keeps today's behaviour (recorded tests answer it); extend when that is decided
+    if period is None and plan["aggregate"] in ("sum", "count"):
+        snapshot = next((f["source_id"].split("/")[-1] for (t, _), f in ctx.fields.items()
+                         if t == table.lower() and f.get("concept_id") == "snapshot_date"), None)
+        batch = next(((s.get("citation") or {}).get("sha256") for s in ctx.ws["sources"]
+                      if s.get("kind") == "workbook" and s.get("access") != "withheld"), None)
+        if snapshot and rows_repeat(ctx.db, ctx.dataset, table, table_key(ctx.defs, table), batch):
+            latest = _latest_snapshot(ctx, table, snapshot)
+            if latest:       # no date stated: the latest snapshot the table holds, said on the card
+                period, date_field = (latest, latest), snapshot
+    uniform = plan.get("_uniform") or (_required_once(ctx, d, filters) if group and plan["aggregate"] in ("sum", "avg") else [])
+    for one in uniform:
         name = one.get("label") or one["source_id"].split("/")[-1]
         try:
             query_field(ctx.ws, one["id"], filters, ctx.db, period=period, date_field=date_field, max_hops=MAX_HOPS)
         except ClarificationNeeded:
-            raise ClarificationNeeded("required", name, set(), message=(
+            raise ClarificationNeeded("required", " ".join(_split_name(one["source_id"].split("/")[-1])), set(), message=(
                 f"The rows asked about hold more than one {name}, and the measure is defined for one. Name the "
                 f"{name.lower()}.")) from None
+    out = []
+    for aggregate in aggregates:
+        fact = query_field(ctx.ws, (counted or d)["id"], filters, ctx.db, aggregate=aggregate, period=period, date_field=date_field,
+                           max_hops=MAX_HOPS, **grouping)
+        if fact is None:
+            raise LookupError(f"The data holds no {label} for the record the question names.")
+        view, used = _filters_view(ctx, fact, table)
+        out.append({**_shape(fact), "filters": view, "usedDefinitions": used, "aggregate": aggregate,
+                    **({"rows": fact["rows"]} if group else {})})
     return out
+
+
+MAX_RECORDS = 3          # records the cited passages' entity keys add as database facts
+MAX_RECORD_FIELDS = 6    # fields shown of each record
+PROPOSED_LINK = "A link to {kind} {value} is proposed and not yet reviewed."
+_IDENTITY_REVIEW = re.compile(r"separately\s+reviewed\s+identity\s+decision", re.I)
+
+
+def _identity_key(ctx, table, column):
+    """True when the model's definition of the key says it links to a document only after a reviewed identity decision.
+    ponytail: the model has no machine-readable flag for this today; the definition's own wording is read here, the one
+    place to switch to a flag when the model gets one."""
+    d = ctx.fields.get((table.lower(), column.lower()))
+    return bool(d and _IDENTITY_REVIEW.search(" ".join(str(d.get(k) or "") for k in ("definition", "description"))))
+
+
+def _record_facts(ctx, cited, links):
+    """Database facts for the table records the cited passages carry an entity key of (Output A links, never a model
+    call): each record's fields, read by SQL through the same guard and source check as any fact, at the latest snapshot
+    that holds the record. An identity key (its definition asks for a reviewed identity decision) counts only when a link
+    of that source that states the key carries a person's approval of it (`notes.identityApproved`); the approval of an
+    ordinary row is no identity decision. Otherwise one line says it is not reviewed. At most MAX_RECORDS records."""
+    chunks = {c["chunkId"] for c in cited}
+    stated = {}          # source -> the identity keys a person approved on a link that states them
+    for link in links:
+        key = (link.get("notes") or {}).get("identityApproved")
+        if key and link.get("status") != "rejected" and any(
+                k.get("key") == key and k.get("how") == "stated" for k in link.get("entity_keys") or ()):
+            stated.setdefault(link.get("source_id"), set()).add(key)
+    keys = {}            # key -> its identity is approved in a cited source
+    for link in links:
+        if link.get("chunk_id") in chunks and link.get("status") != "rejected" and link.get("source_id") not in ctx.principal["withheld"]:
+            for k in link.get("entity_keys") or ():
+                if isinstance(k, dict) and isinstance(k.get("key"), str):
+                    keys[k["key"]] = keys.get(k["key"], False) or k["key"] in stated.get(link.get("source_id"), ())
+    out, shown = [], 0
+    for key, approved in keys.items():
+        m = re.fullmatch(r"(\w+)\.(\w+)=(.+)", key)
+        if not m or shown >= MAX_RECORDS:
+            continue
+        table, column, value = m.groups()
+        if (table.lower(), column.lower()) not in ctx.fields or _record_key(ctx, table) != column:
+            continue
+        if _identity_key(ctx, table, column) and not approved:
+            ctx.caveats.append(PROPOSED_LINK.format(kind=_record_kind(table), value=value))
+            continue
+        key_filter = [Filter(field=column, op="=", value=value)]
+        fields = [d for (t, c), d in ctx.fields.items() if t == table.lower() and c != column.lower()
+                  and _helios(d.get("source_metadata") or {}).get("role") not in ("audit", "identifier", "time")
+                  and d.get("concept_id") != "snapshot_date"][:MAX_RECORD_FIELDS]
+        snapshot = next((d for (t, _), d in ctx.fields.items() if t == table.lower() and d.get("concept_id") == "snapshot_date"), None)
+        try:
+            period = date_field = None
+            if snapshot is not None:
+                latest = query_field(ctx.ws, snapshot["id"], key_filter, ctx.db, aggregate="max", max_hops=MAX_HOPS)
+                if latest is None:
+                    continue            # the data holds no such record
+                date_field = snapshot["source_id"].split("/")[-1]
+                period = (str(latest["value"])[:10],) * 2
+                ctx.assumed_filters.add((date_field.lower(), period[0]))   # the record's latest snapshot: not asked
+            facts = []
+            for d in fields:
+                try:
+                    fact = query_field(ctx.ws, d["id"], key_filter, ctx.db, period=period, date_field=date_field, max_hops=MAX_HOPS)
+                except SourceWithheld:
+                    raise
+                except (ClarificationNeeded, MetricQueryError, ValueError):
+                    continue
+                if fact is not None:
+                    view, used = _filters_view(ctx, fact, table)
+                    facts.append({**_shape(fact), "filters": view, "usedDefinitions": used})
+        except (SourceWithheld, MetricQueryError, ValueError):
+            continue                   # a source this account cannot read shows no record, as for any fact
+        if facts:
+            shown += 1
+            out += facts
+            ctx.notes.append(f"A cited passage carries the key {table}.{column} {value}; that record of {table} is shown.")
+    return out
+
+
+def _latest_snapshot(ctx, table, column):
+    """The latest snapshot date `table.column` holds, said under "Assumed" (never as a condition of the question);
+    None when the data holds none."""
+    try:
+        latest = column_range(ctx.db, ctx.dataset, table, column)[1]
+    except (MetricQueryError, ValueError):
+        return None
+    if latest:
+        ctx.assumed.append(NOTE_LATEST.format(day=_spoken(latest)))
+        ctx.assumed_filters.add((column.lower(), str(latest)[:10]))
+    return latest
+
+
+def _required_once(ctx, field, filters):
+    """Field definitions of the columns a metric built as SUM of this field requires one value of (one currency),
+    which the filters do not fix."""
+    short = _short(field["id"])
+    table = field["source_id"].split("/")[-2]
+    out = []
+    for m in ctx.defs:
+        if m.get("kind") != "metric" or _field_form(ctx, m, []) != (short, "sum"):
+            continue
+        for column, kind in (_helios(m.get("source_metadata") or {}).get("required_filters") or {}).items():
+            one = ctx.fields.get((table.lower(), column.lower()))
+            if kind == "single_value" and column not in ("SourceBatch", "BusinessDate") and one and one not in out \
+                    and not any(f.field.rpartition(".")[2].lower() == column.lower() for f in filters):
+                out.append(one)
+    return out
+
+
+def _group_spec(ctx, plan, d, base, label):
+    """(table, column, bucket) of the plan's grouping, or None. A field must be of the measure's table or of a table one
+    declared many-to-one path reaches (never across a bridge); a bucket is of the measure's date field. Raises
+    ClarificationNeeded ("dimension") otherwise."""
+    wanted = plan.get("group_by")
+    if not wanted:
+        return None
+    if wanted in BUCKETS:
+        if plan["time_field"]:
+            table, column = ctx.by_short[plan["time_field"]]["source_id"].split("/")[-2:]
+        elif d["kind"] == "metric":
+            h = _helios(d.get("source_metadata") or {})
+            table, _, column = ("BusinessDate" if (h.get("required_filters") or {}).get("BusinessDate")
+                                else h.get("time_field") or "").rpartition(".")
+        else:
+            table, column = base, table_date_field(ctx.defs, base)[0]
+        table = table or base
+        if not column or column == "none recorded":
+            raise ClarificationNeeded("dimension", wanted, set(), message=(
+                f"{label} has no date in the data, so it cannot be given per {wanted}."))
+        return table, ctx.column(table, column), wanted
+    table, column = ctx.by_short[wanted]["source_id"].split("/")[-2:]
+    if table.lower() != base.lower():
+        try:
+            _declared_path(base, table, ctx.defs)
+        except ClarificationNeeded:
+            name = ctx.by_short[wanted].get("label") or column
+            raise ClarificationNeeded("dimension", wanted, set(), message=(
+                f"{name} is not related to the rows of {label} through a declared many-to-one relationship, so "
+                f"{label} cannot be given per {name}.")) from None
+    return table, column, None
 
 
 _PLAIN_AGG = re.compile(r"^(SUM|MIN|MAX|COUNT)\(\s*(?:DISTINCT\s+)?(\w+)\.(\w+)\s*\)$", re.I)
@@ -1546,8 +2124,9 @@ def _windows(text):
     return [(w, h) for w, h in dict(found).items() if len(w) >= 6]
 
 
-def _search(ctx, query, *, limit=20, hidden=False):
-    """(rows, mode). Visible rows only, or every row when `hidden` (used to detect a withheld source)."""
+def _search(ctx, query, *, limit=20, hidden=False, only=None):
+    """(rows, mode). Visible rows only, or every row when `hidden` (used to detect a withheld source). `only`: the
+    sources searched (every other source is excluded)."""
     if ctx.chunks is None or not query.strip():
         return [], "none"
     vector = None
@@ -1557,6 +2136,8 @@ def _search(ctx, query, *, limit=20, hidden=False):
         except Exception:  # an embedder failure falls back to keyword search; it never blocks the answer
             ctx.notes.append("Embedding search was unavailable; keyword search was used.")
     exclude = () if hidden else tuple(ctx.principal["withheld"])
+    if only is not None:
+        exclude += tuple(s["id"] for s in ctx.ws["sources"] if s["id"] not in only and s["id"] not in exclude)
     try:
         found = ctx.chunks.search([ctx.dataset], query, vector, exclude_sources=exclude, limit=limit)
     except ValueError:
@@ -1564,34 +2145,77 @@ def _search(ctx, query, *, limit=20, hidden=False):
     return found["rows"], found["mode"]
 
 
-def _clauses(ctx, question, keys, document=None):
+def _row(ctx, source_id, chunk_id):
+    return next((r for r in ctx.chunks.read(ctx.dataset, source_id) if r["chunk_id"] == chunk_id), None) if ctx.chunks else None
+
+
+def _concept_chunks(ctx, links):
+    """{chunk id: (source id, {concept ids})} of the passages a concept the question names is linked to: its catalog
+    evidence, and the Output A links to its definitions. ponytail: every linked passage is read; cap it if a concept
+    grows hundreds of passages."""
+    out, model = {}, None
+    for m in getattr(ctx, "matched", ()):
+        # the concept's name holds a word no model name holds ("warranty period"): what the model does not know is read
+        # from the passages the concept was written from. A name the model holds ("the customer") is planned and
+        # searched as usual; its many passages would crowd out the ones the question's other words find.
+        model = model if model is not None else _known_words(ctx, titles=False)
+        if m["_offered"] and {_stem(w) for w in _qwords(m["matched"]) if w not in _STOP} - model:
+            for chunk, source in [*m["_chunks"].items(), *((k["chunk_id"], k["source_id"]) for k in links
+                                  if k.get("definition_id") in m["definitions"] and k.get("relation") != "none"
+                                  and k.get("status") != "rejected")]:
+                out.setdefault(chunk, (source, set()))[1].add(m["id"])
+    return out
+
+
+def _clauses(ctx, question, keys, document=None, scope=None):
     """(clauses, best clause of a withheld source). Clauses: [{text, source_id, chunk_id, score, covered}] best first.
-    `document` is the readable source the plan names by its title."""
+    `document` is the readable source the plan names by its title. `scope`: the documents the question names, the only
+    ones read. Passages linked to a concept the question names are offered first, inside the scope or, when the question
+    names a record, inside the documents about it."""
     bonus = [k["value"] for k in keys if k.get("value")]
     for k in keys:  # identifier attributes of a resolved row (a ProductNumber) find the clauses that name the row
         row = ctx.ek.row(k["table"], k["column"], k["value"]) if k["how"] != "document" and k.get("value") else None
         bonus += [v for c, v in (row or {}).items() if v and (c.endswith(("Number", "Code")) and re.search(r"\d", v))]
     query = " ".join([question, *bonus])
+    commits = bool(_ASKS_PROMISE.search(question))
     tokens = _id_tokens(ctx, question)
     plain = question
     for ident in [*tokens, *bonus]:   # identifiers locate a document; they carry no meaning
         plain = plain.replace(ident, " ")
     asked = set(words(plain))
-    chunks = {c["chunk_id"]: c for c in _search(ctx, query)[0]}
+    if scope:     # the person's own words find the passage in the document's language (the English is a rewrite)
+        found = _search(ctx, query if not ctx.typed or ctx.typed == question else f"{query} {ctx.typed}", limit=40, only=scope)[0]
+    else:
+        found = _search(ctx, query)[0]
+    order = {c["chunk_id"]: i for i, c in enumerate(found)}
+    chunks = {c["chunk_id"]: c for c in found}
     key_names = {k["table"] + "." + k["column"] + "=" + k["value"] for k in keys if k.get("value")}
-    for link in (ctx.links() if ctx.links else []):  # Output A: chunks whose entity keys are the question's
+    links = ctx.links() if ctx.links else []
+    keyed = set()      # documents an Output A link ties to a record the question names
+    for link in links:  # Output A: chunks whose entity keys are the question's
         if link.get("status") != "rejected" and key_names & {e["key"] for e in link.get("entity_keys") or []} \
                 and link["source_id"] not in ctx.principal["withheld"] and ctx.chunks is not None:
-            for row in ctx.chunks.read(ctx.dataset, link["source_id"]):
-                if row["chunk_id"] == link["chunk_id"]:
-                    chunks.setdefault(row["chunk_id"], row)
+            keyed.add(link["source_id"])
+            row = _row(ctx, link["source_id"], link["chunk_id"])
+            if row is not None and (not scope or row["source_id"] in scope):
+                chunks.setdefault(row["chunk_id"], row)
     titles = {x["id"]: x.get("title", "") for x in ctx.ws["sources"]}
     every = dict(chunks)
-    if ctx.principal["withheld"]:  # text of a withheld source is only scored, never returned
+    if ctx.principal["withheld"] and not scope:  # text of a withheld source is only scored, never returned
         every.update({c["chunk_id"]: c for c in _search(ctx, query, hidden=True)[0]})
     entity_sources = {row["source_id"] for row in every.values()
                       if any(k["value"] in row["text"] for k in keys if k["how"] != "document" and k.get("value"))
                       or any(t in row["text"] for t in tokens)}
+    about = scope or ((entity_sources | keyed) if any(k["how"] != "document" and k.get("value") for k in keys) else None)
+    linked = set()
+    for chunk, (source, concepts) in _concept_chunks(ctx, links).items():
+        if (about is None or source in about) and source not in ctx.principal["withheld"] \
+                and chunk_visible(ctx.ws, ctx.principal, source):
+            row = chunks.get(chunk) or _row(ctx, source, chunk)
+            if row is not None:
+                chunks[chunk] = every[chunk] = row
+                linked.add(chunk)
+                ctx.read_concepts |= concepts       # the concept limited what was read (T1.6)
     pool = [(row, window, heading) for row in every.values() for window, heading in _windows(row["text"])]
     df = {}
     for _, window, _ in pool:
@@ -1609,19 +2233,29 @@ def _clauses(ctx, question, keys, document=None):
             hits = sum(1 for v in bonus if v and v in window)
             held = row["source_id"] in entity_sources   # the document names the entity
             rare = sum(weight.get(w, 0) for w in asked & (inside | around))
+            # the question asks what was promised or agreed: a sentence that commits ("I'll make sure", "we will") is
+            # offered first, whatever words it shares with the question
+            pledge = commits and any(_PLEDGE.search(x) and not x.rstrip().endswith("?") for x in _SENTENCE.split(window))
             # a sentence with no word the question's script can match (Chinese beside an English question) cannot be
             # scored by words; the chunk was retrieved for the question, so its sentence is offered and the model reads it
-            foreign = bool(inside) and not any(w.isascii() for w in inside)
-            if len(asked & inside) + len(asked & around) >= MIN_CLAUSE_SCORE or hits or rare >= RARE_WORD or foreign:
-                score = rare + 3 * hits + 2 * held
+            # (digits are no words of a script: "合同总额: 美元 5872.614" is such a sentence)
+            foreign = any(not w.isascii() for w in inside) and not any(w.isascii() and not w.isdigit() for w in inside)
+            # a passage linked to a concept the question names is offered whatever words it shares: the link says what it
+            # is about ("free of charge for 36 months" states a warranty period)
+            concept = row["chunk_id"] in linked
+            if len(asked & inside) + len(asked & around) >= MIN_CLAUSE_SCORE or hits or rare >= RARE_WORD or foreign or pledge or concept:
+                score = rare + 3 * hits + 2 * held + (2 * RARE_WORD + 10 if pledge else 0)
+                if concept:   # it ranks at least as one rare word of the question: offered, never ahead of a better match
+                    score = max(score, RARE_WORD)
                 out.append({"text": _norm(window), "source_id": row["source_id"], "chunk_id": row["chunk_id"],
                             "score": round(score, 3), "covered": asked & (inside | around), "foreign": foreign,
-                            "hits": hits})
+                            "hits": hits, "concept": concept})
         for item in out:       # such a sentence ranks with the best scored sentence of its own chunk
             if item["foreign"]:
                 item["score"] = max([RARE_WORD, *(o["score"] for o in out if o["chunk_id"] == item["chunk_id"] and not o["foreign"])])
+                item["rank"] = order.get(item["chunk_id"], len(order))   # words cannot rank it: the search's order does
         # a sentence that holds an identifier the question gives comes before sentences that only share words with it
-        return sorted(out, key=lambda c: (not c["hits"], -c["score"], -len(c["text"]), c["source_id"], c["text"]))
+        return sorted(out, key=lambda c: (not c["hits"], -c["score"], c.get("rank", 0), -len(c["text"]), c["source_id"], c["text"]))
 
     ranked = rank(set(chunks))
     kept, per_chunk = [], {}
@@ -1637,7 +2271,9 @@ def _clauses(ctx, question, keys, document=None):
                 set(words(clause["text"])) & set(words(" ".join(k["text"] for k in kept[:3])))):
             kept.append(clause)
     token_sources = {s for s in {row["source_id"] for row in every.values()} if any(_states(ctx, s, t) for t in tokens)}
-    if token_sources:   # a question that names a document reference is about the documents that contain it
+    if scope:           # the documents the question names: nothing else is read
+        kept = [c for c in kept if c["source_id"] in scope]
+    elif token_sources:   # a question that names a document reference is about the documents that contain it
         kept = [c for c in kept if c["source_id"] in token_sources]
     kept = kept[:MAX_CLAUSES]
     if document and (not token_sources or document in token_sources):
@@ -1724,8 +2360,141 @@ def _states(ctx, source_id, token):
 STATED = "the records the question states"
 ALL = "every record the question states"    # a need whose document must be about each stated record, not only one
 # what a party agreed, committed, promised, certified or must do: a document fact, never a recorded figure
+# the asked value is the commitment itself ("what did the agent promise"), not a quantity or a date someone committed to
+_ASKS_PROMISE = re.compile(r"\bwhat\s+(?:did|does|do|has|have|was|were|is)\s+(?:\w+\s+){0,4}?(?:promise[sd]?|agree[sd]?|commit(?:ted)?|"
+                           r"guarantee[sd]?|undert(?:ook|ake|akes)|pledge[sd]?)\b(?!\s+to\s+\w)", re.I)
+_PLEDGE = re.compile(r"\b(?:will|shall|promis\w*|commit\w*|guarantee\w*|undertak\w*|make\s+sure|ensure)\b|'ll\b", re.I)
 _COMMIT = re.compile(r"\b(?:agree[sd]?|agreed|commit(?:s|ted|ment|ments)?|promis(?:e|es|ed)|guarantee[sd]?|pledged?|"
                      r"undert(?:ake|akes|ook)|certif(?:y|ies|ied)|must|oblig(?:ed|ated|ation|ations))\b", re.I)
+
+
+# "what did the customer promise": the party is the noun before the commitment verb (a pronoun names no party)
+_VERB = r"(?:promise[sd]?|agree[sd]?|commit(?:ted)?|guarantee[sd]?|undert(?:ook|ake|akes)|pledge[sd]?)\b"
+_ARTICLE = r"\s+(?:the\s+|our\s+|a\s+|an\s+|this\s+|that\s+|their\s+)?"
+# After did, does or do the word is a verb. After is, was, has and so on it may be an adjective ("the revised committed
+# date"), so there it counts only at the end or before a function word.
+_PROMISER = re.compile(
+    rf"\bwhat\s+(?:(?:did|does|do){_ARTICLE}([a-z]+)\s+{_VERB}|(?:has|have|had|was|were|is){_ARTICLE}([a-z]+)\s+{_VERB}"
+    r"(?=\W*$|\s+(?:the|a|an|our|your|their|his|her|its|us|me|you|them|him|to|in|on|at|by|for|with|about|during|regarding|"
+    r"when|while|before|after|under|and|or|that|if)\b))", re.I)
+_PRONOUNS = {"the", "a", "an", "our", "this", "that", "their", "been", "being", "i", "we", "you", "he", "she", "they", "it", "who", "someone", "anyone", "anybody", "somebody", "everyone"}
+_WHO_PROMISED = re.compile(r"\bwho\b.*\b(?:promis\w*|agree[sd]?|commit\w*|pledg\w*|undert\w*|guarantee\w*)", re.I)
+_PROMISE_VERB = r"(?:promis(?:e|es|ed)|agree[sd]?|commit(?:s|ted)?|undert(?:ake|akes|ook)|pledge[sd]?|guarantee[sd]?)"
+OTHER_DOCUMENT = ("The passage found comes from a document that does not state what the question names, so I did not "
+                  "answer. Choose the document that does.")
+SPEAKER_UNSTATED = "The passage does not name its speaker, so it was not checked that the {party} said it."
+PARTY_DOCUMENTS = "The {party} made commitments in {n} documents. Choose the document."
+NOT_THIS_PARTY = "No readable document states what the {party} promised; the passage found states another party's promise."
+WHO_NOT_WHAT = "The documents name who, but no passage states what was promised, so no answer is given."
+
+
+def _promiser(question):
+    """The party noun of "what did the <party> promise", or None."""
+    m = _PROMISER.search(question)
+    party = (m.group(1) or m.group(2)).lower() if m else None
+    return party if party and _ASKS_PROMISE.search(question) and party not in _PRONOUNS else None
+
+
+def _promised_by_other(text, party):
+    """True when the text states a promise whose subject is a party noun other than `party`."""
+    subjects = {_stem(m.group(1).lower()) for m in re.finditer(
+        rf"\bthe\s+([a-z]+)\s+(?:(?:has|have|had|also|then|hereby)\s+)*(?:{_PROMISE_VERB}|will|shall)\b", text, re.I)}
+    return bool(subjects) and _stem(party) not in subjects
+
+
+def _party_promises(ctx, question, shown):
+    """A reply for "what did the <party> promise" read from the passages where that party is the subject of a commitment
+    verb (no model call), or None to plan as usual. One document: its passages are the answer. Several documents: a
+    clarification that offers each document. A document the question names by its title narrows the search."""
+    party = _promiser(question)
+    if party is None or ctx.chunks is None or any(e["how"] == "named" for e in ctx.offers["entities"]):
+        return None
+    pattern = re.compile(rf"\b(?:the\s+)?{re.escape(party)}s?\b(?:\s+\w+)?\s+{_PROMISE_VERB}\b", re.I)
+    sources = [s for s in ctx.ws["sources"] if s.get("kind") not in ("workbook", "structured-model", "mapping-reference")
+               and s["id"] not in ctx.principal["withheld"] and chunk_visible(ctx.ws, ctx.principal, s["id"])]
+    named = [s for s in sources if s.get("title") and _norm(s["title"]).casefold() in _norm(question).casefold()]
+    found = {}
+    for s in named or sources:
+        for row in ctx.chunks.read(ctx.dataset, s["id"]):
+            for line in row["text"].splitlines():
+                for sentence in _SENTENCE.split(line.strip()):
+                    if pattern.search(sentence) and not sentence.rstrip().endswith("?"):
+                        found.setdefault(s["id"], []).append((row, sentence.strip()))
+    if not found:
+        return None
+    titles = {s["id"]: s.get("title") or s["id"] for s in sources}
+    if len(found) > 1:
+        hints = [{"label": titles[sid], "text": f"What did the {party} promise in the {titles[sid]}?"} for sid in found][:MAX_HINTS]
+        return _refusal(ctx, "clarify", PARTY_DOCUMENTS.format(party=party, n=len(found)), entities=shown,
+                        hints=hints, hintKind="choice")
+    sid, items = next(iter(found.items()))
+    src = next(s for s in sources if s["id"] == sid)
+    cited = [{"source": sid, "title": src.get("title"), "path": (src.get("citation") or {}).get("path"), "chunkId": row["chunk_id"],
+              "span": sentence, "role": "states"} for row, sentence in items[:MAX_CITATIONS]]
+    conclusion = "; ".join(c["span"] for c in cited)
+    ctx.notes.append(f"The question asks what the {party} promised; the passages where the {party} is the subject of a "
+                     "commitment verb were read, without a model call.")
+    try:
+        records = _record_facts(ctx, cited, ctx.links() if ctx.links else [])
+    except Exception:            # context, never a cost to the answer
+        records = []
+    return {"status": "answered", "reason": None, "question": question, "dataset": ctx.dataset,
+            "definitions": list(dict.fromkeys(r["definition"] for r in records)),
+            "facts": [{k: v for k, v in f.items() if k != "usedDefinitions"} for f in records], "citations": cited,
+            "conclusion": conclusion, "summary": conclusion, "comparison": None, "entities": shown, "notes": ctx.notes,
+            "plan": None, "checked": True}
+
+
+# "is there a customer named X?": an existence question about a record by its name (T1.3)
+_EXISTS = re.compile(r"^\W*(?:is\s+there|are\s+there|do\s+(?:we|you|i)\s+have|does\s+the\s+data\s+(?:have|hold))\s+(?:a|an|any)\s+"
+                     r"([a-z][a-z ]{0,40}?)\s+(?:named|called)\s+(.+?)\s*[?.!]*\s*$", re.I)
+_QUOTES = "\"'“”‘’「」"
+_NAME_TAIL = re.compile(r"\b(?:in|at|on|with|for|from|during|since|before|after|that|which|who|and|or)\b", re.I)
+NO_NAME = "The data holds no {thing} name; {things} are identified by {key}."
+CHECKED = "Checked: {what}."
+
+
+def _exists(ctx, question, shown):
+    """The reply to "is there a <thing> named <name>?", read from the data without a model, or None to plan as usual.
+    The thing is a table of the model; its name columns are checked for the name (ignoring case and word order). A
+    table with no name column is said so, with the attribute that identifies its records: a name is never matched
+    against an identifier. A name followed by more conditions ("named X in 2024") is left to the planner."""
+    m = _EXISTS.match(question)
+    if m is None:
+        return None
+    thing, value = " ".join(m.group(1).lower().split()), m.group(2).strip()
+    quoted = value[:1] in _QUOTES and value[-1:] in _QUOTES
+    value = value.strip(_QUOTES).strip()
+    if not value or (not quoted and _NAME_TAIL.search(value)):
+        return None
+    want = _stem(_qwords(thing)[-1])
+    fields = {}
+    for d in ctx.defs:
+        if d.get("kind") == "field":
+            table, column = d["source_id"].split("/")[-2:]
+            if _stem(_split_name(table)[-1]) == want and _readable(ctx, table):
+                fields.setdefault(table, []).append((column, d))
+    if not fields:
+        return None
+    names = [(t, c, d) for t, cols in sorted(fields.items()) for c, d in cols
+             if c.endswith("Name") and (d.get("source_metadata") or {}).get("datatype") == "String"]
+    things = thing if thing.endswith("s") else thing + "s"
+    if not names:
+        table = sorted(fields)[0]
+        key = next((d for c, d in fields[table] if _helios(d.get("source_metadata") or {}).get("role") == "identifier"
+                    or c == ctx.ek.single_key.get(table) or c in ctx.ek.keys.get(table, ())), None)
+        reason = NO_NAME.format(thing=thing, things=things, key=_name(ctx, key) if key else "their key") + " " + CHECKED.format(
+            what=f"the fields of {_table_name(ctx, table)}")
+        return _refusal(ctx, "refused", reason, refusalReason="no supported answer", entities=shown,
+                        definitions=[key["id"]] if key else [])
+    same = lambda v: v.casefold() == value.casefold() or (bool(_qwords(v)) and sorted(_qwords(v)) == sorted(_qwords(value)))  # noqa: E731
+    hits = [(t, c, d) for t, c, d in names if any(same(v) for v in ctx.ek.values(t, c))]
+    checked = CHECKED.format(what=_and(f"{_name(ctx, d)} of {_table_name(ctx, t)} ({len(ctx.ek.values(t, c))} values)" for t, c, d in names))
+    summary = (f"Yes: a {thing} named {value!r} is in the data. " if hits else f"No: no {thing} named {value!r} is in the data. ") + checked
+    ctx.notes.append(checked)
+    return {"status": "answered", "reason": None, "question": question, "dataset": ctx.dataset,
+            "definitions": [d["id"] for _, _, d in hits or names], "facts": [], "citations": [], "conclusion": bool(hits),
+            "summary": summary, "comparison": None, "entities": shown, "notes": ctx.notes, "plan": None, "checked": True}
 
 
 def _party_label(party, offers):
@@ -1834,6 +2603,14 @@ def _read(ctx, plan, offers, clauses, facts):
                 else:
                     problems.append(f"need {i}: clause {n} comes from a document that is not about "
                                     f"{_party_label(parties[i - 1], offers)}; give a clause of that party or null.")
+                continue
+            if need["type"] == "text" and _COMMIT.search(ctx.question) and not _WHEN.search(ctx.question) \
+                    and (extract_dates(value)[0] or re.search(_DAY_WORDS, value, re.I)) \
+                    and not (_COMMIT.search(value) or re.search(r"\b(?:will|shall|going\s+to)\b|'ll\b", value, re.I)):
+                if len(attempts) > 1:
+                    found.append(None)      # asked twice: no clause states the commitment as words
+                else:
+                    problems.append(NOT_A_PROMISE.format(i=i, value=value))
                 continue
             operand = f"V{i}" in _operands(plan)
             try:      # a value code computes with must parse; a value only quoted stays as written
@@ -1982,6 +2759,8 @@ def _missing(ctx, missing, hidden_word, shown, plan):
              for i, need in missing]
     if getattr(ctx, "unsupported", None):
         parts.append(f"The data does not hold {ctx.unsupported}.")
+    if getattr(ctx, "why", False):       # one wording for every "why" the documents do not answer
+        return _refusal(ctx, "refused", WHY_UNSTATED, refusalReason="no supported answer", entities=shown, plan=plan)
     if hidden_word:
         return _refusal(ctx, "refused", " ".join(parts) + " A source this account cannot read may hold it.",
                         refusalReason="source withheld", entities=shown, plan=plan)
@@ -2153,7 +2932,12 @@ def _match_catalog(ctx, catalog, offers):
         if len(tables) != len(set(tables)):
             definitions = []    # several values of one record: the name names the record, not one value of it
         ctx.matched.append({"id": c["id"], "label": c["label"], "status": c["status"], "matched": " ".join(raw[span[0]:span[1]]),
-                            "via": via, "definitions": definitions, "_name": name, "_offered": bool(offered)})
+                            "via": via, "definitions": definitions, "_name": name, "_offered": bool(offered),
+                            # the passages the concept was written from, {chunk id: source id}: read first (T1.2)
+                            "_chunks": {r["chunkId"]: r["sourceId"] for r in (c.get("evidence") or {}).get("refs") or ()
+                                        if isinstance(r, dict) and r.get("chunkId") in ((c.get("evidence") or {}).get("chunks") or ())},
+                            # every model definition the concept links to, whatever the predicate: what "used" reads (T1.6)
+                            "_linked": {k.get("definition_id") for k in c.get("links") or () if k.get("status") != "rejected"}})
         for d in definitions if offered else ():
             names = ctx.names.setdefault(_short(d), [])
             if name not in names:
@@ -2200,9 +2984,19 @@ def _semantics(ctx, mode, catalog, reply):
     plan = reply.get("plan") or {}
     used = [plan.get("measure"), *(f.get("field") for f in plan.get("filters") or () if isinstance(f, dict))]
     used = list(dict.fromkeys(ctx.by_short[u]["id"] for u in used if isinstance(u, str) and u in ctx.by_short))
+    # "used" (T1.6): the concept limited the plan (a definition it links to is the measure, a filter or the grouping, or
+    # it names the records the measure counts or a filter or the grouping reads: it links to their identifier or name)
+    # or the reading (its linked passages were offered)
+    limiting = set(used) | ({ctx.by_short[plan["group_by"]]["id"]} if plan.get("group_by") in ctx.by_short else set())
+    record = {d["id"]: d["source_id"].split("/")[-2].lower() for d in ctx.defs if d.get("kind") == "field" and not _nameable(d)}
+    table_of = {d["id"]: d["source_id"].split("/")[-2].lower() for d in ctx.defs if d.get("kind") == "field"}
+    tables = ({table_of.get(d) for d in limiting} | {(_measure_table(ctx, plan.get("measure")) or "").lower()}) - {None, ""}
+
+    def limited(m):
+        linked = set(m["definitions"]) | m.get("_linked", set())
+        return bool(linked & limiting) or m["id"] in ctx.read_concepts or any(record.get(d) in tables for d in linked)
     return {"mode": "published", "release": (catalog or {}).get("release"),
-            "concepts": [{**{k: v for k, v in m.items() if not k.startswith("_")},
-                          "used": any(d in used for d in m["definitions"])} for m in ctx.matched],
+            "concepts": [{**{k: v for k, v in m.items() if not k.startswith("_")}, "used": limited(m)} for m in ctx.matched],
             "definitionsUsed": used}
 
 
@@ -2220,6 +3014,7 @@ NOTE_VALUES = "Values of {label} in the data: {values}."
 NOTE_RANGE = "Dates in the data run from {low} to {high}."
 NOTE_EXAMPLES = "Name one {thing}, for example: {examples}. The data holds {count} of them."
 NOTE_OTHER_DATES = "Other business dates: {values}; type one to use it."
+NOTE_LATEST = "No date was given, so the latest business date in the data was used: {day}."
 NOTE_DROPPED = "The data holds no {what} named {value}, so the answer is not limited to it."
 NOT_PLANNED = ("The question could not be planned as a query this time. Name what to measure and one condition, such as "
                "a date or a product.")
@@ -2347,8 +3142,8 @@ def _required_hints(ctx, d, missing, plan=None):
             notes.append(NOTE_RANGE.format(low=_spoken(low), high=_spoken(high)))
             years = [str(y) for y in range(int(high[:4]), int(low[:4]) - 1, -1)]
             slots.append([(f"in {y}", y) for y in years] if len(years) <= LISTED_VALUES else None)
-        elif any(" ".join(_split_name(c)) == word for c in h.get("required_filters") or {}):
-            column = next(c for c in h["required_filters"] if " ".join(_split_name(c)) == word)
+        elif any(" ".join(_split_name(c)) == word for c in [*(h.get("required_filters") or {}), *_columns_of(ctx, base)]):
+            column = next(c for c in [*(h.get("required_filters") or {}), *_columns_of(ctx, base)] if " ".join(_split_name(c)) == word)
             values = _ranked(ctx, base, column)
             if not values:
                 return {"hintNote": "\n".join(notes)} if notes else {}
@@ -2373,6 +3168,26 @@ def _required_hints(ctx, d, missing, plan=None):
     return out
 
 
+def _columns_of(ctx, table):
+    return [f["source_id"].split("/")[-1] for (t, _), f in ctx.fields.items() if t == table.lower()]
+
+
+def _snapshot_hints(ctx, d, plan):
+    """A count or total over several snapshot dates: the question with its period replaced by each date the table holds,
+    latest first."""
+    table = d["source_id"].split("/")[-2]
+    snapshot = next((f["source_id"].split("/")[-1] for (t, _), f in ctx.fields.items()
+                     if t == table.lower() and f.get("concept_id") == "snapshot_date"), None)
+    dates = sorted(ctx.ek.values(table, snapshot), reverse=True) if snapshot else []
+    said = [((ctx.offers or {}).get("dates") or {}).get(t, {}).get("text") for t in plan.get("time") or ()]
+    said = [x for x in said if x and x in ctx.question]
+    if not dates or len(dates) > LISTED_VALUES or len(said) != 1:
+        return {}
+    span = re.compile(r"(?:\b(?:in|on|during|for|over)\s+)?" + re.escape(said[0]), re.I)
+    return {"hints": [{"label": _spoken(x), "text": span.sub(f"on {_spoken(x)}", ctx.question, count=1)} for x in dates[:MAX_HINTS]],
+            "hintKind": "question", "hintNote": NOTE_DATES.format(values=_and(_spoken(x) for x in reversed(dates)))}
+
+
 def _record_hints(ctx, d, plan):
     """An attribute recorded per row: the records of its table by name (a note with examples for a large table)."""
     table = d["source_id"].split("/")[-2]
@@ -2390,17 +3205,9 @@ def _group_hints(ctx, d, plan):
     table, column = group["source_id"].split("/")[-2:] if group else (None, None)
     # the one total keeps every condition except the grouping field (a filter per group value would select nothing)
     total = f"{_what(ctx, d)}{''.join(' ' + p for p in _conditions(ctx, plan, skip=column))}?"
-    hints, note = [{"label": ONE_TOTAL, "text": total}], None
-    if group:
-        word = " ".join(_split_name(column))
-        values = _ranked(ctx, table, column)
-        if values:
-            hints += [{"label": f"{group.get('label') or word} {v}", "text": f"{total[:-1]} for {word} {v}?"}
-                      for v in values[:MAX_HINTS - 1]]
-        elif values is None:
-            some = sorted(ctx.ek.values(table, column))
-            note = NOTE_EXAMPLES.format(thing=word, examples=_and(some[:3]), count=len(some))
-    return {"hints": hints, "hintKind": "question", **({"hintNote": note} if note else {})}
+    # a grouping no declared path reaches: the one choice says that it drops the grouping; a chip per value would drop
+    # it silently (24 November 2026)
+    return {"hints": [{"label": ONE_TOTAL, "text": total}], "hintKind": "question"}
 
 
 def _entity_hints(ctx, exc):
@@ -2449,7 +3256,7 @@ def _tried_hints(ctx, tried, asked):
     hints = []
     for ident in list(dict.fromkeys(ids))[:4]:
         d = next((x for x in ctx.defs if x["id"] == ident), None)
-        if d is None:
+        if d is None or not _is_measure(d):      # an identifier, a name or a code is not something to measure
             continue
         name = _name(ctx, d)
         meaning = " ".join(str(d.get("definition") or _short(d["id"])).split())
@@ -2459,12 +3266,24 @@ def _tried_hints(ctx, tried, asked):
     return {"hints": hints, "hintKind": "choice"} if hints else {}
 
 
+NUMERIC = ("Integer", "Decimal", "Float", "Double", "Number")
+
+
+def _is_measure(d):
+    """A metric, a measure field, or a numeric attribute (a price, a weight): what a question can ask the value of."""
+    role = _helios(d.get("source_metadata") or {}).get("role")
+    return d["kind"] == "metric" or role == "measure" or (
+        role == "attribute" and (d.get("source_metadata") or {}).get("datatype") in NUMERIC)
+
+
 def _hints(ctx, cause, plan):
     """{hints, hintKind, hintNote} for a clarification; {} when the semantic layer offers no real choice."""
     d = ctx.by_short.get(plan.get("measure")) if isinstance(plan.get("measure"), str) else None
     fixed = getattr(ctx, "fixed", None)      # a test's stand-in context may hold only the question
     asked = ctx.question.strip() if fixed is None else _asked(ctx, d or fixed, plan)
     asked = asked if asked[-1:] in ".?!" else asked + "?"
+    if isinstance(cause, tuple) and cause[0] == "hints":       # built with the reason (`_intent`)
+        return cause[1]
     if cause == "figures":
         return {"hints": [{"label": RECORDED, "text": f"{asked} Give the recorded figure."},
                           {"label": DOCUMENT, "text": f"{asked} Give the value the document states."}], "hintKind": "question"}
@@ -2472,6 +3291,9 @@ def _hints(ctx, cause, plan):
         return _definition_hints(ctx, cause[1])
     if isinstance(cause, tuple) and cause[0] == "tried":
         return _tried_hints(ctx, cause[1], asked)
+    read = _plan_tables(ctx, plan) | (_plan_tables(ctx, {"measure": _short(fixed["id"])}) if isinstance(fixed, dict) else set())
+    if not all(_readable(ctx, t) for t in read):
+        return {}       # a withheld table offers no date, value or record as a choice (each builder below reads them)
     if cause == "chosen":       # a chosen definition that still could not be planned: its required slots, never itself
         missing = _required_missing(fixed, {"time": []}, []) if fixed["kind"] == "metric" else []
         return _required_hints(ctx, fixed, missing, {}) if missing else {}
@@ -2479,6 +3301,8 @@ def _hints(ctx, cause, plan):
         return {}
     if cause.field == "required" and d is not None:
         return _required_hints(ctx, d, str(cause.value).split(", "), plan)
+    if cause.field == "date" and d is not None and d["kind"] == "field" and plan.get("time"):
+        return _snapshot_hints(ctx, d, plan)
     if cause.field == "record" and d is not None and d["kind"] == "field":
         return _record_hints(ctx, d, plan)
     if cause.field == "dimension" and d is not None:
@@ -2493,19 +3317,610 @@ def _hints(ctx, cause, plan):
     return {}
 
 
+# ---------------------------------------------------------------- what the question asks beyond one value (24 November 2026)
+# The question's own words settle what a plan leaves out, as `_wording` does: an average, a median, a second measure,
+# a ranking, a share, "any" over many records. Each is answered, or said plainly; never answered as another question.
+
+_AVERAGE = re.compile(r"\b(?:average|mean|avg)\b|平均", re.I)
+_MEDIAN = re.compile(r"\b(?:median|percentile|quartile)s?\b|中位数", re.I)
+_SHARE = re.compile(r"\b(?:what|which)\s+(?:share|proportion|fraction|percentage|per\s?cent)\b|"
+                    r"\b(?:share|proportion|fraction|percentage)\s+of\b|占比|份额|百分比", re.I)
+# Chinese ranking words (no word boundaries in Chinese): "前5", "最高的5个", "最少"
+_RANKING_ZH = re.compile(r"前\s*(\d+)|最(高|多|大|低|少|小)(?:的)?\s*(?:(\d+)\s*[个名家])?")
+_WHY = re.compile(r"^\W*(?:why|how\s+come)\b|\b(?:what|which)\s+(?:caused|causes|explains?|drove|drives)\b|"
+                  r"\breasons?\s+(?:for|why|behind)\b|为什么|为何|原因", re.I)
+# records with no matching rows: an anti-join this path does not compute
+_NEVER = re.compile(r"\bnever\b|\bnot\s+(?:yet\s+)?(?:been\s+)?(?:ordered|sold|bought|used|placed|shipped|made)\b|"
+                    r"\bwithout\s+any\b|\bno\s+(?:orders|sales|transactions)\b|从未|从来没有", re.I)
+_WORD_NUMBERS = {w: n for n, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"), 1)}
+_RANKING = re.compile(r"\b(top|bottom)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|"
+                      r"\bwhich\b(?:\W+\w+){0,8}?\W+(most|least|fewest|highest|lowest|largest|smallest|biggest|greatest|"
+                      r"best|worst)\b|\brank(?:ed|ing)?\b", re.I)
+_RANK_N = re.compile(r"(?<![\d.,-])\b(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+(most|least|fewest|highest|"
+                     r"lowest|largest|smallest|biggest|greatest|best|worst|top|bottom)\b", re.I)
+_BUCKET = re.compile(r"\b(month|quarter|year)\s+(?:by|on|over)\s+\1\b|\b(?:by|per|each|every|for\s+each)\s+(month|quarter|year)\b|"
+                     r"\b(month|quarter|year)ly\b", re.I)
+_BUCKET_ZH = {"month": re.compile(r"每个?月|按月|逐月"), "quarter": re.compile(r"每个?季度|按季度?|逐季"),
+              "year": re.compile(r"每一?年|按年|逐年")}
+_LOW = {"bottom", "least", "fewest", "lowest", "smallest", "worst"}
+_EVERY = re.compile(r"\b(?:any|every|all)\b", re.I)
+_GROW = re.compile(r"\b(?:grow|grew|grown|growth|increas\w*|rise|rose|risen|higher|larger|bigger|greater|more|up)\b|增长|增加|上升", re.I)
+_FALL = re.compile(r"\b(?:declin\w*|decreas\w*|fall|fell|fallen|drop\w*|lower|smaller|less|fewer|down|shrink|shrank)\b|下降|减少|下跌", re.I)
+# a count of records by a condition on each record's own count ("customers who have more than one account")
+_PER_RECORD = re.compile(r"\b(?:more\s+than|at\s+least|at\s+most|over|fewer\s+than|less\s+than|under|above|below)\s+"
+                         r"(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+(?:different\s+|distinct\s+|separate\s+)?([a-z]+)|"
+                         r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+)\s+or\s+(?:more|fewer|less)\s+([a-z]+)|"
+                         r"\b(?:have|has|had|with)\s+(?:multiple|several)\s+([a-z]+s)\b", re.I)
+
+
+NAMES_NOTHING = ("The question does not name what to measure or what to look up, so I did not answer. Choose a measure, "
+                 "or name a record, a period or a document.")
+_RELATIONS = frozenset("over under than more most less into onto about between during through".split())   # closed-class words
+
+
+def _content(question):
+    """The stems of the question's own words (no function word, no number, no period)."""
+    return {_stem(w) for w in _qwords(blank(question, parse_periods(question)[0]))
+            if len(w) > 2 and w not in _STOP and w not in _RELATIONS and not w.isdigit()}
+
+
+def _short_note(unsupported, question):
+    """True when the planner's note names what the question asks for ("a profit margin"), not why it is too broad."""
+    words = _content(unsupported or "")
+    return len(words) <= 4 and bool(words & _content(question))
+
+
+def _known_words(ctx, titles=True):
+    """The words that name a definition or (`titles`) a document title. A date field names no measure, and neither do
+    its words."""
+    known, timed = {_stem(w) for s in ctx.ws["sources"] for w in _qwords(s.get("title") or "")} if titles else set(), set()
+    for d in ctx.defs:
+        role = _helios(d.get("source_metadata") or {}).get("role")
+        if d.get("kind") not in ("metric", "field") or role == "audit":
+            continue
+        words = {_stem(w) for t in (_name(ctx, d), *d["source_id"].split("/")[-2:]) for w in [*_split_name(t), *_qwords(t)]}
+        if role == "time":
+            timed |= {_stem(w) for w in _split_name(d["source_id"].split("/")[-1])} - {
+                _stem(w) for w in _split_name(d["source_id"].split("/")[-2])}
+        else:
+            known |= words
+    tables = {_stem(w) for d in ctx.defs if d.get("kind") == "field" for w in _split_name(d["source_id"].split("/")[-2])}
+    return known - (timed - tables)
+
+
+def _grounded(ctx, question, offers):
+    """True when the question names a record or a reference, or a word of a definition or a document title, or a whole
+    synonym or listed value. A period or a number alone names nothing to measure. A Chinese question is left to the
+    planner."""
+    asked = _content(question)
+    if re.search(r"[\u4e00-\u9fff]", question) or offers["entities"] or _id_tokens(ctx, question) or _COMMIT.search(question) \
+            or asked & _known_words(ctx) or any(m["_offered"] for m in ctx.matched):   # an approved concept names it too
+        return True
+    for d in ctx.defs:
+        phrases = list(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or [])
+        if d.get("kind") == "field" and _readable(ctx, d["source_id"].split("/")[-2]):
+            values = ctx.ek.values(*d["source_id"].split("/")[-2:])
+            phrases += values if len(values) <= LISTED_VALUES else []
+        for t in phrases:         # named as a whole, never by one of its words
+            words = _content(t) if isinstance(t, str) else set()
+            if words and words <= asked:
+                return True
+    return False
+
+
+def _clause_shares(question, clause, every):
+    """True when the passage or its document title holds a content word of the question (`every`: all of them).
+    Inflections share a four-letter start."""
+    held = {w.lower() for w in [*_split_name(clause["text"]), *_qwords(clause["text"]), *_qwords(clause.get("title") or "")]}
+    asked = _content(question)
+    return bool(asked) and (all if every else any)(
+        any(w[:4] == h[:4] if min(len(w), len(h)) >= 4 else w == _stem(h) for h in held) for w in asked)
+
+
+def _other_document(ctx, question, found):
+    """[(source id, title)] of the few readable documents that state a word of the question which no definition or
+    title names ("casino"), when no document a value was read from states it. [] otherwise."""
+    read = {x["clause"]["source_id"] for x in found if x}
+    # a value read from a passage linked to a concept the question names: the concept's words are accounted for
+    linked = {_stem(w) for m in ctx.matched if m["id"] in ctx.read_concepts for w in _qwords(m["matched"])} \
+        if any(x and x["clause"].get("concept") for x in found) else set()
+    for word in sorted(_content(question) - _known_words(ctx) - linked):
+        if _COMMIT.search(word) or len(word) < 5:
+            continue
+        holders = [(s["id"], s.get("title") or s["id"]) for s in ctx.ws["sources"]
+                   if s.get("kind") not in ("workbook", "structured-model", "mapping-reference")
+                   and chunk_visible(ctx.ws, ctx.principal, s["id"])
+                   and word in {_stem(w.lower()) for t in [_source_text(ctx, s["id"])] for w in [*_qwords(t), *_split_name(t)]}]
+        if holders and len(holders) <= MAX_HINTS and read and not read & {h[0] for h in holders}:
+            return holders
+    return []
+
+
+def _measure_hints(ctx):
+    """The model's metrics as choices (up to four), each a question about that measure."""
+    hints = []
+    for d in [d for d in ctx.defs if d.get("kind") == "metric"][:4]:
+        meaning = " ".join(str(d.get("definition") or _short(d["id"])).split())
+        hints.append({"label": _name(ctx, d), "detail": meaning if len(meaning) <= 90 else meaning[:89] + "…",
+                      "text": f"{_what(ctx, d)}?", "definition": d["id"]})
+    return {"hints": hints, "hintKind": "choice"} if hints else {}
+
+
+def _rank_size(question):
+    """The number of records a ranking question asks for ("the 3 best-selling", "top five"), or None."""
+    m = _RANK_N.search(question) or _RANKING.search(question)
+    size = m and (m.group(1) if m.re is _RANK_N else m.group(2))
+    return (int(size) if size.isdigit() else _WORD_NUMBERS.get(size.lower())) if size else None
+
+
+def _per_record(ctx, question):
+    """True for "customers who have more than one account": the counted thing is the record of a table of the model
+    (accounts, orders), so the condition is on each record's own count. A threshold on a value ("more than 100 scrapped
+    units") is a filter and is planned as usual."""
+    tables = {_stem(w) for d in ctx.defs if d.get("kind") == "field" for w in _split_name(d["source_id"].split("/")[-2])}
+    # what a total adds ("scrapped more than 100 units") is a value, not a number of records
+    added = {_stem(_split_name(_name(ctx, d))[-1].lower()) for d in ctx.defs if d.get("kind") == "metric" and _split_name(_name(ctx, d))
+             and (_PLAIN_AGG.match((_get_ansi_expr(d) or "").strip()) or [""])[0][:3].upper() == "SUM"}
+    return any(_stem(next(g for g in m.groups() if g).lower()) in tables - added for m in _PER_RECORD.finditer(question))
+_COMPARE = re.compile(r"\bcompare[sd]?\b|\bcomparison\b|\bversus\b|\bvs\.?(?=\s)|\bdifference\s+between\b|"
+                      r"\bwhich\s+of\s+(?:the|these|those)?\s*(?:two|both)\b|"
+                      r"\bwhich\s+(?:one\s+)?is\s+(?:larger|bigger|smaller|higher|lower|greater|more|less)\b|比较|相比|对比", re.I)
+# "which products ...": a list of plural things (a ranking of one is "which product")
+_LIST = re.compile(r"\bwhich\s+(?!of\b)([a-z]+s)\b", re.I)
+_WHEN = re.compile(r"\b(?:when|date|day|deadline|by\s+when|what\s+time)\b|何时|哪天|日期", re.I)
+# a comparison the planner wrote as an op the plan does not allow: what it means
+RANK_OPS = {"min", "max", "minimum", "maximum", "lowest", "highest", "fewest", "least", "most", "top", "bottom", "rank",
+            "ranking", "argmin", "argmax", "asc", "desc", "ascending", "descending", "order", "sort", "smallest", "largest"}
+LOW_OPS = {"min", "minimum", "lowest", "fewest", "least", "bottom", "argmin", "asc", "ascending", "smallest"}
+SHARE_OPS = {"share", "ratio", "/", "divide", "divided", "division", "percent", "percentage", "proportion", "fraction",
+             "quotient", "rate"}
+CHANGE_OPS = {"-", "minus", "subtract", "change", "growth", "delta", "increase", "decrease", "diff", "compare", "vs", "versus"}
+NOT_MEDIAN = "The question asks for a median. No definition or aggregate of this path computes a median, so no figure is given."
+NOT_AVERAGE = ("The question asks for an average, and {label} is a total or a count, not an average, so I did not answer. "
+               "Name a recorded value to average.")
+NOT_AVERAGE_OF = ("The question asks for an average, and the plan reads the {aggregate} of {label}. An average of that is "
+                  "not supported here, so I did not answer.")
+TWO_MEASURES = ("The question asks for more than one measure ({names}). This path answers one measure per question, so I "
+                "did not answer. Ask for one at a time.")
+NO_RANKING = ("The question asks which record ranks highest or lowest, and no measure of the data was found to rank by. "
+              "A value one document states about one record is not a ranking, so no answer is given.")
+NOT_GROUPED = ("The question asks for a ranking, and the plan reads one total, not a value per record. Say what to rank "
+               "by, so I did not answer.")
+EVERY_RECORD = ("The question asks about any or every record, and this path checks one record at a time, so I did not "
+                "answer. Name the one record to check.")
+NO_PART = "A share needs one part of the total: name the one record or value whose share you want."
+TWO_AT_ONCE = "The question asks for a value per group and a comparison at once. Ask for one of them at a time."
+NO_COMPARE = "Each of the two values compared must be one figure, so no comparison is given."
+WHY_UNSTATED = ("The question asks why. No readable document states the reason, and a figure from the data does not say "
+                "why, so no answer is given.")
+GROUP_CONDITION = ("The question counts records by a condition on their own count or total (more than one, at least two). "
+                   "This path does not keep or count groups by their value, so no answer is given.")
+NO_SIDE = "The data holds no value of {label} for {part}, so the two values cannot be compared."
+ONE_SIDE = ("The question asks for a comparison, and the plan reads one value. Name both values to compare, for example "
+            "two years or two records.")
+LIST_ONE_VALUE = ("The question asks for a list of {things}, and this answer would give one value, not a list, so no answer "
+                  "is given.")
+NOT_A_PROMISE = ("need {i}: the value {value!r} is a date; the question asks what was promised or agreed, not when. Copy the "
+                 "clause that states the commitment, or give null.")
+NO_ROWS_RECORDS = ("The question asks about records with no matching rows (never ordered, without any). This path counts "
+                   "rows that exist and cannot count records that have none, so no answer is given.")
+GROUPS_SENTENCE = "Groups by {by}: {n}. Highest: {label} ({value})."
+GROUPS_TOTAL = "Groups by {by}: {n}. Highest: {label} ({value}). Total: {total}."
+LISTED_BY = "{label}. {groups}"
+GROUPS_CUT = "Groups by {by}: more than {n}; the first {n} are shown."
+BY_LABEL = "By {label}"
+AVERAGE_OF = "Average of {label}"
+
+
+def _averages(ctx, d):
+    """True when the definition is an average or a rate already: its name says so, or its expression is AVG or a ratio."""
+    names = [d.get("label") or "", _name(ctx, d), " ".join(_split_name(d["source_id"].split("/")[-1])),
+             *(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or [])]
+    ansi = (_get_ansi_expr(d) or "").strip() if d["kind"] == "metric" else ""
+    return any(_AVERAGE.search(str(n)) for n in names) or ansi.upper().startswith("AVG(") or bool(
+        re.match(r"^[A-Za-z_]\w*\s*/\s*[A-Za-z_]\w*$", ansi))
+
+
+def _near_fields(ctx, base, roles):
+    """Field definitions of `base` and of the tables one declared many-to-one path reaches, with a role in `roles`."""
+    out = []
+    for (table, _), f in ctx.fields.items():
+        if _helios(f.get("source_metadata") or {}).get("role") not in roles:
+            continue
+        name = f["source_id"].split("/")[-2]
+        if table == base.lower():
+            out.insert(0, f)
+            continue
+        try:
+            _declared_path(base, name, ctx.defs)
+            out.append(f)
+        except ClarificationNeeded:
+            pass
+    return out
+
+
+def _sharing(ctx, fields, skip=()):
+    """The fields whose label shares a word (not a stop word) with the question, at most MAX_HINTS, one per label."""
+    asked = {_stem(w) for w in _qwords(ctx.question)} - set(_STOP) - set(skip)
+    out, seen = [], set()
+    for f in fields:
+        label = f.get("label") or f["source_id"].split("/")[-1]
+        if label not in seen and {_stem(w) for w in _split_name(label)} & asked:
+            seen.add(label)
+            out.append(f)
+    return out[:MAX_HINTS]
+
+
+def _measures_named(ctx, plan):
+    """[(definition, (start, end))]: measures (metrics and measure fields) whose name the question states, longest first;
+    a span inside a longer span of another measure is left out."""
+    asked = [_stem(w) for w in _qwords(ctx.question)]
+    spans = []
+    for d in ctx.defs:
+        if d.get("kind") != "metric" and not (d.get("kind") == "field" and _helios(d.get("source_metadata") or {}).get("role") == "measure"):
+            continue
+        names = {d.get("label") or "", _name(ctx, d), " ".join(_split_name(d["source_id"].split("/")[-1])),
+                 *(((d.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or []), *ctx.names.get(_short(d["id"]), [])}
+        spans += [(d, s) for n in names if isinstance(n, str) for s in _spans(asked, n)]
+    return [(d, s) for d, s in spans if not any(o is not d and b - a > s[1] - s[0] and a < s[1] and s[0] < b for o, (a, b) in spans)]
+
+
+def _second_measure(ctx, plan, d):
+    """The other measure the question names beside the plan's one, joined by "and"; None when there is none."""
+    if d is None:
+        return None
+    raw = _qwords(ctx.question)
+    used = {d["id"]}
+    form = _field_form(ctx, d, []) if d["kind"] == "metric" else None
+    if form:
+        used.add(ctx.by_short[form[0]]["id"])
+    used |= {ctx.by_short[f]["id"] for f in [*(g.get("field") for g in plan["filters"] if isinstance(g, dict)), plan["time_field"],
+                                              plan["group_by"]] if isinstance(f, str) and f in ctx.by_short}
+    named = _measures_named(ctx, plan)
+    mine = [s for x, s in named if x["id"] in used]
+    for other, (a, b) in named:
+        if other["id"] in used or _field_form(ctx, other, []) and ctx.by_short[_field_form(ctx, other, [])[0]]["id"] in used:
+            continue
+        for c, e in mine:
+            between = raw[e:a] if e <= a else raw[b:c]
+            if "and" in between and len(between) <= 3:
+                return other
+    return None
+
+
+def _intent(ctx, plan, offers):
+    """None, or {status, reason, ...} for `_refusal` when the plan leaves out what the question asks for. Adjusts the
+    plan where the question's words settle it: an average of a recorded total, the order and size of a ranking, a
+    share."""
+    q = ctx.question
+    d = ctx.by_short.get(plan["measure"]) if isinstance(plan["measure"], str) else None
+    conds = "".join(" " + p for p in _conditions(ctx, plan))
+    if ctx.having:
+        return {"status": "refused", "reason": GROUP_CONDITION, "refusalReason": "no supported answer"}
+    if _WHY.search(q):
+        if not plan["evidence"]:
+            return {"status": "refused", "reason": WHY_UNSTATED, "refusalReason": "no supported answer"}
+        ctx.why = True        # the reason must come from a document: a figure beside it never answers alone
+    if _NEVER.search(q) and d is not None and not plan["evidence"]:
+        return {"status": "refused", "reason": NO_ROWS_RECORDS, "refusalReason": "no supported answer"}
+    if _MEDIAN.search(q) and not (d and _MEDIAN.search(_name(ctx, d))):
+        return {"status": "refused", "reason": NOT_MEDIAN, "refusalReason": "no supported answer"}
+    if _AVERAGE.search(q) and d is not None and not _averages(ctx, d):
+        label = _name(ctx, d)
+        if d["kind"] == "field" and plan["aggregate"] in ("sum", "value", "avg"):
+            if plan["aggregate"] != "avg":
+                ctx.notes.append(f"The question asks for an average, so the average of {label} was read, not its {plan['aggregate']}.")
+                plan["aggregate"] = "avg"
+        elif d["kind"] == "field":
+            return {"status": "clarify", "reason": NOT_AVERAGE_OF.format(aggregate=plan["aggregate"], label=label)}
+        else:
+            fields = _sharing(ctx, [f for f in _near_fields(ctx, _measure_table(ctx, plan["measure"]), ("measure",))
+                                    if not _averages(ctx, f)], skip={"average", "mean", "avg", "value", "total", "amount"})
+            hints = [{"label": AVERAGE_OF.format(label=_name(ctx, f)), "text": f"What was the average {_name(ctx, f)}{conds}?",
+                      "definition": f["id"]} for f in fields]
+            return {"status": "clarify", "reason": NOT_AVERAGE.format(label=label),
+                    "_cause": ("hints", {"hints": hints, "hintKind": "choice"} if hints else {})}
+    other = _second_measure(ctx, plan, d)
+    if other is not None:
+        names = [_name(ctx, d), _name(ctx, other)]
+        hints = [{"label": _name(ctx, x), "text": f"{_what(ctx, x)}{conds}?", "definition": x["id"]} for x in (d, other)]
+        return {"status": "clarify", "reason": TWO_MEASURES.format(names=" and ".join(names)),
+                "_cause": ("hints", {"hints": hints, "hintKind": "choice"})}
+    bucket = _BUCKET.search(q)
+    unit = next(w for w in bucket.groups() if w).lower() if bucket else next(
+        (u for u, cue in _BUCKET_ZH.items() if cue.search(q)), None)
+    if unit and d is not None and (not plan["group_by"] or _is_date_field(ctx, plan["group_by"])):
+        # "month by month", "per quarter", "yearly": a value per period of the measure's date (the date the plan named)
+        if plan["group_by"] and not plan["time_field"]:
+            plan["time_field"] = plan["group_by"]
+        plan["group_by"] = unit
+    ranking = _RANKING.search(q) or _RANKING_ZH.search(q) or _RANK_N.search(q)
+    listed = _LIST.search(q)
+    if listed and _stem(listed.group(1).lower()) != listed.group(1).lower() and not plan["group_by"] and d is None:
+        # "which products were in those orders" planned as one document value: a list is computed from data or not at all
+        return {"status": "refused", "reason": LIST_ONE_VALUE.format(things=listed.group(1).lower()), "refusalReason": "no supported answer"}
+    if ranking and not plan["group_by"]:
+        if d is None:
+            return {"status": "refused", "reason": NO_RANKING, "refusalReason": "no supported answer"}
+        stem = q.strip().rstrip("?.! ")
+        fields = _sharing(ctx, _near_fields(ctx, _measure_table(ctx, plan["measure"]), ("identifier", "dimension")),
+                          skip={_stem(w) for w in _split_name(_name(ctx, d))})
+        if len(fields) == 1:
+            # the question names one field to rank by ("which sales territory"): that field is the grouping
+            plan["group_by"] = _short(fields[0]["id"])
+            ctx.notes.append(f"The question ranks by {fields[0].get('label') or plan['group_by']}; it is the grouping.")
+            return _intent(ctx, plan, offers)
+        hints = [{"label": BY_LABEL.format(label=f.get("label") or f["source_id"].split("/")[-1]),
+                  "text": f"{stem}, by {f.get('label') or f['source_id'].split('/')[-1]}?", "definition": d["id"]} for f in fields]
+        return {"status": "clarify", "reason": NOT_GROUPED, "_cause": ("hints", {"hints": hints, "hintKind": "question"} if hints else {})}
+    if ranking and plan["group_by"]:
+        if ranking.re is _RANK_N:      # "the 3 best-selling products": the number before the ranking word is the size
+            low = ranking.group(2).lower() in _LOW
+            limit = int(ranking.group(1)) if ranking.group(1).isdigit() else _WORD_NUMBERS[ranking.group(1).lower()]
+        elif ranking.re is _RANKING_ZH:
+            low = ranking.group(2) in ("低", "少", "小")
+            size = ranking.group(1) or ranking.group(3)
+            limit = int(size) if size else (1 if re.search(r"哪", q) else None)
+        else:
+            low = bool({w.lower() for w in ranking.groups() if w} & _LOW)
+            size = ranking.group(2)
+            limit = int(size) if size and size.isdigit() else _WORD_NUMBERS.get(str(size).lower()) or (1 if ranking.group(3) else None)
+        plan["order"] = plan["order"] or ("asc" if low else "desc")
+        plan["limit"] = plan["limit"] or limit
+    yes_no = plan["answer"] == "boolean" or (_compares(plan) and all(c["op"] in (">=", ">", "<=", "<", "==") for c in _compares(plan)))
+    one = (d is not None and d["kind"] == "field" and plan["aggregate"] == "value") or any(
+        str(o).startswith("V") for o in _operands(plan))
+    if _EVERY.search(q) and yes_no and one and not plan["group_by"]:
+        return {"status": "clarify", "reason": EVERY_RECORD}
+    dates = list(offers["dates"])
+    if _COMPARE.search(q) and d is not None and not plan["group_by"] and not _compares(plan) and len(dates) == 2 \
+            and len(plan["time"]) == 1 and plan["time"][0] in dates:
+        # "compare the revenue in 2024 with 2023" planned with one year: the question states both, so both are read
+        ctx.notes.append("The question compares two periods it states; both were read.")
+        plan["time"] = dates
+    if _SHARE.search(q) and plan["combine"] is None and d is not None:
+        plan["combine"] = "share"
+    return None
+
+
+def _parts(ctx, plan, offers):
+    """[(label, source, sub-plan)]: two values the plan states for one slot (two periods, two values of one field, two
+    records of one key), each read as its own fact. [] when the plan states one value per slot."""
+    d = ctx.by_short.get(plan["measure"])
+    ranged = d["kind"] == "metric" and (_helios(d.get("source_metadata") or {}).get("required_filters") or {}).get(
+        "BusinessDate") == "inclusive_range"
+    if len(plan["time"]) == 2 and not set(plan["time"]) & _operands(plan) and not ranged:
+        dates = offers["dates"]
+        return [(dates[t]["text"], t, {**plan, "time": [t]}) for t in sorted(plan["time"], key=lambda t: dates[t]["from"])]
+    by_field = {}
+    for f in plan["filters"]:
+        if isinstance(f, dict) and f.get("op", "=") == "=" and f.get("field") != plan["group_by"]:
+            by_field.setdefault(f["field"], []).append(f)
+    for field, pair in by_field.items():
+        if len(pair) == 2:
+            label = ctx.by_short[field].get("label") or field.rsplit("/", 1)[-1]
+            return [(f"{label} {f['value']}", "filter", {**plan, "filters": [g for g in plan["filters"] if g is not other]})
+                    for f, other in (pair, pair[::-1])]
+    chosen = [e for e in offers["entities"] if e["id"] in plan["entities"] and e.get("value")]
+    by_key = {}
+    for e in chosen:
+        by_key.setdefault((e["table"], e["column"]), []).append(e)
+    for pair in by_key.values():
+        if len(pair) == 2:
+            return [(_entity_label(e), e["id"], {**plan, "entities": [i for i in plan["entities"] if i != other["id"]]})
+                    for e, other in (pair, pair[::-1])]
+    return []
+
+
+def _one(ctx, plan, offers, part=None):
+    try:
+        facts = _facts(ctx, {**plan, "filters": list(plan["filters"]), "entities": list(plan["entities"]), "time": list(plan["time"])}, offers)
+    except (UnknownRecord, PeriodOutside):
+        raise
+    except LookupError:
+        d = ctx.by_short[plan["measure"]]
+        raise LookupError(NO_SIDE.format(label=_name(ctx, d), part=part or "one side")) from None
+    if len(facts) != 1 or facts[0].get("rows") is not None or not isinstance(facts[0]["value"], (int, float)):
+        raise ClarificationNeeded("combine", "", set(), message=NO_COMPARE)
+    return facts[0]
+
+
+def _all_facts(ctx, plan, offers):
+    """The facts of the plan: one fact, or two (a comparison or a share; `ctx.combined` holds what code computed)."""
+    ctx.combined = None
+    if not plan.get("measure") or plan["evidence"]:
+        return _facts(ctx, plan, offers)
+    parts = _parts(ctx, plan, offers)
+    if plan.get("combine") == "share":
+        conditions = [("filter", f) for f in plan["filters"] if isinstance(f, dict) and f.get("op", "=") == "="
+                      and f.get("field") != plan["group_by"]] + [("entity", e) for e in plan["entities"]]
+        if plan["group_by"] or parts or len(conditions) != 1:
+            raise ClarificationNeeded("combine", "", set(), message=TWO_AT_ONCE if plan["group_by"] else NO_PART)
+        kind, part = conditions[0]
+        whole = {**plan, "filters": [f for f in plan["filters"] if f is not part]} if kind == "filter" else {
+            **plan, "entities": [e for e in plan["entities"] if e != part]}
+        a, b = _one(ctx, plan, offers, "the part"), _one(ctx, whole, offers, "the total")
+        label = (f"{ctx.by_short[part['field']].get('label') or part['field']} {part['value']}" if kind == "filter" else
+                 next((_entity_label(e) for e in offers["entities"] if e["id"] == part), part))
+        share = round(a["value"] / b["value"] * 100, 2) if b["value"] else None
+        if share is None:
+            raise ClarificationNeeded("combine", "", set(), message=NO_COMPARE)
+        ctx.combined = {"op": "share", "left": {"from": "part", "label": label, "value": a["value"]},
+                        "right": {"from": "total", "label": "total", "value": b["value"]}, "value": share, "percent": share}
+        return [a, b]
+    if not parts:
+        return _facts(ctx, plan, offers)
+    if plan["group_by"]:
+        raise ClarificationNeeded("combine", "", set(), message=TWO_AT_ONCE)
+    (la, sa, pa), (lb, sb, pb) = parts
+    a, b = _one(ctx, pa, offers, la), _one(ctx, pb, offers, lb)
+    difference = b["value"] - a["value"]
+    difference = int(difference) if float(difference) == int(difference) else round(difference, 8)
+    percent = round(difference / a["value"] * 100, 2) if a["value"] else None
+    ctx.combined = {"op": "change", "left": {"from": sa, "label": la, "value": a["value"]},
+                    "right": {"from": sb, "label": lb, "value": b["value"]}, "difference": difference, "percent": percent}
+    ctx.combined["value"], ctx.combined["sentence"] = _two_said(ctx, plan, ctx.combined)
+    return [a, b]
+
+
+_THAN = re.compile(r"\bthan\b", re.I)
+_HOW_MUCH = re.compile(r"\bhow\s+much\b|\bby\s+how\b|\bdifference\b|\bchange[sd]?\b|\bgrowth\b|\bgr[eo]w\b|\bgrown\b|"
+                       r"\bincreas\w*|\bdecreas\w*|\bdeclin\w*|增长|增加|下降|减少|变化", re.I)
+YES_HIGHER = "Yes. {high} ({x}) is higher than {low} ({y}) by {diff}."
+NO_HIGHER = "No. {high} ({x}) is higher than {low} ({y}) by {diff}."
+YES_EQUAL = "Yes. {a} and {b} are equal ({x})."
+NO_EQUAL = "No. {a} and {b} are equal ({x})."
+WHICH_MORE = "{winner}: {x}, more than {other}: {y}, by {diff}."
+WHICH_LESS = "{winner}: {x}, less than {other}: {y}, by {diff}."
+TWO_SAID = "{a}: {x}; {b}: {y}."
+TWO_CHANGE = "{a}: {x}; {b}: {y}. Change from {a} to {b}: {diff}."
+TWO_CHANGE_PERCENT = "{a}: {x}; {b}: {y}. Change from {a} to {b}: {diff} ({percent}%)."
+
+
+def _said_at(question, label):
+    """Where the question states a part ("2024", "territory 5"): the position of the label's last word, else its length."""
+    m = re.search(rf"(?<![\w-]){re.escape(label.split()[-1])}(?![\w-])", question, re.I) if label.split() else None
+    return m.start() if m else len(question)
+
+
+def _two_said(ctx, plan, c):
+    """(value, sentence) of two values code read for one slot. A yes or no question says which is higher and by how
+    much; "which one has more" names the record with both values; a question for how much the value changed keeps the
+    difference as its value; anything else gives both values (and the change, when it compares)."""
+    q = ctx.question
+    a, b = c["left"], c["right"]
+    grow, fall = bool(_GROW.search(q)), bool(_FALL.search(q))
+    gap = _shown(abs(b["value"] - a["value"]))
+    if plan["answer"] == "boolean" and _YES_NO.match(q) and grow != fall:
+        # "was X higher than Y": X is the part stated first; without "than" the later part is compared with the earlier
+        subject, other = (sorted((a, b), key=lambda s: _said_at(q, s["label"])) if _THAN.search(q) else (b, a))
+        value = subject["value"] > other["value"] if grow else subject["value"] < other["value"]
+        high, low = (a, b) if a["value"] >= b["value"] else (b, a)
+        if a["value"] == b["value"]:
+            return value, (YES_EQUAL if value else NO_EQUAL).format(a=a["label"], b=b["label"], x=_shown(a["value"]))
+        return value, (YES_HIGHER if value else NO_HIGHER).format(high=high["label"], x=_shown(high["value"]),
+                                        low=low["label"], y=_shown(low["value"]), diff=gap)
+    if re.search(r"\bwhich\b", q, re.I) and grow != fall and a["value"] != b["value"]:
+        winner, other = sorted((a, b), key=lambda s: s["value"], reverse=grow)
+        return winner["label"], (WHICH_MORE if grow else WHICH_LESS).format(
+            winner=winner["label"], x=_shown(winner["value"]), other=other["label"], y=_shown(other["value"]), diff=gap)
+    if _HOW_MUCH.search(q) and not _COMPARE.search(q):
+        return c["difference"], None
+    if _COMPARE.search(q) or plan["answer"] == "boolean":
+        template = TWO_CHANGE_PERCENT if c["percent"] is not None else TWO_CHANGE
+        return c["difference"], template.format(a=a["label"], x=_shown(a["value"]), b=b["label"], y=_shown(b["value"]),
+                                                diff=_shown(c["difference"]), percent=_shown(c["percent"]))
+    return c["difference"], TWO_SAID.format(a=a["label"], x=_shown(a["value"]), b=b["label"], y=_shown(b["value"]))
+
+
+def _shown(value):
+    """A figure for display: at most two decimals."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return str(value)
+    value = round(value, 2)
+    return str(int(value)) if value == int(value) else f"{value:.2f}".rstrip("0").rstrip(".")
+
+
+def _group_label(key, bucket):
+    if key is None:
+        return "(none)"
+    if bucket == "month":
+        return key[:7]
+    if bucket == "quarter":
+        return f"{key[:4]} Q{(int(key[5:7]) - 1) // 3 + 1}"
+    return key[:4] if bucket == "year" else key
+
+
+def _grouped(ctx, plan, fact):
+    """(groups, conclusion) of a grouped fact: at most MAX_GROUP_ROWS rows; a ranking concludes with its top row (rows
+    tied with it are named together)."""
+    bucket = plan["group_by"] if plan["group_by"] in BUCKETS else None
+    shown = min(plan.get("limit") or MAX_GROUP_ROWS, MAX_GROUP_ROWS) if plan.get("order") else MAX_GROUP_ROWS
+    names = {} if bucket else _group_names(ctx, plan["group_by"], [k for k, _ in fact["rows"]])
+    rows = [{"label": names.get(k) or _group_label(k, bucket), "value": round(v, 2) if isinstance(v, float) else v}
+            for k, v in fact["rows"]]
+    by = bucket or (ctx.by_short[plan["group_by"]].get("label") or plan["group_by"].rsplit("/", 1)[-1])
+    cut = len(rows) > shown and not (plan.get("order") and plan.get("limit"))
+    groups = {"by": by, "field": plan["group_by"], "order": plan.get("order"), "limit": plan.get("limit"),
+              "rows": rows[:shown], "cut": cut}
+    if plan.get("order") and rows:
+        tied = [r["label"] for r in rows if r["value"] == rows[0]["value"]]
+        return groups, f"{', '.join(tied)}: {_shown(rows[0]['value'])}", rows[0]["value"]
+    if not rows:
+        return groups, None, None
+    if cut:
+        return groups, GROUPS_CUT.format(by=by, n=shown), rows[0]["value"]
+    top = max(rows, key=lambda r: (r["value"] is not None, r["value"] or 0))
+    if _additive(ctx, plan):
+        total = sum(r["value"] or 0 for r in rows)
+        total = round(total, 2) if isinstance(total, float) else total
+        return groups, GROUPS_TOTAL.format(by=by, n=len(rows), label=top["label"], value=_shown(top["value"]),
+                                           total=_shown(total)), total
+    return groups, GROUPS_SENTENCE.format(by=by, n=len(rows), label=top["label"], value=_shown(top["value"])), top["value"]
+
+
+def _additive(ctx, plan):
+    """True when the groups' values add up to the total: a sum or a count (a field total or a SUM/COUNT metric)."""
+    d = ctx.by_short.get(plan["measure"])
+    if d is None:
+        return False
+    if d["kind"] == "field":
+        return plan.get("aggregate") in ("sum", "count")
+    plain = _PLAIN_AGG.match((_get_ansi_expr(d) or "").strip())
+    return bool(plain and plain.group(1).upper() in ("SUM", "COUNT"))
+
+
+def _group_names(ctx, group_by, keys):
+    """{key: "name (key)"} when the grouping field is the key of a table that holds a name column, read from a table this
+    account may read (the response mask still hides restricted identifiers in the label)."""
+    from .metric_sql import _check_sources
+    column = ctx.by_short[group_by]["source_id"].split("/")[-1]
+    named = [(t, c) for t, k, c in _name_columns(ctx) if k == column]
+    if len(named) != 1:
+        return {}
+    table, name = named[0]
+    try:
+        _check_sources(ctx.ws, {table.lower()})
+    except SourceWithheld:
+        return {}
+    out = {}
+    for key in keys:
+        row = ctx.ek.row(table, column, key) if key is not None else None
+        if row and row.get(name):
+            out[key] = f"{row[name]} ({key})"
+    return out
+
+
 def answer(question, workspace, principal, *, database=None, chunks=None, links=None, entity_keys=None, chat=None,
-           embedder=None, catalog=None, definition=None):
+           embedder=None, catalog=None, definition=None, original=None, earlier=None):
     """The structured answer. `workspace` is the principal's projection; `links` is a callable that returns the
     stored, corrected Output A links the principal may read. `catalog` is `published_catalog(...)` (already scoped to
     the principal); it is used only when V2_ASK_CATALOG is "published". The reply carries `semantics` (contract C1)."""
     _mark("understand")
     mode = catalog_mode()
-    ctx = _Ctx(question, workspace, principal, database, chunks, links, entity_keys, chat, embedder,
-               catalog if mode == "published" else None)
-    # `definition`: the id a clicked choice carries (from the browser). Only a measure the planner may choose itself
-    # (`by_short`) is fixed, so it grants nothing a plan could not; any other id is ignored. Source gates apply as before.
-    ctx.fixed = ctx.by_short.get(_short(definition)) if isinstance(definition, str) else None
-    reply = _answer(ctx, question, workspace, principal, chat)
+    original = original or question           # what the person typed, in its own language (read only by the check)
+    question, before = preceding(question)    # "versus the year before" beside a stated year names the year before it
+    def fresh(wanted=None, gap=None):
+        ctx = _Ctx(question, workspace, principal, database, chunks, links, entity_keys, chat, embedder,
+                   catalog if mode == "published" else None)
+        ctx.notes += [f"The period before the stated one was read: {x}." for x in before]
+        # `definition`: the id a clicked choice carries (from the browser). Only a measure the planner may choose itself
+        # (`by_short`) is fixed, so it grants nothing a plan could not; any other id is ignored. Source gates apply as before.
+        ctx.fixed = ctx.by_short.get(_short(definition)) if isinstance(definition, str) else None
+        ctx.before = dict(reversed(x.split(" = ", 1)) for x in before)      # the period code wrote out -> its words
+        ctx.wanted, ctx.gap, ctx.typed, ctx.source = wanted, gap, original, f"{original} {earlier or ''}"
+        return ctx
+    ctx = fresh()
+    if ask_verify.enabled() and chat is not None and workspace["id"] in principal["datasets"]:
+        reply = _verified(fresh, question, workspace, principal, chat, original, earlier)
+        ctx = reply.pop("_ctx")
+    else:
+        reply = _answer(ctx, question, workspace, principal, chat)
+    reply.pop("_planFacts", None)
+    if reply["status"] == "refused" and ctx.ungrounded and reply.get("refusalReason") in ("no supported answer", "not read") \
+            and not _short_note((reply.get("plan") or {}).get("unsupported"), question):
+        reply.update(status="clarify", reason=NAMES_NOTHING, summary=NAMES_NOTHING, _cause=("hints", _measure_hints(ctx)))
+        reply.pop("refusalReason")
     cause = reply.pop("_cause", None)
     if reply["status"] == "clarify" or cause is not None:
         try:
@@ -2517,8 +3932,179 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
             hint.setdefault("definition", ctx.fixed["id"])
     if ctx.caveats:
         reply["caveats"] = list(dict.fromkeys(ctx.caveats))
+    # what the system added is returned apart (T1.5): the filter stays on the fact (its SQL reads it) and is marked
+    if ctx.assumed and reply["status"] == "answered":
+        reply["assumed"] = list(dict.fromkeys(ctx.assumed))
+    for fact in reply.get("facts") or ():
+        added = {k: v for k, v in (fact.get("filters") or {}).items()
+                 if (k.rpartition(".")[2].lower(), str(v)[:10]) in ctx.assumed_filters}
+        if added:
+            fact["assumed"] = added
     reply["semantics"] = _semantics(ctx, mode, ctx.catalog, reply)
     return reply
+
+
+NOT_CHECKED = "The question could not be checked against the query this time, so no answer is given. Ask it again."
+NOT_READ = "The passages found could not be read reliably this time, so no answer is given. Ask it again, or name the document."
+PASSAGE_NO = ("The passage found does not answer this question by itself, so no answer is given. Name the document or the party "
+              "you mean.")
+CONDITION_GAP = "The query would not answer the question as asked ({gaps}), so I did not answer."
+WITHOUT = "Without {text}"
+
+
+def _verified(fresh, question, workspace, principal, chat, original, earlier):
+    """The answer, checked: the question is read on its own first, a plan that leaves out or makes up a condition is
+    planned again once, and an answer from documents stands only when its passages answer the question."""
+    ctx = fresh()
+    stop = lambda reason, why, **extra: {**_refusal(ctx, "refused", reason, refusalReason=why, **extra), "_ctx": ctx}  # noqa: E731
+    model = _verify_chat(chat)
+    try:
+        _trace_count("modelCalls")
+        wanted = ask_verify.read_question(model, original, earlier)
+        ctx.wanted = wanted
+        if wanted["asks"] == "unclear" and not wanted["measure"] and ctx.fixed is None:
+            return {**_refusal(ctx, "clarify", NAMES_NOTHING, _cause=("hints", _measure_hints(ctx))), "_ctx": ctx}
+        reply = _answer(ctx, question, workspace, principal, chat)
+        if reply.get("_gap"):
+            ctx = fresh(wanted, reply["_gap"])
+            reply = _answer(ctx, question, workspace, principal, chat)
+        reply.pop("_gap", None)
+        # An answer that also rests on a planned table fact is not checked here: its passage names the record and the value
+        # comes from SQL, so the passage never answers the question "by itself" (found 25 Nov 2026: five such answers
+        # refused). A linked record shown under a document answer is no planned fact: that answer is checked.
+        if reply["status"] == "answered" and reply["citations"] and not reply.get("groups") and not reply.get("_planFacts"):
+            passages = []
+            # the passages that state the answer are checked; a supporting passage of another document is context the
+            # card shows, not what the answer rests on (A-1: a letter about another customer turned a right answer down)
+            stating = [c for c in reply["citations"] if isinstance(reply["conclusion"], str)
+                       and _norm(reply["conclusion"]).casefold() in _norm(c["span"]).casefold()]
+            for c in stating or reply["citations"]:
+                row = next((r for r in ctx.chunks.read(ctx.dataset, c["source"]) if r["chunk_id"] == c["chunkId"]), None)
+                text, states = _source_text(ctx, c["source"]), []
+                for word in sorted(_content(question)):      # up to two places where the same document holds the word
+                    states += [text[max(0, m.start() - 120):m.end() + 120] for m in list(re.finditer(re.escape(word[:6]), text, re.I))[:2]]
+                passages.append({"document": c["title"], "passage": c["span"], "around": (row or {}).get("text", "")[:1500],
+                                 "document_states": states[:10]})
+            _trace_count("modelCalls")
+            # the records the cited passages link to are context for the check (T1.7), never a reason to turn it down
+            records = [{"record": f["label"], "value": f["value"], "filters": f["filters"]} for f in reply.get("facts") or ()]
+            if not ask_verify.answers(model, original if not earlier else f"{earlier} {original}", reply["conclusion"], passages, records):
+                ctx.caveats = []         # they were about the passage that is not shown
+                return stop(PASSAGE_NO, "no supported answer", plan=reply.get("plan"))
+        return {**reply, "_ctx": ctx}
+    except ask_verify.NotChecked:
+        return stop(NOT_CHECKED, "not checked")
+    except (ChatError, ChatMiss) as error:
+        return stop("The question could not be checked, because the model could not be reached: " + str(error), "model unavailable")
+
+
+def _verify_chat(chat):
+    wanted = os.environ.get("V2_ASK_VERIFY_MODEL", "").strip() or ask_verify.MODEL
+    return chat.with_model(wanted) if hasattr(chat, "with_model") and getattr(chat, "model", wanted) != wanted else chat
+
+
+def _plan_parts(ctx, plan, offers):
+    """The parts of a plan as the check reads them: what each means, its words, and the value that needs a source."""
+    parts = []
+    d = ctx.by_short.get(plan["measure"]) if plan["measure"] else None
+    names = lambda x: " ".join([_name(ctx, x), " ".join(_split_name(x["source_id"].split("/")[-1])), *(  # noqa: E731
+        ((x.get("source_metadata") or {}).get("ai_context") or {}).get("synonyms") or [])])
+    if d is not None:
+        base = _measure_table(ctx, plan["measure"])
+        fixed = " ".join(f"{k} {v}" for k, v in (_helios(d.get("source_metadata") or {}).get("required_filters") or {}).items())
+        how = plan["aggregate"] or ""
+        parts.append({"id": "M", "means": f"{how} {_name(ctx, d)} of {base}: {_first_sentence(d.get('definition') or '', 200)} {fixed}".strip(),
+                      "text": f"{names(d)} {' '.join(_split_name(base))} {' '.join(_split_name(fixed))}"})
+    for i, f in enumerate(plan["filters"], 1):
+        field = ctx.by_short.get(f["field"])
+        values = f["value"] if isinstance(f["value"], list) else [f["value"]]
+        shown = " ".join(str(v) for v in values)
+        meaning = (_helios(field.get("source_metadata") or {}).get("values") or {}).get(str(f["value"]), "")
+        label = f"{_table_name(ctx, field['source_id'].split('/')[-2])} {_name(ctx, field)}"
+        parts.append({"id": f"F{i}", "means": f"{label} {f.get('op', '=')} {shown} {meaning}".strip(), "text": f"{names(field)} {shown}", "value": shown,
+                      "held": _holds(ctx, field, f.get("op", "="), values, d)})
+    for e in offers["entities"]:
+        if e["id"] in plan["entities"]:
+            parts.append({"id": e["id"], "means": f"{_record_kind(e['table'])} {e['column']} = {e['value']} ({e['text']})",
+                          "text": f"{_record_kind(e['table'])} {e['column']} {e['value']} {e['text']}"})   # an offered record is stated
+    for t in plan["time"]:
+        p = offers["dates"][t]
+        parts.append({"id": t, "means": f"period {p['text']} ({p['from']} to {p['to']}) {ctx.before.get(p['text'], '')}".strip(),
+                      "text": f"{p['text']} {ctx.before.get(p['text'], '')}"})
+    if plan["group_by"]:
+        g = ctx.by_short.get(plan["group_by"])
+        parts.append({"id": "G", "means": f"one value per {_name(ctx, g) if g else plan['group_by']}, order {plan['order']}, first {plan['limit']}",
+                      "text": f"{names(g) + ' ' + ' '.join(_split_name(g['source_id'].split('/')[-2])) if g else plan['group_by']} per each by {plan['limit'] or ''} "
+                      + (" ".join(sorted(_RANK_WORDS)) if plan["order"] else "")})
+    if plan["combine"] or len(plan["time"]) == 2 or plan["compare"]:
+        parts.append({"id": "K", "means": f"the two values are compared ({plan['combine'] or plan['compare'] or 'change'})",
+                      "text": f"compare compared versus vs against difference share higher lower larger smaller more less fewer {json.dumps(plan['compare'])}"})
+    for i, n in enumerate(plan["evidence"], 1):
+        parts.append({"id": f"V{i}", "means": f"read in documents: {n['need']}", "text": n["need"]})
+    for n, number in offers["numbers"].items():
+        if n in _operands(plan):
+            parts.append({"id": n, "means": f"compared with {number}", "text": number})
+    return parts
+
+
+def _holds(ctx, field, op, values, measure=None):
+    """False when an equality filter on a text field puts a value the field does not hold (a name written on an
+    identifier): the question stating the words never makes them a value of that field (T1.4). True otherwise, when
+    the field's values are not known, and when the one other field that holds the value takes it (`_relocate`)."""
+    known = ctx.ek.values(*field["source_id"].split("/")[-2:]) if ctx.ek is not None else set()
+    if op not in ("=", "in") or not known or (field.get("source_metadata") or {}).get("datatype") != "String":
+        return True
+    labels = {str(c).strip().casefold() for c in (_helios(field.get("source_metadata") or {}).get("values") or {})}
+    folded = {v.strip().casefold() for v in known} | labels
+    worded = {tuple(sorted(_qwords(v))) for v in known}
+    def moved(v):
+        try:
+            return measure is not None and _relocate(ctx, measure, v) is not None
+        except ClarificationNeeded:
+            return False
+    return all(str(v).strip().casefold() in folded or (_qwords(str(v)) and tuple(sorted(_qwords(str(v)))) in worded) or moved(v)
+               for v in values)
+
+
+def _gap_words(text):
+    """Every word of a condition that carries meaning: content stems, numbers, and Chinese text as a whole."""
+    return {_stem(w) for w in re.findall(r"[a-z0-9]+|[\u4e00-\u9fff]+", str(text).lower()) if w not in _STOP and w not in _RELATIONS}
+
+
+def _listed_of(ctx, table):
+    """{field name: values} of the short columns of a table: what a condition could have been."""
+    out = {}
+    if not _readable(ctx, table):
+        return out
+    for (t, _), d in ctx.fields.items():
+        if t == str(table).lower() and _helios(d.get("source_metadata") or {}).get("role") not in ("identifier", "measure", "time", "audit"):
+            values = ctx.ek.values(*d["source_id"].split("/")[-2:])
+            if 1 < len(values) <= LISTED_VALUES:
+                out[_name(ctx, d)] = sorted(values)
+    return out
+
+
+def _gap(ctx, plan, offers):
+    """None, or (message for the planner, words for the person, hints) when the plan does not hold what was asked."""
+    if ctx.wanted is None or not plan["measure"]:
+        return None
+    missing, made = ask_verify.gaps(_verify_chat(ctx.chat), {**ctx.wanted, "measure": None if ctx.fixed else ctx.wanted["measure"]},
+                                    _plan_parts(ctx, plan, offers), _gap_words, ctx.source, ctx.typed,
+                                    _listed_of(ctx, _measure_table(ctx, plan["measure"])))
+    if ctx.fixed is not None and ctx.caveats:
+        missing = []          # a chosen definition says on the card what it could not take
+    if ctx.gap is not None:   # sent back once: a value its field does not hold is left to the query, which refuses it
+        made = [p for p in made if p.get("held") is not False]
+    if not missing and not made:
+        return None
+    _note(missing=[m["text"] for m in missing], invented=[p["means"] for p in made])
+    said = [f"it leaves out \"{m['text']}\"" for m in missing] + [f"it adds {p['means']}, which the question does not state" for p in made]
+    made_ids = {p["id"] for p in made}
+    kept = {**plan, "filters": [f for i, f in enumerate(plan["filters"], 1) if f"F{i}" not in made_ids]}
+    d = ctx.by_short[plan["measure"]]
+    hints = [{"label": WITHOUT.format(text=_and(m["text"] for m in missing)), "text": f"{_what(ctx, d)}{''.join(' ' + p for p in _conditions(ctx, kept))}?",
+              "definition": d["id"]}] if missing else []
+    return "; ".join(said), hints or _measure_hints(ctx)["hints"]
 
 
 def _answer(ctx, question, workspace, principal, chat):
@@ -2534,14 +4120,26 @@ def _answer(ctx, question, workspace, principal, chat):
         _match_catalog(ctx, ctx.catalog, offers)
     shown = [{"key": f'{e["table"]}.{e["column"]}={e["value"]}', "how": e["how"], "id": e["id"]} for e in offers["entities"]]
     _note(periods=[d["text"] for d in offers["dates"].values()], numbers=list(offers["numbers"].values()))
+    # what the question's words alone show this path does not compute: refused before a plan, the same way every time
+    for cue, reason in ((_NEVER.search, NO_ROWS_RECORDS), (lambda q: _per_record(ctx, q), GROUP_CONDITION), (_MEDIAN.search, NOT_MEDIAN)):
+        if cue(question):
+            return _refusal(ctx, "refused", reason, refusalReason="no supported answer", entities=shown)
+    grounded = ctx.wanted is not None or _grounded(ctx, question, offers)
+    ctx.ungrounded = not grounded and ctx.fixed is None
+    promised = _party_promises(ctx, question, shown) or _exists(ctx, question, shown)
+    if promised is not None:
+        return promised
 
     # stage 3: the plan
     _mark("plan")
     tried = []          # measures the planner tried: the choices offered when no plan is valid
+    replies = []        # the planner's raw replies: the last one goes to `plannerReply` (a reviewer's field)
+    sent_back = []      # a plan that answers another question than the one asked, sent back once
     try:
         advised = []
 
         def check(raw):
+            replies.append(raw)
             try:
                 tried.append((json.loads(raw) if isinstance(raw, str) else raw)["measure"])
             except Exception:
@@ -2552,13 +4150,18 @@ def _answer(ctx, question, workspace, principal, chat):
                 except (ValueError, TypeError):
                     pass                   # not a JSON object: validate_plan sends it back as it would any other
             checked = validate_plan(raw, ctx, offers)
+            mismatch = _against_question(ctx, checked)
+            if mismatch and not sent_back and len(replies) == 1:     # sent back once; a second plan that still does it is settled below
+                sent_back.append(mismatch)
+                raise PlanError(f"The plan answers another question: {mismatch[1]}")
             advice = _lint(ctx, checked, offers) if not advised else None
             if advice:         # asked once; a plan that keeps the choice is used as it is
                 advised.append(checked)
                 raise Advice(advice)
             return checked
         try:
-            plan = _ask(ctx, PLAN_SYSTEM, _plan_user(ctx, offers), check)
+            again = f"\nYour last plan did not answer the question as asked: {ctx.gap} Plan it again from the question." if ctx.gap else ""
+            plan = _ask(ctx, PLAN_SYSTEM, _plan_user(ctx, offers) + again, check)
         except PlanError:
             if not advised:
                 raise
@@ -2573,7 +4176,26 @@ def _answer(ctx, question, workspace, principal, chat):
             return _refusal(ctx, "refused", NOT_PLANNED_CHOSEN.format(label=_name(ctx, ctx.fixed)), refusalReason="not planned",
                             entities=shown, plannerError=str(error), _cause="chosen")
         return _refusal(ctx, "refused", NOT_PLANNED, refusalReason="not planned", entities=shown, plannerError=str(error),
-                        _cause=("tried", tried))
+                        plannerReply=str(replies[-1])[:2000] if replies else None, _cause=("tried", tried))
+    try:        # access first: a plan on a withheld table is refused before any check that reads or echoes its values
+        _check_sources(ctx.ws, _plan_tables(ctx, plan))
+    except SourceWithheld as exc:
+        return _refusal(ctx, "refused", str(exc), refusalReason="source withheld", entities=shown, plan=plan)
+    if not grounded and plan["measure"] and not _short_note(plan["unsupported"], question):      # no word of the question names the measure: the plan guessed it
+        return _refusal(ctx, "clarify", NAMES_NOTHING, entities=shown, _cause=("hints", _measure_hints(ctx)))
+    mismatch = _against_question(ctx, plan)
+    if mismatch and mismatch[0] == "dropped":
+        # a stated condition the plan leaves out twice: answering without it answers another question
+        stated = [(f, v) for f, v in _stated_values(ctx) if v in mismatch[1]] or [
+            (f["field"], str(f["value"])) for f in plan["filters"] if f.get("op", "=") == "=" and repr(f["value"]) in mismatch[1]]
+        return _refusal(ctx, "clarify", DROPPED.format(conditions=_and(f"{v} ({_name(ctx, ctx.by_short[f])})" for f, v in stated)),
+                        entities=shown, plan=plan, _cause=("hints", _dropped_hints(ctx, plan, stated)))
+    if mismatch and mismatch[0] == "identifier":
+        return _refusal(ctx, "refused", GROUP_CONDITION, refusalReason="no supported answer", entities=shown, plan=plan)
+    if mismatch and mismatch[0] == "list":
+        listed = _LIST_ASK.search(question)
+        return _refusal(ctx, "refused", LIST_ONE_VALUE.format(things=next(g for g in listed.groups() if g).lower()),
+                        refusalReason="no supported answer", entities=shown, plan=plan)
     asked = _SENTENCE.split(question.strip())[-1]     # the sentence that asks; earlier ones set the context
     if (plan["measure"] or not plan["evidence"]) and plan["compare"] is None and _COMMIT.search(asked) \
             and not _DATA_WORDS.search(asked):
@@ -2587,14 +4209,65 @@ def _answer(ctx, question, workspace, principal, chat):
         plan["measure"], plan["aggregate"], plan["filters"], plan["time"], plan["time_field"] = None, None, [], [], None
         ctx.notes.append("The question asks what was agreed, committed or certified; that is read from documents, not "
                          "from the recorded data.")
+    named_docs = _named_documents(ctx, question)
+    if named_docs:       # a document the question names is a hard scope: the planner never replaces it (T1.1)
+        titles = [s.get("title") or s["id"] for s in ctx.ws["sources"] if s["id"] in named_docs]
+        if plan["document"] not in titles:
+            if plan["document"]:
+                ctx.notes.append(f"The planner named the document {plan['document']!r}; the question names {', '.join(titles)}, so that was read.")
+            plan["document"] = titles[0] if len(titles) == 1 else "; ".join(titles)
     _wording(ctx, plan)
     measure = ctx.by_short.get(plan["measure"]) if plan["measure"] else None
     definitions = [measure["id"]] if measure else []
+    if ctx.wanted is not None and plan["group_by"]:      # the size and direction the question states, read from its own words
+        if ctx.wanted["limit"]:
+            plan["limit"] = ctx.wanted["limit"]
+        if ctx.wanted["order"] or ctx.wanted["limit"]:
+            plan["order"] = "asc" if ctx.wanted["order"] == "lowest" else plan["order"] or "desc"
+    listing = ctx.wanted is not None and ctx.wanted["asks"] == "list" and not ctx.wanted["measure"]
+    named = measure is not None and plan["group_by"] in ctx.by_short and (
+        {_stem(w) for w in _split_name(_name(ctx, measure))} - {_stem(w) for w in _split_name(_name(ctx, ctx.by_short[plan["group_by"]]))}
+        - {"id", "count", "total", "unit", "line"}) & _content(question)
+    if listing and measure is not None and plan["group_by"] in ctx.by_short and ctx.fixed is None and not named \
+            and not (ctx.wanted["limit"] or ctx.wanted["order"] or plan["order"] or _RANK_N.search(question)) and _list_measure(ctx, plan):
+        # names are asked for and no figure: the figure beside each name is always the same one (the linking rows)
+        plan.update(measure=None, aggregate=None)
+        measure, definitions = None, []
+    listed = _LIST_ASK.search(question)
+    grouped = ctx.by_short.get(plan["group_by"]) if plan["group_by"] else None
+    if measure is not None and grouped and (listed or plan["answer"] == "text") and plan["aggregate"] in (None, "count") \
+            and not _many_to_one(ctx, _measure_table(ctx, plan["measure"]), grouped["source_id"].split("/")[-2]) \
+            and {_stem(w) for w in _split_name(grouped["source_id"].split("/")[-2])} & _content(question):
+        # "what products did they contain" grouped by a field the measure's rows cannot reach: the question asks for
+        # the list of those records, so they are listed by the rows that link them (below), never refused per group
+        ctx.notes.append(f"{_name(ctx, measure)} cannot be given per {plan['group_by']}; the question asks for a list, so "
+                         "the linking rows were counted per group.")
+        plan.update(measure=None, aggregate=None)
+        measure, definitions = None, []
+    if measure is None and plan["group_by"] and plan["group_by"] not in BUCKETS:
+        counted = _list_measure(ctx, plan)
+        if counted:          # a list of groups the plan asked of the data: each group with its number of linking rows
+            ctx.notes.append(f"The plan groups by {plan['group_by']} with no measure; the rows of {counted.split('/')[1]} were counted per group.")
+            plan.update(measure=counted, aggregate="count", evidence=[], answer="number")
+            measure = ctx.by_short[counted]
+            definitions = [measure["id"]]
+    intent = _intent(ctx, plan, offers)
+    if intent:
+        status, reason = intent.pop("status"), intent.pop("reason")
+        return _refusal(ctx, status, reason, entities=shown, definitions=definitions, plan=plan, **intent)
     if plan["unsupported"] and measure is not None and re.search(
             rf"(?i)\b{re.escape(measure['source_id'].split('/')[-1])}\b", plan["unsupported"]):
         # the plan measures a field it also says no field holds; the field is in the model, so the note is dropped
         ctx.notes.append(f"The planner's note that the data does not hold {plan['unsupported']!r} was dropped: "
                          f"{_short(measure['id'])} holds it.")
+        plan["unsupported"] = None
+    if plan["unsupported"] and ctx.why:
+        return _refusal(ctx, "refused", WHY_UNSTATED, refusalReason="no supported answer", entities=shown, plan=plan)
+    if plan["unsupported"] and measure is not None and plan["group_by"] and _covered(ctx, plan):
+        # a ranking or breakdown whose every asked word the measure and grouping name: the planner's note doubts its own
+        # grouping (how the top record is identified), not the data; the note is kept as a note
+        ctx.notes.append(f"The planner's note {plan['unsupported']!r} was not used: the measure and the grouping name every "
+                         "word the question asks about.")
         plan["unsupported"] = None
     if plan["unsupported"] and (measure is not None or not plan["evidence"]):
         return _refusal(ctx, "refused", f"The data and documents do not hold {plan['unsupported']}.",
@@ -2609,6 +4282,13 @@ def _answer(ctx, question, workspace, principal, chat):
     if ambiguous:
         return _refusal(ctx, "clarify", ambiguous, entities=shown, definitions=definitions, plan=plan,
                         _cause=("definitions", ctx.choice))
+
+    gap = _gap(ctx, plan, offers)
+    if gap and ctx.gap is None:
+        return {**_refusal(ctx, "clarify", gap[0]), "_gap": gap[0] + "."}
+    if gap:
+        return _refusal(ctx, "clarify", CONDITION_GAP.format(gaps=gap[0]), entities=shown, definitions=definitions, plan=plan,
+                        _cause=("hints", {"hints": gap[1], "hintKind": "choice"}))
 
     # stage 4-5: bind and compute
     _mark("query")
@@ -2633,7 +4313,7 @@ def _answer(ctx, question, workspace, principal, chat):
 
     def facts_or_refusal():
         try:
-            return _facts(ctx, plan, offers), None
+            return _all_facts(ctx, plan, offers), None
         except SourceWithheld as exc:
             return None, _refusal(ctx, "refused", str(exc), refusalReason="source withheld", entities=shown, plan=plan)
         except ClarificationNeeded as exc:
@@ -2665,7 +4345,7 @@ def _answer(ctx, question, workspace, principal, chat):
               and chunk_visible(workspace, principal, s["id"])
               and _norm(s.get("title") or "").casefold() == _norm(plan["document"]).casefold()]
     found_clauses, hidden_best = _clauses(ctx, f"{question} {needs_text}".strip(), [e for e in used_entities if e.get("value")],
-                                          document=titled[0] if len(titled) == 1 else None)
+                                          document=titled[0] if len(titled) == 1 else None, scope=named_docs or None)
     clauses = [{**c, "title": sources[c["source_id"]].get("title", c["source_id"])} for c in found_clauses
                if c["source_id"] in sources and chunk_visible(workspace, principal, c["source_id"])]
     _note(retrieved=len(clauses))       # readable passages only
@@ -2690,19 +4370,37 @@ def _answer(ctx, question, workspace, principal, chat):
     if plan["evidence"]:
         if not clauses:
             operands = _operands(plan)
-            missing = [(i - 1, n["need"]) for i, n in enumerate(plan["evidence"], 1) if n["required"] and (f"V{i}" in operands or not facts)]
+            missing = [(i - 1, n["need"]) for i, n in enumerate(plan["evidence"], 1) if n["required"]
+                       and (f"V{i}" in operands or not facts or ctx.why)]
             if missing:
                 return deferred or _missing(ctx, missing, hidden_word, shown, plan)
             found = [None] * len(plan["evidence"])
         else:
             try:
                 found, supporting, summary = _read(ctx, plan, offers, clauses, facts)
+                party = _promiser(question)
+                if party and any(x and _promised_by_other(x["clause"]["text"], party) for x in found):
+                    # "what did the agent promise" answered by a passage where the customer promises: never that
+                    return deferred or _refusal(ctx, "refused", NOT_THIS_PARTY.format(party=party),
+                                                refusalReason="no supported answer", entities=shown, plan=plan)
             except (ChatError, ChatMiss) as error:
                 return deferred or _refusal(ctx, "refused", "The documents could not be read, because the model could not be reached: "
                                 + str(error), refusalReason="model unavailable", entities=shown, plan=plan)
             except PlanError as error:
-                return deferred or _refusal(ctx, "refused", "The documents could not be read: the model's reading was invalid twice ("
-                                + str(error) + ") No answer is given.", refusalReason="not read", entities=shown, plan=plan)
+                # the technical text is a reviewer's field the card does not show
+                return deferred or _refusal(ctx, "refused", NOT_READ, refusalReason="not read", entities=shown, plan=plan, plannerError=str(error))
+        if ctx.wanted is None and measure is None and any(found) and not used_entities and not _COMMIT.search(question) and not _id_tokens(ctx, question) \
+                and not re.search(r"[\u4e00-\u9fff]", question) \
+                and not any(x and (x["clause"].get("concept") or _clause_shares(question, x["clause"], not grounded)) for x in found):
+            # the planner invented the need: the passage it led to holds no word of the question
+            return _refusal(ctx, "clarify", NAMES_NOTHING, entities=shown, plan=plan, _cause=("hints", _measure_hints(ctx)))
+        # a question that names its document (a title, a file name or a reference the document states) is bound to it
+        # below; another document that holds one of its words is no better choice
+        others = _other_document(ctx, question, found) if measure is None and not plan["entities"] and not _COMMIT.search(question) \
+            and not named_docs and not _reference_tokens(ctx, question, offers) else []
+        if others:
+            return _refusal(ctx, "clarify", OTHER_DOCUMENT, entities=shown, plan=plan, _cause=("hints", {"hints": [
+                {"label": t, "text": f"{question.rstrip('?.! ')}, in the document {t}?"} for _, t in others], "hintKind": "question"}))
         tokens = _reference_tokens(ctx, question, offers)
         if tokens and any(found):
             # a record identifier the question states binds the documents: every value is read from a source that
@@ -2720,7 +4418,7 @@ def _answer(ctx, question, workspace, principal, chat):
         operands = _operands(plan)
         # a need code computes with must be found; any other need blocks only when nothing else answers
         missing = [(i - 1, n["need"]) for i, (n, item) in enumerate(zip(plan["evidence"], found), 1)
-                   if item is None and n["required"] and (f"V{i}" in operands or not (facts or any(found)))]
+                   if item is None and n["required"] and (f"V{i}" in operands or not (facts or any(found)) or ctx.why)]
         if missing:
             return deferred or _missing(ctx, missing, hidden_word, shown, plan)
 
@@ -2760,7 +4458,7 @@ def _answer(ctx, question, workspace, principal, chat):
                         f"part of it (not compared: {'; '.join(unused)}). Ask about one condition at a time.",
                         entities=shown, definitions=definitions, plan=plan)
     results = []
-    for c in _compares(plan):
+    for c in ([] if ctx.combined else _compares(plan)):
         sides = [found[int(c[s][1:]) - 1] for s in ("left", "right") if str(c.get(s)).startswith("V")
                  and str(c[s])[1:].isdigit() and int(c[s][1:]) <= len(found)]
         if len(sides) == 2 and all(sides) and sides[0]["clause"]["text"] == sides[1]["clause"]["text"] \
@@ -2784,11 +4482,18 @@ def _answer(ctx, question, workspace, principal, chat):
         result = {"op": "all", "parts": results, "left": {"from": "all"}, "right": {"from": "conditions"},
                   "value": all(r["value"] is True for r in results)}
     first = next((x for x in found if x), None)
+    groups = None
+    if ctx.combined:
+        result = ctx.combined
     if result is not None:
-        conclusion = result["value"]
+        conclusion = result.pop("sentence", None) or result["value"]
     elif plan["answer"] == "boolean" and (_YES_NO.match(question) or not (facts or first)):
         return _refusal(ctx, "refused", "The question asks yes or no, and no fact or document value gives two values to compare.",
                         refusalReason="no supported answer", entities=shown, plan=plan)
+    elif facts and len(facts) == 1 and facts[0].get("rows") is not None:
+        groups, conclusion, facts[0]["value"] = _grouped(ctx, plan, facts[0])
+        if listing and conclusion:
+            conclusion = LISTED_BY.format(label=facts[0]["label"], groups=conclusion)
     elif facts and len(facts) == 1:
         conclusion = facts[0]["value"]
     elif first is not None and not facts:
@@ -2797,6 +4502,19 @@ def _answer(ctx, question, workspace, principal, chat):
             return _refusal(ctx, "refused", f"No document value of the kind the question asks for ({plan['answer']}) was "
                             "found, so no answer is given.", refusalReason="no supported answer", entities=shown, plan=plan)
         conclusion = primary["value"]
+        party = _promiser(question)
+        if party and not re.search(rf"\b{re.escape(party)}", primary["clause"]["text"], re.I):
+            # the party and the whole sentence; a transcript names no speaker, which the card says
+            conclusion = f"{party}: {primary['clause']['text'].strip()}"
+            ctx.caveats.append(SPEAKER_UNSTATED.format(party=party))
+        if _WHO_PROMISED.search(question) and _COMMIT.search(question):
+            # "who made a promise and what was it": the party and the promise, never the name alone
+            values = [x["value"] for x in found if x]
+            promise = [v for v in values[1:] if v != values[0] and _PLEDGE.search(v)] or [
+                x["clause"]["text"] for x in found if x and _PLEDGE.search(x["clause"]["text"]) and x["value"] != x["clause"]["text"]]
+            if not promise:
+                return _refusal(ctx, "refused", WHO_NOT_WHAT, refusalReason="no supported answer", entities=shown, plan=plan)
+            conclusion = f"{values[0]}: {'; '.join(promise)}"
     else:
         conclusion = None
     if result is None and conclusion is not None and not isinstance(conclusion, bool) and _contradicts(summary, conclusion, found):
@@ -2809,6 +4527,14 @@ def _answer(ctx, question, workspace, principal, chat):
     if conclusion is None and not facts and first is None:
         return _refusal(ctx, "refused", "No fact or document value supports an answer to this question.",
                         refusalReason="no supported answer", entities=shown, plan=plan)
+    listed = _LIST.search(question)
+    if listed and groups is None and result is None and _stem(listed.group(1).lower()) != listed.group(1).lower():
+        # "which products were in those orders": one value (one name from a document, one total) is not the list
+        return _refusal(ctx, "refused", LIST_ONE_VALUE.format(things=listed.group(1).lower()), refusalReason="no supported answer",
+                        entities=shown, plan=plan)
+    if _COMPARE.search(question) and result is None and groups is None and len(facts) <= 1:
+        return _refusal(ctx, "clarify", ONE_SIDE, entities=shown, definitions=definitions, plan=plan,
+                        _cause=("hints", _other_period_hints(ctx, plan, measure)))
 
     # citations: clauses that carry an operand or a value first, then the clause that names a used entity in the
     # document the question refers to, then the model's supporting clauses. Every one is verbatim in a stored chunk.
@@ -2842,10 +4568,23 @@ def _answer(ctx, question, workspace, principal, chat):
                                                _numbers(conclusion if not isinstance(conclusion, bool) else ""))
     if _adds_figure(summary, allowed):
         summary = ""   # a summary that adds a number is dropped; the facts and clauses stay
-    template = "; ".join([*(f"{f['label']}: {f['value']}" for f in facts), *(f"{n['need']}: {x['value']}" for n, x in zip(plan["evidence"], found) if x)])
+    template = "; ".join([*(f"{f['label']}: {_shown(f['value'])}" for f in facts if f.get("rows") is None),
+                          *(f"{n['need']}: {x['value']}" for n, x in zip(plan["evidence"], found) if x)])
+    if groups:
+        template = f"{facts[0]['label']} by {groups['by']}: " + "; ".join(f"{r['label']}: {_shown(r['value'])}" for r in groups["rows"])
+        template += " (the first rows only)" if groups["cut"] else ""
     if result is not None:
         template += f"; result ({result['left']['from']} {result['op']} {result['right']['from']}): {result['value']}"
+    try:     # the records the cited passages link to, after the answer is settled: they change nothing above
+        records = _record_facts(ctx, cited, all_links)
+    except Exception:            # context, never a cost to the answer
+        records = []
+    planned = len(facts)         # the facts the plan asked for; a linked record shown under the answer is not one
+    if records:
+        facts = [*facts, *(r for r in records if r["definition"] not in {f["definition"] for f in facts})]
+        definitions = list(dict.fromkeys([*definitions, *(r["definition"] for r in records)]))
     return {"status": "answered", "reason": None, "question": question, "dataset": ctx.dataset,
-            "definitions": definitions, "facts": [{k: v for k, v in f.items() if k not in ("usedDefinitions", "aggregate")} for f in facts],
+            "definitions": definitions, "facts": [{k: v for k, v in f.items() if k not in ("usedDefinitions", "aggregate", "rows")} for f in facts],
             "citations": cited, "conclusion": conclusion, "summary": summary or template or None,
-            "comparison": result, "entities": shown, "notes": ctx.notes, "plan": plan, "checked": True}
+            "comparison": result, "entities": shown, "notes": ctx.notes, "plan": plan, "checked": True,
+            "_planFacts": planned, **({"groups": groups} if groups else {})}

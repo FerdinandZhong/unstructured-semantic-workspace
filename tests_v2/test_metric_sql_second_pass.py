@@ -242,24 +242,37 @@ FIN_FILES = {
         f"{BATCH},{D1},A2,Active,Current,B1,SGD", f"{BATCH},{D1},A3,Closed,Current,B2,SGD",
     ],
     "CASA_Txn": [
-        "SourceBatch,BusinessDate,TransactionID,Amount,Currency,Channel,BranchCode",
-        f"{BATCH},{D1},T1,100.50,SGD,Online,B1", f"{BATCH},{D1},T2,60000,SGD,Online,B1",
-        f"{BATCH},{D1},T3,75000.25,USD,Branch,B2", f"{BATCH},{D1},T4,20,SGD,Branch,B2",
-        f"{BATCH},{D2},T5,999,SGD,Online,B1",
+        "SourceBatch,BusinessDate,TransactionID,Amount,Currency,Channel,BranchCode,DebitCredit",
+        f"{BATCH},{D1},T1,100.50,SGD,Online,B1,CR", f"{BATCH},{D1},T2,60000,SGD,Online,B1,DR",
+        f"{BATCH},{D1},T3,75000.25,USD,Branch,B2,CR", f"{BATCH},{D1},T4,20,SGD,Branch,B2,CR",
+        f"{BATCH},{D2},T5,999,SGD,Online,B1,CR",
     ],
     "CreditCard_Txn": [
         "SourceBatch,BusinessDate,TransactionID,Amount,Currency,Channel,BranchCode",
         f"{BATCH},{D1},K1,10.25,USD,Online,B1", f"{BATCH},{D1},K2,5,USD,Online,B1",
         f"{BATCH},{D1},K3,7,SGD,Online,B1",
     ],
+    # T3.1c (26 November 2026): rows for the new per-kind value and count metrics. SYNTHETIC.
+    **{table: ["SourceBatch,BusinessDate,TransactionID,Amount,Currency",
+               f"{BATCH},{D1},{p}1,1000.50,SGD", f"{BATCH},{D1},{p}2,250,SGD",
+               f"{BATCH},{D1},{p}3,40,USD", f"{BATCH},{D2},{p}4,9,USD"]
+       for table, p in (("Loan_Txn", "L"), ("Investment_Txn", "I"), ("Treasury_FX_Txn", "F"), ("Treasury_LC_Txn", "C"))},
 }
 MFG_FILES = {
     "Sales_SalesOrderHeader": [
-        "SalesOrderID,OrderDate,DueDate,ShipDate",
-        "1,2024-03-01 00:00:00.000,2024-03-10 00:00:00.000,2024-03-08 00:00:00.000",
-        "2,2024-03-01 00:00:00.000,2024-03-10 00:00:00.000,2024-03-12 00:00:00.000",
-        "3,2024-03-02 00:00:00.000,2024-03-12 00:00:00.000,2024-03-15 00:00:00.000",
-        "4,2024-03-02 00:00:00.000,2024-03-12 00:00:00.000,2024-03-11 00:00:00.000",
+        "SalesOrderID,OrderDate,DueDate,ShipDate,CustomerID",
+        "1,2024-03-01 00:00:00.000,2024-03-10 00:00:00.000,2024-03-08 00:00:00.000,11",
+        "2,2024-03-01 00:00:00.000,2024-03-10 00:00:00.000,2024-03-12 00:00:00.000,12",
+        "3,2024-03-02 00:00:00.000,2024-03-12 00:00:00.000,2024-03-15 00:00:00.000,11",
+        "4,2024-03-02 00:00:00.000,2024-03-12 00:00:00.000,2024-03-11 00:00:00.000,11",
+    ],
+    # T3.1c (26 November 2026): purchasing rows for the new purchase metrics. SYNTHETIC.
+    "Purchasing_PurchaseOrderHeader": [
+        "PurchaseOrderID,OrderDate", "1,2024-03-01 00:00:00.000", "2,2024-03-02 00:00:00.000",
+    ],
+    "Purchasing_PurchaseOrderDetail": [
+        "PurchaseOrderID,PurchaseOrderDetailID,ReceivedQty,RejectedQty,LineTotal",
+        "1,1,100.00,4.00,250.50", "1,2,50.00,1.00,80.00", "2,3,30.00,3.00,99.00",
     ],
     "Sales_SalesOrderDetail": [
         "SalesOrderID,SalesOrderDetailID,OrderQty,UnitPrice,LineTotal",
@@ -335,15 +348,32 @@ def finance_cases():
          one(db, "select count(distinct AccountNumber) from Accounts where Status='Active' and BusinessDate=?", D1)),
         ("casa_transaction_value", f"What is the total CASA transaction value in SGD on {D1}?",
          one(db, "select sum(cast(Amount as real)) from CASA_Txn where Currency='SGD' and BusinessDate=?", D1)),
-        ("casa_transaction_count", f"What is the distinct transaction count on {D1}?",
+        ("casa_transaction_count", f"What is the distinct CASA transaction count on {D1}?",  # B8
          one(db, "select count(distinct TransactionID) from CASA_Txn where BusinessDate=?", D1)),
         ("credit_card_transaction_value", f"What is the total credit card transaction value in USD on {D1}?",
          one(db, "select sum(cast(Amount as real)) from CreditCard_Txn where Currency='USD' and BusinessDate=?", D1)),
-        ("large_casa_transaction_count", f"What is the large CASA transaction count on {D1}?",
-         one(db, "select count(*) from CASA_Txn where cast(Amount as real) > 50000 and BusinessDate=?", D1)),
+        ("large_casa_transaction_count", f"What is the large CASA transaction count in SGD on {D1}?",  # B2: one currency
+         one(db, "select count(*) from CASA_Txn where cast(Amount as real) > 50000 and Currency='SGD' and BusinessDate=?", D1)),
         ("high_risk_customers", f"How many high risk customers on {D1}?",
          one(db, "select count(*) from Customers where RiskRating='High' and BusinessDate=?", D1)),
+        # T3.1c (26 November 2026): the added metrics.
+        ("casa_credit_turnover", f"What was the CASA credit turnover in SGD on {D1}?",
+         one(db, "select sum(cast(Amount as real)) from CASA_Txn where DebitCredit='CR' and Currency='SGD' and BusinessDate=?", D1)),
+        ("accounts_on_business_date", f"How many accounts were there on {D1}?",
+         one(db, "select count(distinct AccountNumber) from Accounts where BusinessDate=?", D1)),
+        ("credit_card_transaction_count", f"How many credit card transactions were recorded on {D1}?",
+         one(db, "select count(distinct TransactionID) from CreditCard_Txn where BusinessDate=?", D1)),
+        *[(f"{kind}_transaction_value", f"What was the total {word} transaction value in SGD on {D1}?",
+           one(db, f"select sum(cast(Amount as real)) from {table} where Currency='SGD' and BusinessDate=?", D1))
+          for kind, word, table in KINDS],
+        *[(f"{kind}_transaction_count", f"How many {word} transactions were recorded on {D1}?",
+           one(db, f"select count(distinct TransactionID) from {table} where BusinessDate=?", D1))
+          for kind, word, table in KINDS],
     ]
+
+
+KINDS = (("loan", "loan", "Loan_Txn"), ("investment", "investment", "Investment_Txn"),
+         ("fx", "FX", "Treasury_FX_Txn"), ("lc", "LC", "Treasury_LC_Txn"))
 
 
 def mfg_cases():
@@ -373,6 +403,15 @@ def mfg_cases():
          one(db, "select count(*) from Production_WorkOrder where EndDate is null and substr(StartDate,1,10)=?", day)),
         ("inventory_units", "How many units are in inventory?",
          one(db, "select sum(Quantity) from Production_ProductInventory")),
+        # T3.1c (26 November 2026): the added metrics.
+        ("ordering_customer_count", f"How many customers placed an order on {day}?",
+         one(db, "select count(distinct CustomerID) from Sales_SalesOrderHeader where substr(OrderDate,1,10)=?", day)),
+        ("purchase_rejection_rate", f"What was the purchase rejection rate on {day}?",
+         one(db, "select sum(cast(d.RejectedQty as real))/sum(cast(d.ReceivedQty as real)) from Purchasing_PurchaseOrderDetail d "
+                 "join Purchasing_PurchaseOrderHeader h on h.PurchaseOrderID=d.PurchaseOrderID where substr(h.OrderDate,1,10)=?", day)),
+        ("purchase_line_spend", f"What was the purchase line spend on {day}?",
+         one(db, "select sum(cast(d.LineTotal as real)) from Purchasing_PurchaseOrderDetail d "
+                 "join Purchasing_PurchaseOrderHeader h on h.PurchaseOrderID=d.PurchaseOrderID where substr(h.OrderDate,1,10)=?", day)),
     ]
 
 

@@ -55,7 +55,7 @@ It does not build a second model beside it, and it never edits it.
 
 ![Overview of the system: build time, question time and one question](assets/overview.png)
 
-*The system at a glance. (a) Build time turns sources into evidence links and a concept catalog. (b) Question time routes each request to one of four fixed tools. The right column follows one question to its cited answer.*
+*The system at a glance. (a) Build time turns sources into evidence links and a concept catalog. (b) Question time routes each request to a tool; answers use a single-plan path with an agent loop as fallback. The right column follows one question to its cited answer.*
 
 ### Build time
 
@@ -67,7 +67,7 @@ It does not build a second model beside it, and it never edits it.
 ### Question time
 
 A request goes to one of four tools: answer a question, explain a term, write a table, or list the connections.
-Code rules choose the tool. A model helps only when a request to act is worded in a way the rules do not complete.
+Code rules choose the tool. The answer tool runs a single-plan path first. If that gives no final answer, an agent loop of at most 30 steps takes over and shows a live action log. A model helps only when a request to act is worded in a way the rules do not complete.
 
 - **Answers are computed, not generated.** A guarded SQL compiler computes every number. The model plans the query and reads clause values.
 - **Every answer shows its proof.** The reply names the definitions used, the facts with their filters, and up to four cited passages.
@@ -135,5 +135,5 @@ See [Data](data.md) for what is synthetic, what is public and the attribution.
 **Go deeper**
 
 - [Evaluation](evaluation.md): the measured results and the scope of each.
-- The working paper, *Mapping Unstructured Documents onto a Governed Semantic Layer: Evidence Links and an Anchored Concept Catalog*:
+- The working paper, *Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer* (29 November 2026):
   [`docs/paper/main.pdf`](https://github.com/FerdinandZhong/unstructured-semantic-workspace/blob/main/docs/paper/main.pdf).

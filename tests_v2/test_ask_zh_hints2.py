@@ -29,29 +29,29 @@ def ask(pg, question, chat, definition=None, dataset=MFG):
 # ---------------------------------------------------------------- 1. one total, not per group
 
 def test_one_total_drops_the_grouping_field_and_gives_the_sum(answer_pg):
+    # Changed on 24 November 2026 (plan 2026-11-24-v2-ask-grouping, T1): the grouping field's values written as filters
+    # are the groups, and the question is answered per group. It was: a clarification whose "One total" chip dropped the
+    # grouping. The rows add up to the one total; territory 4 matches the one-territory answer.
     asked = "How many orders were placed in each sales region in 2023?"
     result = run(answer_pg, MFG, asked, Script([plan(measure=COUNT, time=["D1"], group_by=GROUP, filters=EVERY)]))
-    assert result["status"] == "clarify", result.get("reason")
-    total, *chips = result["hints"]
-    assert total["label"] == ap.ONE_TOTAL
-    assert total["text"] == "What was the Sales order count in 2023?", total["text"]
-    assert "territory" not in total["text"].lower() and not any(f" {n}?" in total["text"] or f" {n} " in total["text"] for n in range(1, 11))
-    assert chips and all(c["label"].startswith("Sales territory ID ") for c in chips), [c["label"] for c in chips]
-    for chip in chips:
-        value = chip["label"].rsplit(" ", 1)[1]
-        assert chip["text"] == f"What was the Sales order count in 2023 for territory id {value}?", chip["text"]
-    whole = run(answer_pg, MFG, total["text"], Script([plan(measure=COUNT, time=["D1"])]))
+    assert result["status"] == "answered", result.get("reason")
+    rows = {r["label"]: r["value"] for r in result["groups"]["rows"]}
+    whole = run(answer_pg, MFG, "What was the Sales order count in 2023?", Script([plan(measure=COUNT, time=["D1"])]))
     four = run(answer_pg, MFG, "How many orders were placed in sales territory 4 in 2023?",
                Script([plan(measure=COUNT, time=["D1"], filters=[{"field": GROUP, "value": "4"}])]))
     assert whole["status"] == four["status"] == "answered", (whole.get("reason"), four.get("reason"))
-    assert float(whole["conclusion"]) > float(four["conclusion"]) > 0, (whole["conclusion"], four["conclusion"])
+    assert sum(rows.values()) == whole["conclusion"] and rows["4"] == four["conclusion"] > 0
 
 
 def test_the_finance_one_total_reads_on_the_day(answer_pg):
+    # Changed on 24 November 2026 (T1): answered as a ranking on that day. It was: a "One total" chip on the day.
     asked = "Which customer made the most transactions on 6 November 2026?"
     result = run(answer_pg, FIN, asked, Script([plan(measure="metric/casa_transaction_count", time=["D1"],
                                                      group_by="field/CASA_Txn/CustomerID")]))
-    assert result["hints"][0]["text"] == "What was the CASA transaction count on 6 November 2026?", result["hints"][0]
+    assert result["status"] == "answered", result.get("reason")
+    [top] = result["groups"]["rows"]
+    assert result["groups"]["order"] == "desc" and result["conclusion"].startswith(top["label"])
+    assert json.dumps(result["facts"][0]["filters"]).count("2026-11-06") == 1
 
 
 # ---------------------------------------------------------------- 2. a choice after a planning failure moves forward

@@ -796,6 +796,8 @@ datasets:
         label: Name order style
         description: Order in which the first and last name are stored. Only 0 occurs in this data.
         synonyms: [name order, name format]
+        # B8, applied 26 November 2026: the source column is a bit flag.
+        datatype: Boolean
         role: attribute
         values: {0: 'Western style (first name, last name)', 1: 'Eastern style (last name, first name)'}
       Title:
@@ -1456,7 +1458,7 @@ datasets:
         description: >-
           Total due to the vendor for the purchase order. The source computes it as subtotal
           plus tax plus freight. It is an order amount, not a record of payment.
-        synonyms: [PO total, total due, amount due to vendor, order value]
+        synonyms: [PO total, total due, amount due to vendor]  # B3, applied 26 November 2026
         role: measure
         unit: *money
         concept: order_total
@@ -2083,13 +2085,13 @@ datasets:
 
 metrics:
   sales_ordered_units:
+    # B6, applied 26 November 2026: the three line-table descriptions follow the compiler test in
+    # tests_v2/test_model_overlay_applied.py.
     label: Sales ordered units
     description: >-
       Sum of ordered units on sales-order lines. Not shipments, revenue or contract compliance.
-      The order date and the customer are on the order header. The metric is computed on the
-      line table. A filter on the order date or on a product attribute reaches the header or the
-      product table through the declared joins from the line. A customer filter is two joins
-      away, through the order header, and the compiler follows one declared join.
+      The metric is computed on the line table. A product attribute filter reaches the product table
+      through the declared join from the line. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path.
     synonyms: [units ordered, ordered quantity, order volume, quantity ordered, sales volume]
     examples:
       - How many units of product 954 did customer 29641 order in 2024?
@@ -2098,6 +2100,10 @@ metrics:
     # scope_required: the definition is per selected product; asked with no product, the answer path clarifies.
     scope_required: [ProductID]
     label: Production requested units
+    # B7, applied 26 November 2026.
+    description: >-
+      Sum requested units for a selected product and period using StartDate. Keep separate from
+      sales quantities. Requires a ProductID filter or grouping.
     synonyms: [production quantity, quantity to build, planned production quantity, build quantity]
     examples:
       - How many units were requested on work orders for this product in 2024?
@@ -2105,34 +2111,55 @@ metrics:
     # scope_required: the definition is per selected product; asked with no product, the answer path clarifies.
     scope_required: [ProductID]
     label: Production scrapped units
-    synonyms: [scrap quantity, scrapped units, scrap volume, rejects]
+    # B7, applied 26 November 2026.
+    description: >-
+      Sum scrapped units for a selected product and period using StartDate. Not a defect percentage.
+      Requires a ProductID filter or grouping.
+    # B4, applied 26 November 2026: "rejects" removed; it names inspection rejects on purchase lines.
+    synonyms: [scrap quantity, scrapped units, scrap volume]
     examples:
       - How many units were scrapped for this product in 2024?
   inventory_units:
     # scope_required: the definition is per selected product; asked with no product, the answer path clarifies.
     scope_required: [ProductID]
     label: Inventory units
+    # B7, applied 26 November 2026.
+    description: >-
+      Sum of inventory units for a selected product across selected locations. The source records
+      no business date for inventory (ModifiedDate is an audit timestamp), so the metric takes no date filter
+      and is not a stock trend. Requires a ProductID filter or grouping.
     synonyms: [stock on hand, on-hand quantity, inventory level, stock quantity, QOH]
     examples:
       - How many units of this product are in stock at each location?
   sales_order_count:
     label: Sales order count
-    synonyms: [number of orders, order count, orders placed, order volume]
+    # B2, applied 26 November 2026: "order volume" stays on sales_ordered_units only.
+    synonyms: [number of orders, order count, orders placed]
     examples:
       - How many sales orders did this customer place in 2024?
   sales_line_revenue:
     label: Sales line revenue
+    # B6, applied 26 November 2026.
+    description: >-
+      Total sales revenue across order lines, as recorded in LineTotal. Not a margin or profit
+      figure. The source records no currency. The metric is computed on the line table. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path.
     synonyms: [revenue, sales value, sales amount, order value, turnover]
     examples:
       - What was the sales value of this product in 2024?
       - What is revenue by sales territory?
   average_unit_price:
     label: Average sales unit price
+    # B6, applied 26 November 2026.
+    description: >-
+      Average unit price across all sales order lines before discount. Not a list price. The
+      source records no currency. The metric is computed on the line table. The order date and the customer are on the order header, one declared join from the line. A filter on the order date or on the header's CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join and asks instead; the answer path follows the one declared path.
     synonyms: [average selling price, ASP, average price, mean unit price]
     examples:
       - What was the average selling price of this product in 2024?
   production_scrap_rate:
     label: Production scrap rate
+    # B1, applied 26 November 2026: an Ossie metric cannot reference another metric; NULLIF makes the zero case NULL.
+    expression: SUM(Production_WorkOrder.ScrappedQty) / NULLIF(SUM(Production_WorkOrder.OrderQty), 0)
     synonyms: [scrap rate, scrap percentage, reject rate, scrap ratio]
     examples:
       - What was the scrap rate for this product in 2024?
@@ -2276,3 +2303,176 @@ relationships:
       Two source foreign keys imply it. The sales order line references SpecialOfferProduct on
       (SpecialOfferID, ProductID), and SpecialOfferProduct.ProductID references Product.ProductID.
       SpecialOfferProduct is outside the 25-table projection, so no direct key exists in the source.
+
+# ---------------- Approved model changes, applied 26 November 2026 (task T3.1c) ----------------
+# Source: ontology/model_overlay.proposed.yaml, Part A (all) and Part B items B1 to B8.
+# Part B items sit beside the definition they change and say "applied 26 November 2026".
+# B5 needs no entry: enrich_ossie.py drops the dimension block of every field whose role is measure.
+
+# Part A: the model instructions, the existing text followed by the appended text.
+model_instructions: "Use source namespace and verified keys for identity. Separate obligations, observations and SQL facts. Do not use unresolved metadata conflicts as certified definitions. SQL dialect portability beyond the local preparation fixture is unverified. Group products by Production_Product.Name unless the question asks for a number or ID. Customers are identified by CustomerID or AccountNumber. Only reseller customers have a name: Sales_Store.Name, reached through Sales_Customer.StoreID. Store names are not unique. Individual customers' names are personal data and are not used. Sales periods filter on Sales_SalesOrderHeader.OrderDate; production periods on Production_WorkOrder.StartDate; purchasing periods on Purchasing_PurchaseOrderHeader.OrderDate. ModifiedDate is an audit timestamp and never a business period. Contract terms (warranty, inspection, payment, delivery deadline, agreed price) are not in any table; answer them from approved document passages only. 回答中文问题时，先用 ai_context 中登记的中文说法；\"销量\" 指 sales_ordered_units，\"销售额\" 指 sales_line_revenue。 \"今年/去年\" 按最新业务日期换算为具体年份，并在回答中写明所用年份。"
+
+# Part A: terms appended after the lists above (enrich_ossie.py never replaces English terms with these).
+append_synonyms:
+  datasets:
+    Production_Product: [产品, 产品主数据]
+    Production_ProductModel: [产品型号系列, 车型]
+    Production_ProductCategory: [产品类别, 品类]
+    Production_ProductSubcategory: [产品子类别]
+    Production_ProductInventory: [库存, 产品库存]
+    Production_BillOfMaterials: [物料清单, BOM]
+    Production_WorkOrder: [生产工单, 工单]
+    Production_ScrapReason: [报废原因]
+    Production_Location: [库位, 工作中心]
+    Sales_Customer: [客户, 客户账户]
+    Sales_Store: [经销商, 门店客户]
+    Sales_SalesOrderHeader: [销售订单]
+    Sales_SalesOrderDetail: [销售订单明细, 订单行]
+    Purchasing_Vendor: [供应商]
+    Purchasing_ProductVendor: [供货条件, 供应商产品条款]
+    Purchasing_PurchaseOrderHeader: [采购订单]
+    Purchasing_PurchaseOrderDetail: [采购订单明细]
+    Purchasing_ShipMethod: [运输方式]
+    Person_Address: [地址, 收货地址]
+  fields:
+    Production_Product.Name: [产品名称, 名称]
+    Production_Product.ProductNumber: [规格型号, 产品编号]
+    Production_Product.Color: [颜色]
+    Production_Product.Size: [尺寸, 车架尺寸]
+    Production_Product.Weight: [重量, 整车重量]
+    Production_Product.ListPrice: [目录价, 标价]
+    Production_Product.StandardCost: [标准成本]
+    Production_Product.DaysToManufacture: [制造天数, 生产周期]
+    Production_ProductCategory.Name: [类别名称]
+    Sales_Customer.AccountNumber: [客户编号]
+    Sales_Store.Name: [客户名称, 经销商名称, 门店名称]
+    Purchasing_Vendor.Name: [供应商名称]
+    Purchasing_Vendor.AccountNumber: [供应商编号]
+    Purchasing_Vendor.CreditRating: [信用等级]
+    Sales_SalesOrderHeader.SalesOrderNumber: [销售订单号]
+    Sales_SalesOrderHeader.OrderDate: [订单日期, 下单日期]
+    Sales_SalesOrderHeader.DueDate: [应交货日期, 订单到期日]
+    Sales_SalesOrderHeader.ShipDate: [发货日期]
+    Sales_SalesOrderHeader.SubTotal: [订单小计, 订单不含税金额]
+    Sales_SalesOrderHeader.TotalDue: [订单总额, 应收总额]
+    Sales_SalesOrderHeader.PurchaseOrderNumber: [买受人采购单号, 客户采购单号]
+    Sales_SalesOrderDetail.OrderQty: [订购数量, 订单行数量]
+    Sales_SalesOrderDetail.UnitPrice: [成交单价, 销售单价]
+    Sales_SalesOrderDetail.UnitPriceDiscount: [折扣]
+    Sales_SalesOrderDetail.LineTotal: [订单行金额, 明细金额]
+    Purchasing_PurchaseOrderHeader.OrderDate: [采购日期]
+    Purchasing_PurchaseOrderHeader.TotalDue: [采购订单总额]
+    Purchasing_PurchaseOrderDetail.OrderQty: [采购数量]
+    Purchasing_PurchaseOrderDetail.UnitPrice: [采购单价]
+    Purchasing_PurchaseOrderDetail.ReceivedQty: [到货数量, 收货数量]
+    Purchasing_PurchaseOrderDetail.RejectedQty: [不合格数量, 拒收数量]
+    Purchasing_PurchaseOrderDetail.StockedQty: [入库数量]
+    Purchasing_ProductVendor.AverageLeadTime: [平均交货周期]
+    Purchasing_ProductVendor.MinOrderQty: [最小订购量]
+    Production_WorkOrder.OrderQty: [工单计划数量]
+    Production_WorkOrder.ScrappedQty: [工单报废数量]
+    Production_WorkOrder.StartDate: [开工日期]
+    Production_ProductInventory.Quantity: [库位库存数量]
+  metrics:
+    sales_ordered_units: [销量, 销售数量, 卖了多少件]
+    production_requested_units: [计划生产数量, 生产数量]
+    production_scrapped_units: [报废数量, 报废件数]
+    inventory_units: [库存数量, 现有库存]
+    sales_order_count: [订单数, 销售订单数]
+    sales_line_revenue: [销售额, 销售收入, 营业额]
+    average_unit_price: [平均单价, 平均售价]
+    production_scrap_rate: [报废率]
+    late_dispatch_orders: [逾期发货订单数, 延迟发货订单数]
+    open_work_orders: [未完工工单数, 在制工单数]
+
+# Part A: alternate keys, verified unique on the local projection on 25 November 2026.
+unique_keys:
+  Production_Product: [[ProductNumber], [Name]]
+  Sales_Customer: [[AccountNumber]]
+  Purchasing_Vendor: [[AccountNumber]]
+  Sales_SalesOrderHeader: [[SalesOrderNumber]]
+  Sales_SalesOrderDetail: [[SalesOrderDetailID]]
+  Purchasing_PurchaseOrderDetail: [[PurchaseOrderDetailID]]
+
+# Part A: a derived field, so the value synonyms of the ontology value type SalesChannel attach to a named field.
+# SQL never reads it: the compiler lists physical columns only (metric_sql._model_columns).
+extra_fields:
+  Sales_SalesOrderHeader:
+    - name: SalesChannel
+      expression:
+        dialects:
+          - {dialect: ANSI_SQL, expression: "CASE WHEN OnlineOrderFlag THEN 'online' ELSE 'reseller' END"}
+      label: Sales channel
+      description: >-
+        Channel of the order. online when OnlineOrderFlag is set, otherwise reseller (placed by a sales person).
+        Derived from OnlineOrderFlag; not a stored column.
+      datatype: String
+      dimension: {is_time: false}
+      synonyms: [channel, sales channel, 渠道, 销售渠道]
+      role: dimension
+      concept: sales_channel
+      values: {online: Order placed online by the customer, reseller: Order placed by a sales person}
+      review_state: authored_demo_candidate
+
+# Part A: new metrics. New definition ids; no existing SQL changes.
+new_metrics:
+  - name: purchase_rejection_rate
+    expression:
+      dialects:
+        - {dialect: ANSI_SQL, expression: "SUM(Purchasing_PurchaseOrderDetail.RejectedQty) / NULLIF(SUM(Purchasing_PurchaseOrderDetail.ReceivedQty), 0)"}
+    description: >-
+      Rejected units divided by received units on purchase-order lines. Filter the vendor and the period
+      through the purchase order header (VendorID, OrderDate). Zero received returns NULL. A ratio, not a percentage.
+    datatype: Decimal
+    label: Purchase rejection rate
+    dataset: Purchasing_PurchaseOrderDetail
+    grain: purchase-order line
+    time_field: Purchasing_PurchaseOrderHeader.OrderDate
+    unit: ratio
+    concept: rejected_quantity
+    allowed_dimensions: [ProductID]
+    required_filters: {}
+    review_state: authored_demo_candidate
+    synonyms: [rejection rate, reject rate on receipt, vendor defect rate, 不合格率, 拒收率]
+    examples:
+      - What was the rejection rate of this vendor in 2013?
+  - name: ordering_customer_count
+    expression:
+      dialects:
+        - {dialect: ANSI_SQL, expression: COUNT(DISTINCT Sales_SalesOrderHeader.CustomerID)}
+    description: >-
+      Number of distinct customer accounts with at least one sales order in the selected period (OrderDate).
+      Not the number of accounts in the customer table.
+    datatype: Integer
+    label: Ordering customer count
+    dataset: Sales_SalesOrderHeader
+    grain: sales order
+    time_field: OrderDate
+    unit: count
+    concept: customer_identifier
+    allowed_dimensions: [TerritoryID]
+    required_filters: {}
+    review_state: authored_demo_candidate
+    synonyms: [number of customers, customer count, ordering customers, 客户数, 下单客户数]
+    examples:
+      - How many customers placed an order in 2013?
+  - name: purchase_line_spend
+    expression:
+      dialects:
+        - {dialect: ANSI_SQL, expression: SUM(Purchasing_PurchaseOrderDetail.LineTotal)}
+    description: >-
+      Sum of purchase-order line totals (ordered quantity times unit price). Excludes tax and freight.
+      Filter vendor and period through the purchase order header. The source records no currency.
+    datatype: Decimal
+    label: Purchase line spend
+    dataset: Purchasing_PurchaseOrderDetail
+    grain: purchase-order line
+    time_field: Purchasing_PurchaseOrderHeader.OrderDate
+    unit: *money
+    concept: purchase_order
+    allowed_dimensions: [ProductID]
+    required_filters: {}
+    review_state: authored_demo_candidate
+    synonyms: [purchase spend, procurement spend, spend with vendor, 采购金额, 采购支出]
+    examples:
+      - What was the purchase spend with this vendor in 2013?

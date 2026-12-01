@@ -1,0 +1,71 @@
+{
+ "note": "Six Chinese contracts, registered only when V2_ZH_SOURCES=1. See SOURCES.md.",
+ "manufacturing": [
+  {
+   "key": "MFG-ZH-01",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-01.pdf",
+   "sha256": "fec1a5ee7fd3c9f744cec56b66052c22dd7cd3a4895442ec2316e93950a62600",
+   "kind": "synthetic-document",
+   "title": "京津冀地区工业品买卖合同",
+   "description": "Synthetic Chinese contract: official model text BTHF-2023-0102 (北京市市场监督管理局、天津市市场监督管理委员会、河北省市场监督管理局), filled with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Model contract text BTHF-2023-0102, 国家市场监督管理总局合同示范文本库 (htsfwb.samr.gov.cn), issuing body 北京市市场监督管理局、天津市市场监督管理委员会、河北省市场监督管理局; filled sample. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  },
+  {
+   "key": "MFG-ZH-02",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-02.pdf",
+   "sha256": "ac7d208fbedcc68ab7834b7470ad185dad0d32b0badb683dfa746cb7d2f101a3",
+   "kind": "synthetic-document",
+   "title": "工业品买卖合同",
+   "description": "Synthetic Chinese contract: official model text GF-2000-0101 (国家工商行政管理总局), filled with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Model contract text GF-2000-0101, 国家市场监督管理总局合同示范文本库 (htsfwb.samr.gov.cn), issuing body 国家工商行政管理总局; filled sample. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  },
+  {
+   "key": "MFG-ZH-03",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-03.pdf",
+   "sha256": "3e280149e17edd1a2dea4abda71b3eb7e81828277e8d6c8bdcbedf0921b271c8",
+   "kind": "synthetic-document",
+   "title": "加工合同",
+   "description": "Synthetic Chinese contract: official model text GF-2000-0301 (国家工商行政管理总局), filled with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Model contract text GF-2000-0301, 国家市场监督管理总局合同示范文本库 (htsfwb.samr.gov.cn), issuing body 国家工商行政管理总局; filled sample. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  },
+  {
+   "key": "MFG-ZH-04",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-04.pdf",
+   "sha256": "edc10d5bd3d77899e5049113d44b1430f57900baa84711d678b513dd37a2de1f",
+   "kind": "synthetic-document",
+   "title": "产品采购框架协议",
+   "description": "Synthetic Chinese contract written for this demo with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Synthetic document. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  },
+  {
+   "key": "MFG-ZH-05",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-05.pdf",
+   "sha256": "b0685b6d080a0a256ace6920b7ade32dec582e58b4435c509f237c5c609d0eb4",
+   "kind": "synthetic-document",
+   "title": "工业品买卖合同补充协议（第1号）",
+   "description": "Synthetic Chinese contract written for this demo with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Synthetic document. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  },
+  {
+   "key": "MFG-ZH-06",
+   "path": "demo_data/manufacturing/documents_zh/MFG-ZH-06.pdf",
+   "sha256": "09e94a2bf667e0bc3a4c9fa76525f1600b0ef95e2296393a3bc3b344c006c453",
+   "kind": "synthetic-document",
+   "title": "质量保证及验收协议",
+   "description": "Synthetic Chinese contract written for this demo with AdventureWorks sample values. Sample data for demonstration, not a real contract.",
+   "label": "Synthetic",
+   "scope": "synthetic manufacturing document pack (Chinese)",
+   "attribution": "Synthetic document. Parties from the AdventureWorks sample (Microsoft, MIT licence)."
+  }
+ ]
+}

@@ -4,6 +4,7 @@ from base64 import b64decode, b64encode
 import binascii
 from hashlib import sha256
 import json
+import logging
 import os
 import re
 from urllib.error import HTTPError, URLError
@@ -44,6 +45,9 @@ def annotation_schema(guided):
     }
 
 
+log = logging.getLogger(__name__)
+
+
 class OcrError(ValueError):
     def __init__(self, status, message):
         super().__init__(message)
@@ -56,7 +60,7 @@ def document_input(file):
     filename, mime, encoded = (file[key] for key in ("name", "mimeType", "base64"))
     if (not isinstance(filename, str) or not 0 < len(filename) <= 255
             or re.search(r"[/\\\x00-\x1f\x7f]", filename) or not isinstance(mime, str)
-            or not isinstance(encoded, str)):
+            or not isinstance(encoded, str) or re.search(r"[\ud800-\udfff]", filename)):
         raise OcrError(400, "Invalid local OCR file details")
     try:
         payload = b64decode(encoded, validate=True)
@@ -184,7 +188,8 @@ class MistralOcr:
                 413: "Mistral rejected the document size.",
                 422: "Mistral could not process the selected document or pages.",
                 429: "Mistral OCR rate limit reached.",
-            }.get(error.code, "Mistral OCR request failed.")
+            }.get(error.code, "Mistral OCR had a temporary problem. Try again.")   # a 5xx or a status not named above
+            log.warning("Mistral OCR answered HTTP %s", error.code)   # the status only: the body may echo the document
             raise OcrError(502, message) from None
         except (URLError, TimeoutError, OSError):
             raise OcrError(502, "Mistral OCR connection failed or timed out.") from None

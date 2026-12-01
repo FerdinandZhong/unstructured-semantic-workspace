@@ -6,7 +6,7 @@ Code computes each mapping predicate from evidence counts.
 Only passages the layer cannot explain reach an induction model.
 
 **Input:** Output A after human corrections, the chunks, the semantic model.
-**Output:** Output B, a versioned concept catalog and its Ossie export.
+**Output:** Output B: new concepts linked to the semantic layer, and new entities and links in new Ossie files beside the given ontology. The given semantic model and ontology are never changed.
 
 The input links exclude rejected, degraded and unprocessed records.
 
@@ -20,9 +20,10 @@ flowchart LR
   MG --> VT[11 Vote<br/>2 of 4 runs]
   PR --> OB[(Output B)]
   VT --> OB
+  OB --> ON[12 New entities and links<br/>approved concepts only]
 ```
 
-Steps 9 and 10 call a model. Steps 6, 7, 8 and 11 are code.
+Steps 9 and 10 call a model. Steps 6, 7, 8 and 11 are code. Step 12 calls a model when concepts are approved.
 
 ## 6. Split
 
@@ -127,6 +128,21 @@ A build is a preview followed by a confirm: `/api/catalog/build/preview`, then `
 
 The implementer measured a rebuild with cached links at 67 s and 54 s.
 Adding one document took 8.6 s and 7.6 s with 6 model calls.
+
+## 12. New entities and links
+
+The last stage writes the skeleton side of what documents add (`ontology.py`, switch `V2_ONTOLOGY`).
+It reads only approved concepts. A candidate, proposed or rejected concept adds nothing.
+
+- A model answers small, closed questions per batch of concepts: is a concept a new entity type, a value type or a link, and what does the link connect?
+- Code checks each answer alone. A bad answer is dropped and listed. The rest is kept.
+- An added link is *stated* when documents state it and it carries evidence passages. It is *structural* when it is a key or a reference with no passage.
+- The stage writes three new Ossie files beside the given ones: an ontology, a model mapping and an evidence mapping.
+- Every given element, synonym and instruction is carried over unchanged. The files must pass the official Ossie validator.
+- With no approved concept, the stage makes no model call and adds nothing.
+
+Document-only concepts first pass gates in code (`concept_gates.py`, switch `V2_CONCEPT_GATES`): a concept must recur in enough documents and attach to an entity.
+The additions vary between builds. Their quality was not scored against a reference.
 
 ## Export
 

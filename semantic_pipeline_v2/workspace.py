@@ -21,6 +21,7 @@ FINANCE = "demo_data/finance"
 FINANCE_PROJECTIONS = ROOT / FINANCE / "local/finance_workbook"
 FACTORY = "demo_data/manufacturing"
 EXTRA_SOURCES = "demo_data/extra_sources.json"
+ZH_SOURCES = "demo_data/manufacturing/documents_zh/registry.json"
 EXPORT = "docs/design/v2-workspace/workspace-data.js"
 STAGES = [
     {"id": "ingest", "title": "Ingest", "views": ["source"]},
@@ -53,6 +54,14 @@ def source(dataset, key, path, title, kind, description, *, expected=None, **met
     }
 
 
+def registry_items(dataset):
+    """Rows of the wider-corpus registry, plus the Chinese contracts of Manufacturing when V2_ZH_SOURCES is on."""
+    items = json.loads((ROOT / EXTRA_SOURCES).read_text())[dataset]
+    if dataset == "manufacturing" and os.environ.get("V2_ZH_SOURCES", "").strip().lower() in ("1", "on", "true", "yes"):
+        items = items + json.loads((ROOT / ZH_SOURCES).read_text())[dataset]
+    return items
+
+
 def extra_sources(dataset):
     """Registered wider-corpus documents (`demo_data/extra_sources.json`), pinned by SHA-256.
 
@@ -61,7 +70,7 @@ def extra_sources(dataset):
     read here: the registry holds only identity, label and scope.
     """
     out = []
-    for item in json.loads((ROOT / EXTRA_SOURCES).read_text())[dataset]:
+    for item in registry_items(dataset):
         path = ROOT / item["path"]
         if path.is_file() and digest(path.read_bytes()) != item["sha256"]:
             raise ValueError(f"Source checksum mismatch: {item['path']}")
@@ -117,6 +126,8 @@ def read_model(dataset, path, key, title, highlights, expected=None):
         for field in ("from", "to", "from_columns", "to_columns", "primary_key"):
             if field in metadata:
                 binding[field] = metadata[field]
+        if kind == "field" and item["expression"][0]["expression"] != local.rsplit("/", 1)[-1]:
+            binding["derived"] = True   # computed from other columns (for example SalesChannel); no CSV column holds it
         if kind == "dataset":  # an `origin: extracted` table is filled from documents (Output C), not from the workbook
             ext = next((json.loads(e["data"]) for e in metadata.get("custom_extensions") or []
                         if e.get("vendor_name") == "HELIOS"), {})
@@ -175,6 +186,8 @@ def workbook_import(structured, source_revision, *, local, directory=None):
     directory = FINANCE_PROJECTIONS if directory is None else directory
     fields = {}
     for field in structured["fields"]:
+        if field.get("derived"):
+            continue
         table, column = field["name"].split("/", 1)
         fields.setdefault(table, []).append(column)
     lookup = local and not directory.is_symlink() and not directory.parent.is_symlink()

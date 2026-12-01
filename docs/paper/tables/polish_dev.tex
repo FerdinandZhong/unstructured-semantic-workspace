@@ -1,0 +1,19 @@
+% Source: docs/progress/2026-11-26-v2-pipeline-polish.md (controller's runs of 26 November 2026).
+\begin{table}[H]
+\centering\small
+\caption{Four additions to Pipeline~A, all behind switches that are off by default. Left: a synthetic development set written before the fixes (6 documents, 63 expected links, 3 live runs per setting). Right: the Chinese set of Table~\ref{tab:zh-dev} used a second time (150 expected links, 2 live runs), with the text layer as input, so its totals are not comparable with that table. Neither column is a held-out result.}
+\label{tab:polish}
+\begin{tabular}{lcc@{\hskip 2em}lcc}
+\toprule
+\multicolumn{3}{c}{Development set} & \multicolumn{3}{c}{Chinese set, second use}\\
+ & Before & After & & Before & After\\\midrule
+Right links (63) & 10--12 & 42 & Right links (150) & 17--20 & 38--41\\
+Wrong links & 1 & 1 & Wrong links & 2 & 6--7\\
+Right with record key (43) & 0 & 28 & Right with record key & 6 & 14--18\\
+Prose values (30) & 5--7 & 19 & Prose contract (24) & 1 & 8--9\\
+Amended values (14) & 2 & 8 & Amendment (16) & 1 & 2--3\\
+Document-only values (8) & 0 & 8 & & &\\
+Labelled values (11) & 3 & 7 & & &\\
+\bottomrule
+\end{tabular}
+\end{table}

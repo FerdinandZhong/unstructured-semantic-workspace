@@ -231,3 +231,16 @@ def test_evidence_link_correction_of_a_withheld_source_is_not_published(tmp_path
         database.sql(f"INSERT INTO v2_demo_restrictions VALUES ('admin', '{HIDDEN}');")
         narrow = publish(call)
         assert narrow["counts"]["evidenceLinkCorrections"] == 0 and "c-hid" not in str(narrow)
+
+
+def test_the_release_diff_keeps_two_records_of_one_field_in_one_passage_apart(monkeypatch):
+    """Approve all writes one row per record group: a change to the first record must not hide behind the second."""
+    from semantic_pipeline_v2 import publish as pub
+    def rows(first):
+        return {"concepts": [], "evidence_link_corrections": [
+            {"chunkId": "c", "definitionId": "d", "recordGroup": "A", "patch": {"status": first}},
+            {"chunkId": "c", "definitionId": "d", "recordGroup": "B", "patch": {"status": "corrected"}},
+            {"chunkId": "c", "definitionId": "e", "patch": {"status": first}}]}
+    monkeypatch.setattr(pub, "_data", lambda text: (None, rows(text)))
+    assert pub.diff("corrected", "rejected")["evidenceLinks"] == {
+        "added": [], "removed": [], "changed": ["c | d | A", "c | e"]}   # a link without a group keeps its key

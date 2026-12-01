@@ -3,7 +3,7 @@ English | [简体中文](README.zh-CN.md)
 # Semantic Workspace for Unstructured Data
 
 The Semantic Workspace maps documents, fill-in forms and recorded calls onto a semantic layer that is given and never edited.
-It produces evidence links from passages to definitions, an anchored concept catalog, and rows of predefined tables.
+It produces evidence links from passages to definitions, new concepts linked to the semantic layer, new entities and links in new Ossie files beside the given ontology, and rows of predefined tables.
 A question-answering workspace reads those outputs, computes every number with SQL, and cites the passages behind each answer.
 
 It ships as an AMP for Cloudera AI.
@@ -24,8 +24,8 @@ The outputs give documents the same governed vocabulary as tables.
 
 ## The paper
 
-**Mapping Unstructured Documents onto a Governed Semantic Layer: Evidence Links and an Anchored Concept Catalog.**
-Working draft, 24 November 2026. PDF: [`docs/paper/main.pdf`](docs/paper/main.pdf).
+**Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer.**
+Working paper, 29 November 2026. PDF: [`docs/paper/main.pdf`](docs/paper/main.pdf).
 
 The algorithm lets a small language model choose among retrieved definitions.
 Code decides the relation, the value and the entity keys.
@@ -41,9 +41,8 @@ The paper is a working paper with no venue. Author: Qishuai Zhong (Cloudera).
 ```bibtex
 @unpublished{semantic_workspace_2026,
   author = {Zhong, Qishuai},
-  title  = {Mapping Unstructured Documents onto a Governed Semantic Layer:
-            Evidence Links and an Anchored Concept Catalog},
-  note   = {Working paper, draft of 24 November 2026.},
+  title  = {Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer},
+  note   = {Working paper, 29 November 2026.},
   year   = {2026},
   url    = {https://github.com/FerdinandZhong/unstructured-semantic-workspace}
 }
@@ -58,7 +57,7 @@ The paper is a working paper with no venue. Author: Qishuai Zhong (Cloudera).
 | Input | Unstructured sources | Documents, fill-in XFA forms and audio, pinned by SHA-256, each with a data label |
 | Input | Access policy and human decisions | Accounts, withheld sources, corrections, approvals, confirms, releases |
 | Output A | Evidence links | For each passage: definition, relation (`states_value_of`, `is_about`, `none`), value, unit, period, entity keys |
-| Output B | Concept catalog | Business concepts linked to definitions by a SKOS predicate computed from evidence counts; published as a versioned Ossie release |
+| Output B | Concept catalog | New business concepts linked to the semantic layer by a SKOS predicate computed from evidence counts, plus new entities and links; published as a versioned release in new Ossie files beside the given ontology |
 
 The paper defines two outputs, A and B.
 The workspace additionally writes table rows as a system feature, written only after a preview and a confirm.
@@ -71,11 +70,12 @@ See `docs/output-c.md`.
 At build time, Pipeline A links passages to the semantic model (Output A).
 Pipeline B groups that evidence into concepts (Output B).
 A person approves and publishes a release.
-At question time, a rules-first router sends each request to one of four fixed tools; a model helps only with a request to act that the rules do not complete.
+At question time, an agent loop chooses its own tools and stops after at most 30 steps. The UI shows a live action log of each step.
+The given semantic model and ontology are never changed.
 
 ![The mapping algorithm](docs/assets/algorithm.png)
 
-Four of the eleven algorithm steps call a language model. Code does the rest.
+A small language model makes the choices that need reading; code does the rest.
 
 ## The workspace UI
 
@@ -91,11 +91,15 @@ Each dataset has the same steps.
 | Ask | Ask questions; explain a term; preview and confirm table writes; list connections |
 | Entity 360 | One read-only report per entity: profile, holdings, evidence, concepts, comparisons. Financial Services only |
 
-Ask shows the stages of each request as they run: route, understand, plan, query, read, decide.
+Ask runs an agent loop of at most 30 steps and shows each action in a live log as it runs.
 An answer carries facts, a conclusion, at most four citations and a summary, or a refusal with its reason.
 
 A switch in the top bar changes the UI language between English and Simplified Chinese.
 The server keeps English. Identifiers, numbers and masked values are never translated.
+
+## Run with Docker
+
+A standalone image runs the workspace outside Cloudera AI. See [`deploy/docker/README.md`](deploy/docker/README.md).
 
 ## Deploy as an AMP on Cloudera AI
 
@@ -157,7 +161,7 @@ All shipped data is synthetic or carries a public licence.
 
 | Material | Label | Licence and attribution |
 | --- | --- | --- |
-| Finance structured data: a mock-up banking workbook, 11 tables, 4 to 6 November 2026 | Synthetic | Written for this project |
+| Finance structured data: a mock-up banking workbook, 11 tables, 4 to 6 November 2026 | Synthetic | Mock-up data, shared for this project |
 | Finance documents `FIN-001` to `FIN-012`, adverse-media and report files about fictional companies | Synthetic | Written for this project |
 | A review document built from a public chart | Public | CC BY-SA 4.0, Wikimedia Commons |
 | FIBO definitions on five finance concepts | Public | MIT, Enterprise Data Management Council |

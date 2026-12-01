@@ -240,7 +240,10 @@ def test_kind_mix_and_coverage(pack):
         assert doc["customer_keys"] or doc.get("entity_keys")
         touched.update(s["definition"] for s in doc["statements"] if s.get("definition"))
     assert total["commitment"] >= 24 and total["no_counterpart"] >= 12 and total["trap"] >= 12
-    assert {PREFIX + "metric/" + m for m in metrics} <= touched
+    # The pack is frozen: recorded Pipeline A numbers stand on it. These metrics joined the model
+    # after it was built and have no statement in it (user decision, 26 November 2026).
+    after_pack = {"purchase_rejection_rate", "purchase_line_spend", "ordering_customer_count"}
+    assert {PREFIX + "metric/" + m for m in metrics if m not in after_pack} <= touched
     assert len([t for t in touched if "/field/" in t]) >= 45
     for st in (s for d in manifest["documents"] for s in d["statements"] if s["kind"] == "trap"):
         assert st["trap"]["reason"]

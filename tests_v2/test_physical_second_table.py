@@ -22,7 +22,7 @@ TARGET = "v2_facts_financial_services.str_accountentity"
 ACC, ENT = "xfa:data/STR[1]/AccountInformation[1]/Account[1]/", "xfa:data/STR[1]/EntityProfile[1]/Entity[1]/"
 # what each form states in the direct fields of Account[1] and Entity[1] (dates as stored; nothing else is a cell)
 EXPECTED = {
-    FORM_1: {"isaccmaintainedwithri": "N", "isaccheldbankornonbank": "B", "bankname": "UNITED OVERSEAS BANK LIMITED",
+    FORM_1: {"isaccmaintainedwithri": "N", "isaccheldbankornonbank": "B", "bankname": "EXAMPLE BANK LIMITED",
              "accnum": "123456", "isauthorisedsignatoryunknown": "N", "isbeneficialownerunknown": "N",
              "isrelatedaccount": "Y", "checkentity": "P", "nationality": "SG", "statusofrelationsip": "AC",
              "entityaccurateasat": "2026-08-17", "totalassetsundermgtcurrency": "SGD", "totalassetsundermgt": "30000.00",

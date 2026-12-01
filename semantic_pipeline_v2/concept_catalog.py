@@ -209,24 +209,26 @@ def _task(user):
 class DecisionChat(ci.InductionChat):
     """`InductionChat` with a longer timeout: the larger decision model can stall on a request, so a short timeout and a retry of the same prompt."""
 
+    max_tokens, timeout = 6000, 90   # the ontology stage (T3.4) raises both for its longer replies
+
     def complete(self, system, user):
         from urllib.request import Request
         from urllib.error import HTTPError, URLError
         request = Request("https://api.mistral.ai/v1/chat/completions", headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
-            "model": self.model, "temperature": 0, "top_p": 1, "max_tokens": 6000,
+            "model": self.model, "temperature": 0, "top_p": 1, "max_tokens": self.max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }).encode())
         try:
-            with self._opener.open(request, timeout=90) as response:
+            with self._opener.open(request, timeout=self.timeout) as response:
                 body = response.read(ci.MAX_RESPONSE + 1)
             if len(body) > ci.MAX_RESPONSE:
                 raise ValueError
             choice = json.loads(body)["choices"][0]
-            if choice.get("finish_reason") != "stop":
-                raise ValueError
+            if choice.get("finish_reason") != "stop":   # T3.4b diagnostic: the stop reason and the reply length only
+                raise ci.ChatError(f"The provider stopped with finish_reason {str(choice.get('finish_reason'))[:20]!r} after {len(str((choice.get('message') or {}).get('content') or ''))} reply characters.")
             return choice["message"]["content"]
         except HTTPError as error:
             raise ci.ChatError(f"The provider returned HTTP {error.code}.") from None
@@ -1097,15 +1099,18 @@ def link_support(by_chunk, card, cards, owner, names=None):
         "states_value_of": sv, "is_about": about, "unit_conflict": conflict, "chunks": list(by_chunk)}}
 
 
-def anchor_concepts(records, cards, structured, order, stats=None, excluded=()):
+def anchor_concepts(records, cards, structured, order, stats=None, excluded=(), foundation=None):
     """E20. Concepts from Output A, no model. Links are grouped by canonical definition. A definition bound to a
     structured concept adds its chunks to that concept (`origin: both`, structured label, definition and synonyms
     unchanged). A definition with no concept becomes a `document` concept named from the field's own label and
     description; it is `candidate` unless it has a proposed link and two business evidence chunks (`excluded` names
     the chunks of `extraction_only` sources). Each concept-to-definition link carries its evidence counts (see
-    `link_support`)."""
+    `link_support`). With the given foundation (V2_FOUNDATION) a definition with no structured concept is grouped by the
+    ontology relationship its field states, not by its column, so one relationship read from two tables is one concept."""
     structured = {s["id"]: s for s in structured}
-    owner = lambda card: card.get("concept") or card["id"]  # noqa: E731
+    states = (foundation.field_relationship if foundation is not None else {})
+    owner = lambda card: (card.get("concept") or states.get(f"{card.get('dataset')}.{card.get('name')}")  # noqa: E731
+                          or card["id"])
     groups = {}
     for r in usable_links(records):
         canonical = r.get("canonical_definition_id") or r["definition_id"]
@@ -1514,18 +1519,23 @@ def _output_a_stats(records):
 
 
 def build_anchored_catalog(dataset, chunks, records, workspace, chat, embedder, *, templated=(), now=None,
-                           actor=ACTOR, sample_seeds=VOTE_SEEDS, similarity=SIMILARITY, fraction=VOTE_FRACTION):
+                           actor=ACTOR, sample_seeds=VOTE_SEEDS, similarity=SIMILARITY, fraction=VOTE_FRACTION,
+                           previous=None, corrections=None):
     """Output B on Output A. `chunks` {chunk_id, text, title, source}; `records` the Output A records of the same
     chunks after the human-correction overlay, without Output C template links (`templated` names the sources they
-    cover). Anchored part, residual induction, constrained canonicalisation, vote, merge with structured concepts."""
+    cover). Anchored part, residual induction, constrained canonicalisation, vote, merge with structured concepts.
+    With V2_CONCEPT_GATES the document-only concepts are gated (`concept_gates`; `previous` records for expiry)."""
     started = time.time()
     cards, structured = load_cards(workspace), structured_concepts(workspace)
     chunk_ids = [c["chunk_id"] for c in chunks]
     order = _order(chunk_ids)
     excluded = _excluded_sources(workspace)
     stats, fates = {"output_a": _output_a_stats(records)}, {}
+    from .foundation import load as given_foundation
+    foundation = given_foundation(dataset)
     anchored = anchor_concepts(records, cards, structured, order, stats,
-                               excluded={c["chunk_id"] for c in chunks if c["source"] in excluded})
+                               excluded={c["chunk_id"] for c in chunks if c["source"] in excluded},
+                               foundation=foundation)
     residual, stats["residual_chunks"] = residual_chunks(chunks, records, templated, excluded)
     taken = {s["id"] for s in structured} | {c["id"] for c in anchored}
     canonical, full, samples, istats, votes = _induce_and_vote(
@@ -1542,8 +1552,21 @@ def build_anchored_catalog(dataset, chunks, records, workspace, chat, embedder, 
     about, quantified = about_definitions(records, cards), quantified_about(records, cards)
     stats["seconds"] = {"induction_and_canonicalise": round(induced_at - started, 1),
                         "merge_and_assemble": round(time.time() - induced_at, 1)}
-    return _assemble(dataset, chunks, records, anchored, canonical, matched, about, quantified, order, actor=actor,
-                     now=now, stats=stats, fates=fates, full=full, istats=istats, votes=votes, samples=samples)
+    result = _assemble(dataset, chunks, records, anchored, canonical, matched, about, quantified, order, actor=actor,
+                       now=now, stats=stats, fates=fates, full=full, istats=istats, votes=votes, samples=samples)
+    from . import concept_gates
+    if concept_gates.enabled():
+        result = concept_gates.apply(dataset, result, chunks, cards, foundation, previous)
+    return _with_ontology(result, dataset, workspace, chat, corrections)
+
+
+def _with_ontology(result, dataset, workspace, chat, corrections):
+    """T3.4: the ontology of the same version, as data only (off by default). `corrections`: the human corrections, so
+    that the stage sees which concepts are approved."""
+    if os.environ.get("V2_ONTOLOGY"):
+        from .ontology import attach_to_catalog
+        attach_to_catalog(result, dataset, yaml.safe_load(_model_path(workspace).read_text()), chat, os.environ, corrections)
+    return result
 
 
 def _flat(record):
@@ -1553,7 +1576,7 @@ def _flat(record):
 
 def update_anchored_catalog(dataset, previous, chunks, records, new_sources, workspace, chat, embedder, *,
                             templated=(), now=None, actor=ACTOR, sample_seeds=VOTE_SEEDS, similarity=SIMILARITY,
-                            fraction=VOTE_FRACTION):
+                            fraction=VOTE_FRACTION, corrections=None):
     """The next catalog version after new sources were ingested, without a full rebuild.
 
     `previous` are the records of the confirmed version, `chunks` and `records` cover every source (old and new),
@@ -1571,8 +1594,11 @@ def update_anchored_catalog(dataset, previous, chunks, records, new_sources, wor
     order = _order(chunk_ids)
     excluded = _excluded_sources(workspace)
     stats, fates = {"output_a": _output_a_stats(records), "incremental": {"new_sources": sorted(new_sources)}}, {}
+    from .foundation import load as given_foundation
+    foundation = given_foundation(dataset)
     anchored = anchor_concepts(records, cards, structured, order, stats,
-                               excluded={c["chunk_id"] for c in chunks if c["source"] in excluded})
+                               excluded={c["chunk_id"] for c in chunks if c["source"] in excluded},
+                               foundation=foundation)
     anchored_ids = {c["id"] for c in anchored}
     previous = [_flat(r) for r in previous]
     structured_ids = {s["id"] for s in structured}
@@ -1625,7 +1651,10 @@ def update_anchored_catalog(dataset, previous, chunks, records, new_sources, wor
                      "grain": c["grain"], "links": c["links"], "evidence": c["evidence"], "status": c["status"],
                      "actor": c.get("actor", actor), "time": c.get("time", now), "broad": False, "level": "coarse",
                      "parent": None} for c in kept]
-    return _reversion(dataset, result, records_kept, len(anchored))
+    result = _reversion(dataset, result, records_kept, len(anchored))
+    from . import concept_gates
+    result = concept_gates.apply(dataset, result, chunks, cards, foundation, previous) if concept_gates.enabled() else result
+    return _with_ontology(result, dataset, workspace, chat, corrections)
 
 
 def _reversion(dataset, result, inserted, at):
@@ -1783,6 +1812,10 @@ class Retrying:
                       file=sys.stderr, flush=True)
                 time.sleep(BACKOFF[attempt])
 
+    def forget(self, system, user):
+        """No cache to drop: the next `complete` asks the live model again, so an invalid reply can be retried."""
+        return True
+
 
 class _Locked:
     """An embedder whose calls run one at a time (its cache is saved after each call)."""
@@ -1878,7 +1911,7 @@ def run_anchored(dataset, *, offline=False, live_chat=None, live_embedder=None, 
             "model": model, "decision_model": decision_model,
             "live_calls": {"chat": induction_chat.calls + catalog_chat.calls, "new_vectors": len(embeddings) - vectors_before,
                            "interpreter": interpreter_chat.calls},
-            "_cache": cache, "_embeddings": embeddings, "_workspace": workspace, "_chunks": chunks,
+            "_cache": cache, "_embeddings": embeddings, "_workspace": workspace, "_chunks": chunks, "_records": records,
             "_interpretations": chat_cache}
 
 
@@ -1904,7 +1937,7 @@ def new_sources_since(previous, chunks):
     return added or None
 
 
-def build_from_links(dataset, chunks, records, chat, embedder, *, now=None, previous=None):
+def build_from_links(dataset, chunks, records, chat, embedder, *, now=None, previous=None, corrections=None):
     """The anchored catalog of chunks and Output A records already stored (the server's admin build).
     `chat` answers every task (an induction and decision router), `chunks` carry masked text. Nothing is written.
     With `previous` (the records of the confirmed version) and only new sources added, the next version is an
@@ -1914,8 +1947,9 @@ def build_from_links(dataset, chunks, records, chat, embedder, *, now=None, prev
     added = new_sources_since(previous, chunks)
     if added:
         return update_anchored_catalog(workspace["id"], previous, chunks, records, added, workspace, chat, embedder,
-                                       now=now)
-    return build_anchored_catalog(workspace["id"], chunks, records, workspace, chat, embedder, now=now)
+                                       now=now, corrections=corrections)
+    return build_anchored_catalog(workspace["id"], chunks, records, workspace, chat, embedder, now=now, previous=previous,
+                                  corrections=corrections)
 
 
 def _store_and_index(result, args):
@@ -2004,6 +2038,9 @@ def main(argv=None):
         catalog = mask_extracted(result["catalog"])
         (args.out_dir / f"{args.dataset}-catalog.json").write_text(
             json.dumps(catalog, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        if "gates" in catalog:   # V2_CONCEPT_GATES: the terms the foundation lacks, for its owner
+            from .concept_gates import write_owner_report
+            write_owner_report(args.out_dir, args.dataset, catalog)
         report = {k: v for k, v in result.items() if not k.startswith("_") and k not in ("export", "catalog")}
         report.update(catalog_stats=catalog["stats"], catalog_version=catalog["version"], fates=catalog["fates"],
                       votes=catalog["votes"], anchored_ids=catalog["anchored_ids"], stability=catalog.get("stability"))

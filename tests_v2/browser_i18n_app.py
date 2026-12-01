@@ -383,7 +383,7 @@ def run(base):
         expect(page.locator(".pf-form-rows")).to_be_visible(timeout=20000)
         page.locator(".pf-toolbar .pf-seg button").nth(1).click()
         expect(page.locator("[data-link]").first).to_be_visible(timeout=20000)
-        page.locator(".pf-actions button.small").first.click()
+        page.locator(".pf-actions button.small", has_text="编辑").first.click()     # Edit: a proposed link now shows Approve first
         check.snap("evidence link editor")
         page.locator(".pf-editor .pf-actions .secondary").click()
         page.locator(".pf-form-rows .pf-actions button").first.click()     # Preview rows
@@ -417,9 +417,9 @@ def run(base):
         page.locator(".pf-toolbar input[type=search]").fill("zzzz")
         check.snap("concepts filter, none match")
         page.locator(".pf-toolbar input[type=search]").fill("")
-        page.locator(".pf-toolbar select").select_option("candidate")
+        page.locator(".pf-toolbar select").first.select_option("candidate")     # Status; Entity type sits beside it since 28 Nov
         check.snap("concepts filter on")
-        page.locator(".pf-toolbar select").select_option("all")
+        page.locator(".pf-toolbar select").first.select_option("all")
         page.locator(".pf-toolbar .pf-seg button").nth(1).click()
         page.wait_for_timeout(800)
         check.snap("concepts graph")
@@ -474,7 +474,7 @@ def report(check):
 if __name__ == "__main__":
     port, state = free_port(), tempfile.mkdtemp(prefix="v2-i18n-app-")
     env = {k: v for k, v in os.environ.items() if k not in ("MISTRAL_API_KEY", "V2_ICEBERG_SETTINGS_DIR", "CDE_TOKEN")}
-    env["V2_PG_BIN"] = env.get("V2_PG_BIN", "")
+    assert env.get("V2_PG_BIN"), "set V2_PG_BIN to the PostgreSQL bin folder"
     process = subprocess.Popen([str(ROOT / ".venv-v2/bin/python"), "-B", "-m", "semantic_pipeline_v2.workspace_server",
                                 "--port", str(port), "--state-dir", state + "/state"],
                                cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

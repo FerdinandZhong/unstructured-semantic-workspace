@@ -1,0 +1,22 @@
+# One container, one replica: embedded PostgreSQL and a single state lock. Run from the repository root:
+#   docker compose -f deploy/docker/compose.yaml run --rm workspace prepare
+#   docker compose -f deploy/docker/compose.yaml up
+services:
+  workspace:
+    build:
+      context: ../..
+      dockerfile: deploy/docker/Dockerfile
+      target: standalone
+    image: v2-workspace:standalone
+    platform: linux/amd64
+    ports:
+      - "127.0.0.1:8137:8137"
+    environment:
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      V2_ALLOWED_HOSTS: localhost:8137,127.0.0.1:8137
+    volumes:
+      - workspace-state:/data/state
+    restart: unless-stopped
+    stop_grace_period: 30s   # PostgreSQL needs time for its fast stop
+volumes:
+  workspace-state:

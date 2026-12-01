@@ -12,12 +12,13 @@
 name: Semantic Workspace for Unstructured Data
 description: >-
   Maps unstructured documents onto a governed semantic layer: evidence links from passages to model definitions,
-  an anchored concept catalog, review and publish, and questions answered from SQL facts with cited evidence.
+  an anchored concept catalog, ontology files that add new entities and links beside the given ontology, review and
+  publish, and questions answered from SQL facts with cited evidence by an Ask agent loop.
   Ships two synthetic data sources, financial services and manufacturing (Microsoft AdventureWorks, MIT).
 author: Cloudera
 specification_version: 1.0
 prototype_version: 1.0
-date: "2026-11-23"
+date: "2026-11-30"
 
 environment_variables:
   MISTRAL_API_KEY:

@@ -80,3 +80,66 @@ def test_copy_app_skips_hidden_entries_and_keeps_downloaded_data(tmp_path):
     assert (app / "pkg" / "a.py").read_text() == "2"
     with pytest.raises(ValueError):
         launch.copy_app(repo, repo)
+
+
+# ---- version profile (task A4): the AMP runs v2.5 the way the demo runs it ----
+EXPECTED_KEYS = {
+    "V2_AMENDMENTS", "V2_ASK_AGENT", "V2_ASK_VERIFY", "V2_CONCEPT_GATES", "V2_DOC_CONCEPTS", "V2_FORM_FIELDS",
+    "V2_FOUNDATION", "V2_LINK_VERIFY", "V2_ONTOLOGY", "V2_PROSE_PASS", "V2_RECORD_KEYS", "V2_TURN_PASSAGES",
+    "V2_ZH_LINKING", "V2_ZH_SOURCES", "V2_DECISION_MODEL", "V2_SHORTLIST_MODEL"}
+
+
+def _run_script(monkeypatch, tmp_path, name, environ):
+    """Run main() of an AMP script with the process start faked; return the environment it hands to the child."""
+    script_spec = importlib.util.spec_from_file_location(f"amp_{name}", PATH.parent / f"{name}.py")
+    module = importlib.util.module_from_spec(script_spec)
+    monkeypatch.setenv("SEMANTIC_WORKSPACE_NO_MAIN", "1")
+    script_spec.loader.exec_module(module)
+    (tmp_path / "venv" / "bin").mkdir(parents=True)
+    (tmp_path / "venv" / "bin" / "python").write_text("")
+    seen = {}
+    monkeypatch.setattr(module.launch, "VENV", tmp_path / "venv")
+    monkeypatch.setattr(module.launch, "APP_DIR", tmp_path)
+    monkeypatch.setattr(module.launch, "probe_pg_bin", lambda python: tmp_path)
+    monkeypatch.setattr(module.launch, "missing_pg_tools", lambda bin_dir: [])
+    monkeypatch.setattr(module.subprocess, "run", lambda cmd, **kw: seen.update(kw) or type("R", (), {"returncode": 0})())
+    monkeypatch.setattr(module.os, "environ", environ)
+    assert module.main() == 0
+    return module.launch, seen["env"]
+
+
+def test_profile_has_the_demo_switches():
+    assert set(launch.V2_PROFILE) == EXPECTED_KEYS
+    assert launch.V2_PROFILE["V2_LINK_VERIFY"] == "flag"
+    assert launch.V2_PROFILE["V2_DECISION_MODEL"] == launch.V2_PROFILE["V2_SHORTLIST_MODEL"] == "mistral-medium-latest"
+
+
+def test_app_start_applies_the_profile(monkeypatch, tmp_path):
+    _, env = _run_script(monkeypatch, tmp_path, "start_app", {"PATH": "/bin"})
+    assert {k: env[k] for k in EXPECTED_KEYS} == launch.V2_PROFILE
+
+
+def test_environment_value_beats_the_profile(monkeypatch, tmp_path):
+    _, env = _run_script(monkeypatch, tmp_path, "start_app", {"V2_ASK_AGENT": "0", "V2_DECISION_MODEL": "m"})
+    assert env["V2_ASK_AGENT"] == "0" and env["V2_DECISION_MODEL"] == "m"
+    assert env["V2_ONTOLOGY"] == "1"
+
+
+def test_prepare_demo_applies_the_same_profile(monkeypatch, tmp_path):
+    monkeypatch.setenv("MISTRAL_API_KEY", "x")
+    module_launch, env = _run_script(monkeypatch, tmp_path, "prepare_demo", {"MISTRAL_API_KEY": "x"})
+    assert {k: env[k] for k in EXPECTED_KEYS} == launch.V2_PROFILE
+    start_launch, _ = _run_script(monkeypatch, tmp_path / "b", "start_app", {})
+    assert module_launch.V2_PROFILE is start_launch.V2_PROFILE   # one source of truth, loaded from the same file
+
+
+def test_profile_values_hold_no_host_path_or_secret():
+    for key, value in launch.V2_PROFILE.items():
+        assert not any(bad in value for bad in ("://", "/", ".com", "\\", "@")), key
+        assert not key.endswith(("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")), key   # V2_RECORD_KEYS is a switch, not a key
+        assert len(value) < 40 and not value.startswith(("sk-", "eyJ")), key
+
+
+def test_empty_environment_value_falls_back_to_the_profile():
+    env = launch.run_env({"V2_ASK_AGENT": "", "V2_ONTOLOGY": "0"})
+    assert env["V2_ASK_AGENT"] == "1" and env["V2_ONTOLOGY"] == "0"

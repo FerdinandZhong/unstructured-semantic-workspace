@@ -665,7 +665,7 @@ function mountMappingGraph(root) {
 
 function knowledgeNavigation() {
   const tabs = [
-    ['', 'Definition mappings'], ['ontology', 'Ontology'], ['talk', 'Talk to Data']
+    ['', 'Definition mappings'], ['ontology', 'Concept catalog'], ['talk', 'Talk to Data']
   ];
   return `<nav class="action-row" aria-label="${html(t('Knowledge views'))}">${tabs.map(([key, title]) => {
     const active = key === (['ontology', 'talk'].includes(locationView.detail) ? locationView.detail : '');
@@ -680,7 +680,7 @@ function renderKnowledge() {
       `<div id="knowledge-workspace-tools">${knowledgeNavigation()}</div>` + renderTalkToData(localRuntime);
   }
   return heading(stageTitle('knowledge'), t(ontology ? '{name} · Shared definitions' : '{name} · Evidence and semantic definitions', {name: dataset().name}), readOnly() ? '' : link(t('Next: {step} →', {step: html(stageTitle('review'))}), hash('review'), 'primary')) +
-    panel(t(ontology ? 'Domain ontology' : 'Evidence-to-definition mappings'), `<div id="knowledge-workspace-tools">${knowledgeNavigation()}
+    panel(t(ontology ? 'Concept catalog' : 'Evidence-to-definition mappings'), `<div id="knowledge-workspace-tools">${knowledgeNavigation()}
     ${ontology ? `<span class="small muted">${t('Definition metadata · Draft review')}</span>` : ''}</div>
     ${ontology && !readOnly() ? `<div id="catalog-build" class="catalog-build"><button type="button" data-build-preview>${t('Build concept catalog')}</button><div data-build-result role="status" aria-live="polite"></div></div>` : ''}
     ${ontology ? '' : `<form class="evidence-filters" id="graph-filters" role="search" aria-label="${html(t('Filter supporting passages'))}">

@@ -471,7 +471,7 @@ def test_finance_casa_transaction_count_on_2026_11_06(finance_pg):
     assert 0 < expected < whole_file, "the per-date reference must differ from the whole-file count"
     fact = query_metric(
         _finance_workspace(),
-        "What is the distinct transaction count on 2026-11-06?",
+        "What is the distinct CASA transaction count on 2026-11-06?",  # B8: generic wording now asks which count
         finance_pg,
     )
     assert fact is not None, "query_metric returned None for casa_transaction_count"
@@ -518,11 +518,15 @@ def test_finance_value_metric_without_currency_asks_for_one(finance_pg):
 
 
 def test_finance_large_casa_transaction_count_on_2026_11_06(finance_pg):
-    """large_casa_transaction_count on 2026-11-06 = 0 (no transactions > 50000)."""
+    """large_casa_transaction_count in SGD on 2026-11-06 = 0 (no transactions > 50000).
+
+    B2 (26 November 2026): the threshold is in one currency, so a question without one asks for it."""
     workspace = _finance_workspace()
+    with pytest.raises(ClarificationNeeded, match="Currency"):
+        query_metric(workspace, "What is the large CASA transaction count on 2026-11-06?", finance_pg)
     fact = query_metric(
         workspace,
-        "What is the large CASA transaction count on 2026-11-06?",
+        "What is the large CASA transaction count in SGD on 2026-11-06?",
         finance_pg,
     )
     assert fact is not None, "query_metric returned None for large_casa_transaction_count"

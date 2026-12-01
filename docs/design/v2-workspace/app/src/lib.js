@@ -99,6 +99,8 @@ export function allLinks(ctx) {
 }
 
 export const getCatalog = ctx => cached(ctx.dataset + ':catalog', () => ctx.request('/api/catalog?' + new URLSearchParams({dataset: ctx.dataset})));
+// The ontology of the catalog version: what the build added to the given ontology (forget(dataset + ':catalog') clears both).
+export const getCatalogOntology = ctx => cached(ctx.dataset + ':catalog-ontology', () => ctx.request('/api/catalog-ontology?' + new URLSearchParams({dataset: ctx.dataset})));
 export const getChunks = (ctx, sourceId) => cached(ctx.dataset + ':chunks:' + sourceId,
   () => ctx.request('/api/chunks?' + new URLSearchParams({dataset: ctx.dataset, sourceId})).then(result => result.chunks));
 

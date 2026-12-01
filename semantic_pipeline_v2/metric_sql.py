@@ -43,6 +43,7 @@ import io
 import json
 import logging
 import math
+import os
 import re
 from pathlib import Path
 from typing import Optional
@@ -763,14 +764,49 @@ def _mistral_plan(
 # ---------------------------------------------------------------------------
 
 def _model_columns(metric_defs: list[dict]) -> dict[str, set[str]]:
-    """{table: {column}} in lower case, from the model's field definitions."""
+    """{table: {column}} in lower case, from the model's field definitions. A derived field (its expression is not
+    its own name, for example a CASE over another column) is not a physical column, so SQL never reads it."""
     out: dict[str, set[str]] = {}
     for m in metric_defs:
         if m.get("kind") == "field":
             parts = m.get("source_id", "").split("/")
+            dialects = m.get("expression")
+            if isinstance(dialects, list) and dialects and dialects[0].get("expression") != parts[-1]:
+                continue
             if len(parts) >= 4:
                 out.setdefault(parts[-2].lower(), set()).add(parts[-1].lower())
     return out
+
+
+def derived_fields_enabled() -> bool:
+    """V2_DERIVED_FIELDS (task T3.1d, off by default): a query may group by a derived field."""
+    return os.environ.get("V2_DERIVED_FIELDS", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+def _derived_key(table: str, column: str, metric_defs: list[dict]) -> Optional[str]:
+    """The ANSI expression of a derived field (`Table.Column`), its columns qualified by the table and in lower case;
+    None when the field is not derived. The model import already allows only an expression over its own table."""
+    import sqlglot
+    import sqlglot.expressions as sge
+    for m in metric_defs:
+        parts = m.get("source_id", "").split("/")
+        dialects = m.get("expression")
+        if m.get("kind") == "field" and len(parts) >= 4 and (parts[-2].lower(), parts[-1].lower()) == (table.lower(), column.lower()) \
+                and isinstance(dialects, list) and dialects and dialects[0].get("expression") != parts[-1]:
+            ansi = next((d["expression"] for d in dialects if d.get("dialect") == "ANSI_SQL"), None)
+            if not ansi:
+                return None
+            tree = sqlglot.parse_one(ansi)
+            for col in list(tree.find_all(sge.Column)):
+                col.set("this", sge.to_identifier(col.name.lower()))
+                col.set("table", sge.to_identifier(table.lower()))
+                if isinstance(col.parent, sge.If) and col.arg_key == "this":
+                    # ponytail: a bare flag as a condition reads true as 1, so a flag stored as 0/1 (the local projections
+                    # load it as NUMERIC) and a boolean column both work; a flag stored as 'Y'/'N' would need its own rule
+                    col.replace(sge.EQ(this=sge.Cast(this=col.copy(), to=sge.DataType.build("INT")),
+                                       expression=sge.Literal.number(1)))
+            return tree.sql()
+    return None
 
 
 def _declared_join(base: str, target: str, metric_defs: list[dict]) -> list[tuple[str, str]]:
@@ -891,16 +927,28 @@ def counts_distinct(metric_def: dict) -> bool:
     return bool(m) and m.group(1).lower() == str(_helios(metric_def.get("source_metadata") or {}).get("dataset") or "").lower()
 
 
+BUCKETS = ("month", "quarter", "year")
+MAX_GROUPS = 100          # the guard's LIMIT bound
+
+
 def _compile(
     metric_def: dict,
     plan: MetricPlan,
     dataset: str,
     metric_defs: Optional[list[dict]] = None,
     max_hops: int = 1,
+    group: Optional[tuple] = None,
+    order: Optional[str] = None,
+    limit: Optional[int] = None,
 ) -> tuple[str, set[str]]:
     """Compile a guarded SELECT. Returns (sql, tables the SQL may touch, lower case). A filter on another table joins
     through one declared relationship; with ``max_hops`` above 1 (the answer path) through one unique declared path
-    (``_declared_path``)."""
+    (``_declared_path``).
+
+    ``group`` (table, column, bucket or None) compiles the grouped form: the column (or its month, quarter or year as a
+    date) as ``group_key`` beside ``metric_value``, GROUP BY 1, ordered by the value (``order`` "desc" or "asc") or by
+    the key (``order`` None), LIMIT ``limit``. The group's table joins like a filter's, but never across a bridge: a
+    bridge would place one row in several groups."""
     ansi_expr = _get_ansi_expr(metric_def)
     if not ansi_expr:
         raise ValueError(f"No ANSI_SQL expression for metric {plan.metric!r}")
@@ -927,6 +975,13 @@ def _compile(
     joined: dict[str, tuple[str, list[tuple[str, str]]]] = {}     # table -> (table it joins from, column pairs)
     bridge = bool(_COUNT_DISTINCT.match(ansi_expr)) and _COUNT_DISTINCT.match(ansi_expr).group(1).lower() == base
     where_parts: list[str] = []
+
+    def join(target, crossing):
+        hops = (_declared_path(table, target, metric_defs, bridge=crossing) if max_hops > 1
+                else [(table, target, _declared_join(table, target, metric_defs))])
+        for frm, to, pairs in hops:
+            joined.setdefault(to.lower(), (frm.lower(), pairs))
+
     for f in plan.filters:
         parts = f.field.split(".")
         if len(parts) > 2 or not all(_IDENT.match(p) for p in parts):
@@ -937,10 +992,7 @@ def _compile(
         if columns and col not in columns.get(tbl, set()):
             raise ValueError(f"Filter field {f.field!r} is not a column of the model")
         if tbl != base and tbl not in joined:
-            hops = (_declared_path(table, parts[0], metric_defs, bridge=bridge) if max_hops > 1
-                    else [(table, parts[0], _declared_join(table, parts[0], metric_defs))])
-            for frm, to, pairs in hops:
-                joined.setdefault(to.lower(), (frm.lower(), pairs))
+            join(parts[0], bridge)
         ref = f"{tbl}.{col}"
         if plain_dates and f.field.lower() == time_field and f.value is not None:
             ref = f"CAST({ref} AS DATE)"      # a time field may hold time-of-day; a date means the whole day
@@ -950,15 +1002,33 @@ def _compile(
             safe = f.value.replace("'", "''")
             where_parts.append(f"{ref} {f.op} '{safe}'")
 
-    select = (f"SELECT ({expr[0]}) / NULLIF(({expr[1]}), 0) AS metric_value" if isinstance(expr, tuple)
-              else f"SELECT {expr} AS metric_value")
-    lines = [select, f"FROM {schema}.{base}"]
+    key = None
+    if group is not None:
+        gtable, gcolumn, bucket = group
+        if not _IDENT.match(gtable) or not _IDENT.match(gcolumn) or bucket not in (None, *BUCKETS) \
+                or order not in (None, "desc", "asc"):
+            raise ValueError("The grouping is not a column, a bucket and an order")
+        derived = _derived_key(gtable, gcolumn, metric_defs) if derived_fields_enabled() and bucket is None else None
+        if columns and gcolumn.lower() not in columns.get(gtable.lower(), set()) and derived is None:
+            raise ValueError(f"Group field {gtable}.{gcolumn} is not a column of the model")
+        if gtable.lower() != base and gtable.lower() not in joined:
+            join(gtable, False)
+        key = derived or f"{gtable.lower()}.{gcolumn.lower()}"
+        key = f"CAST(DATE_TRUNC('{bucket}', {key}) AS DATE)" if bucket else key
+    value = (f"({expr[0]}) / NULLIF(({expr[1]}), 0)" if isinstance(expr, tuple) else expr)
+    lines = [f"SELECT {key} AS group_key, {value} AS metric_value" if key else f"SELECT {value} AS metric_value",
+             f"FROM {schema}.{base}"]
     for tbl, (frm, pairs) in joined.items():
         on = " AND ".join(f"{frm}.{a.lower()} = {tbl}.{b.lower()}" for a, b in pairs)
         lines.append(f"JOIN {schema}.{tbl} ON {on}")
     if where_parts:
         lines.append("WHERE " + " AND ".join(where_parts))
-    lines.append(f"LIMIT {plan.limit}")
+    if key:
+        lines.append("GROUP BY 1")
+        lines.append(f"ORDER BY 2 {order.upper()} NULLS LAST" if order else "ORDER BY 1")
+        lines.append(f"LIMIT {min(int(limit or MAX_GROUPS), MAX_GROUPS)}")
+    else:
+        lines.append(f"LIMIT {plan.limit}")
     return "\n".join(lines), {base, *joined}
 
 
@@ -1008,11 +1078,13 @@ def _expressions(metric_def: dict, metric_defs: list[dict]) -> list[str]:
     return [ansi]
 
 
-def guard_limits_for(metric_def: dict, plan: MetricPlan, metric_defs: list[dict], tables: set[str]):
+def guard_limits_for(metric_def: dict, plan: MetricPlan, metric_defs: list[dict], tables: set[str], group=None,
+                     limit=None):
     """What the guard may allow for this plan: (columns per table, literals, function node names).
 
     Columns come from the model's fields. Literals come from the validated plan values, the model's own
-    metric expression and the limit. Function names come from the model's expression.
+    metric expression and the limit. Function names come from the model's expression. A ``group`` (see ``_compile``)
+    adds the positions of GROUP BY and ORDER BY, its limit and, for a bucket, DATE_TRUNC with its unit.
     """
     import sqlglot
     import sqlglot.expressions as sge
@@ -1028,6 +1100,17 @@ def guard_limits_for(metric_def: dict, plan: MetricPlan, metric_defs: list[dict]
     if len(_expressions(metric_def, metric_defs)) == 2:
         literals.add("0")       # the compiler's own NULLIF(denominator, 0)
         funcs.add("Nullif")
+    derived = _derived_key(group[0], group[1], metric_defs) if group is not None and derived_fields_enabled() else None
+    if derived:   # V2_DERIVED_FIELDS: the derived field's own literals and functions
+        tree = sqlglot.parse_one(derived)
+        literals |= {str(node.this) for node in tree.find_all(sge.Literal)}
+        funcs |= {type(node).__name__ for node in tree.find_all(sge.Func)
+                  if not isinstance(node, (sge.Anonymous, sge.Binary, sge.Unary))}
+    if group is not None:
+        literals |= {"1", "2", str(min(int(limit or MAX_GROUPS), MAX_GROUPS))}
+        if group[2]:
+            literals.add(group[2].upper())
+            funcs.add("DateTrunc")
     return columns, literals, funcs
 
 
@@ -1039,6 +1122,8 @@ def guard_sql(
     columns: Optional[dict] = None,
     literals: Optional[set] = None,
     funcs: Optional[set] = None,
+    grouped: bool = False,
+    derived: bool = False,
 ) -> None:
     """Validate compiled SQL by its content. Raises ValueError with a reason on any violation.
 
@@ -1048,6 +1133,10 @@ def guard_sql(
     comparisons of a column with a literal; JOIN ON only AND-ed column equalities; LIMIT <= 100.
     When given: ``columns`` ({table: columns}) restricts every column to the model's fields for the
     plan's tables, and ``literals`` restricts every literal to validated plan and model values.
+    ``grouped`` allows the one grouped shape the compiler writes and nothing else: ``group_key`` (a column, or
+    CAST(DATE_TRUNC(unit, column) AS DATE)) before ``metric_value``, GROUP BY 1, ORDER BY 1 or 2. ``derived``
+    (V2_DERIVED_FIELDS) also allows a CASE expression as ``group_key``; its columns, literals and functions are checked
+    like every other.
     """
     try:
         import sqlglot
@@ -1062,15 +1151,29 @@ def guard_sql(
 
     if stmt.args.get("with") or stmt.args.get("with_"):
         raise ValueError("SQL guard: WITH (CTE) is not allowed")
-    for key in ("group", "having", "order", "offset", "qualify", "distinct", "into", "locks", "windows"):
+    for key in ("having", "offset", "qualify", "distinct", "into", "locks", "windows") + (() if grouped else ("group", "order")):
         if stmt.args.get(key):
             raise ValueError(f"SQL guard: {key.upper()} is not allowed")
     for node in stmt.walk():
         if isinstance(node, (sge.Subquery, sge.Union, sge.Intersect, sge.Except)) or (
                 isinstance(node, sge.Select) and node is not stmt):
             raise ValueError("SQL guard: subqueries and set operations are not allowed")
-    if len(stmt.expressions) != 1 or not isinstance(stmt.expressions[0], sge.Alias) \
-            or stmt.expressions[0].alias != "metric_value":
+    projections = stmt.expressions
+    if grouped:
+        position = lambda n: isinstance(n, sge.Literal) and not n.is_string and str(n.this) in ("1", "2")  # noqa: E731
+        group = stmt.args.get("group")
+        order = stmt.args.get("order")
+        key = projections[0].this if projections and isinstance(projections[0], sge.Alias) else None
+        bucket = isinstance(key, sge.Cast) and isinstance(key.this, sge.DateTrunc) and isinstance(key.this.this, sge.Column)
+        if len(projections) != 2 or projections[0].alias != "group_key" or not (
+                isinstance(key, sge.Column) or bucket or derived and isinstance(key, sge.Case)):
+            raise ValueError("SQL guard: a grouped query projects group_key (a column) and metric_value")
+        if not group or len(group.expressions) != 1 or str(group.expressions[0].this) != "1" or not position(group.expressions[0]):
+            raise ValueError("SQL guard: a grouped query groups by its first projection only")
+        if order is not None and (len(order.expressions) != 1 or not position(order.expressions[0].this)):
+            raise ValueError("SQL guard: a grouped query orders by its key or its value only")
+        projections = projections[1:]
+    if len(projections) != 1 or not isinstance(projections[0], sge.Alias) or projections[0].alias != "metric_value":
         raise ValueError("SQL guard: exactly one projection named metric_value is required")
 
     allowed_lc = {t.lower() for t in allowed_tables}
@@ -1158,6 +1261,30 @@ def _run_sql(pg, sql: str) -> list[dict]:
     if not raw:
         return []
     return [{"metric_value": line.strip()} for line in raw.strip().splitlines()]
+
+
+def _run_groups(pg, sql: str, order: Optional[str]) -> list[tuple]:
+    """[(key as text or None, value)] of a guarded grouped query, in the query's own order (by the value, or by the key)."""
+    try:
+        raw = pg.sql("SET statement_timeout = '15s'; SET default_transaction_read_only = on; "
+                     f"SELECT COALESCE(json_agg(t), '[]') FROM ({sql}) t;")
+    except PilotDatabaseError as error:
+        raise MetricQueryError(str(error)) from error
+    out = []
+    for row in json.loads(raw or "[]"):
+        value = row.get("metric_value")
+        if isinstance(value, float) and value == int(value):
+            value = int(value)
+        elif isinstance(value, float):
+            value = round(value, 8)
+        key = row.get("group_key")
+        out.append((None if key is None else str(key)[:10] if _DATE_PAT.match(str(key)[:10]) else str(key), value))
+    # json_agg keeps the subquery's order in PostgreSQL; sorted again so the order never rests on that
+    if order:
+        out.sort(key=lambda r: (r[1] is None, -(r[1] or 0) if order == "desc" else (r[1] or 0)))
+    else:
+        out.sort(key=lambda r: (r[0] is None, r[0] or ""))
+    return out
 
 
 def _narrate(metric_def: dict, plan: MetricPlan, rows: list[dict]) -> str:
@@ -1285,16 +1412,18 @@ def query_metric(
 
 
 def compute_metric(workspace: dict, best_metric: dict, plan: MetricPlan, pg, metric_defs: Optional[list] = None,
-                   max_hops: int = 1) -> Optional[dict]:
+                   max_hops: int = 1, group: Optional[tuple] = None, order: Optional[str] = None,
+                   limit: Optional[int] = None) -> Optional[dict]:
     """Compile, guard and run one metric for a plan whose metric and filters are already chosen. None when the SQL
     cannot be compiled or guarded, or returns no row. Raises ClarificationNeeded (a join the model does not declare)
-    and SourceWithheld."""
+    and SourceWithheld. With ``group`` (see ``_compile``) the fact also holds ``rows`` [(key, value)] and its value is
+    the first row's."""
     dataset = workspace["id"]
     _, model_revision = _batch_and_revision(workspace)
     metric_defs = metric_defs if metric_defs is not None else _list_metric_defs(pg, dataset)
     _check_sources(workspace, _metric_tables(best_metric, metric_defs))
     try:
-        sql, tables = _compile(best_metric, plan, dataset, metric_defs, max_hops)
+        sql, tables = _compile(best_metric, plan, dataset, metric_defs, max_hops, group=group, order=order, limit=limit)
     except ClarificationNeeded:
         raise
     except ValueError:
@@ -1306,13 +1435,16 @@ def compute_metric(workspace: dict, best_metric: dict, plan: MetricPlan, pg, met
     schema = _dataset_schema(dataset)
 
     try:
-        columns, literals, funcs = guard_limits_for(best_metric, plan, metric_defs, tables)
-        guard_sql(sql, allowed_tables=tables, schema=schema, columns=columns, literals=literals, funcs=funcs)
+        columns, literals, funcs = guard_limits_for(best_metric, plan, metric_defs, tables, group=group, limit=limit)
+        guard_sql(sql, allowed_tables=tables, schema=schema, columns=columns, literals=literals, funcs=funcs,
+                  grouped=group is not None, derived=group is not None and derived_fields_enabled())
     except ValueError as exc:
         log.warning("metric_sql guard rejected SQL: %s", exc)
         return None
 
-    rows = _run_sql(pg, sql)
+    groups = _run_groups(pg, sql, order) if group is not None else None
+    rows = [{"metric_value": "" if groups[0][1] is None else str(groups[0][1])}] if groups else (
+        [] if group is not None else _run_sql(pg, sql))
     if not rows:
         return None
 
@@ -1335,13 +1467,14 @@ def compute_metric(workspace: dict, best_metric: dict, plan: MetricPlan, pg, met
         "summary": summary,
         "definitionId": best_metric.get("id"),
         "filters": [f.model_dump() for f in plan.filters],
+        **({"rows": groups} if group is not None else {}),
     }
 
 
 _MIDNIGHT = re.compile(r"^(\d{4}-\d{2}-\d{2}) 00:00:00(?:\.0+)?$")
 
 
-AGGREGATES = {"min": "MIN", "max": "MAX", "sum": "SUM", "count": "COUNT"}
+AGGREGATES = {"min": "MIN", "max": "MAX", "sum": "SUM", "count": "COUNT", "avg": "AVG"}
 
 
 def table_date_field(defs: list, table: str) -> tuple[Optional[str], list[str]]:
@@ -1401,7 +1534,8 @@ def rows_repeat(pg, dataset: str, table: str, key: Optional[str], batch: Optiona
 
 
 def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates: tuple = (), aggregate: Optional[str] = None,
-                period: Optional[tuple] = None, date_field: Optional[str] = None, max_hops: int = 1) -> Optional[dict]:
+                period: Optional[tuple] = None, date_field: Optional[str] = None, max_hops: int = 1,
+                group: Optional[tuple] = None, order: Optional[str] = None, limit: Optional[int] = None) -> Optional[dict]:
     """The one value a field holds in the rows the filters select, read by SQL through the same guard.
 
     The compiler runs MIN and MAX of the field. Equal values are the answer; different values raise
@@ -1410,7 +1544,9 @@ def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates
     ``filters`` may name columns of the field's table or of one table it joins to through a declared relationship,
     and may compare a measure (>, >=, <, <=).
 
-    ``aggregate`` (min, max, sum, count) returns that aggregate over the selected rows instead. Count counts the
+    ``group`` (see ``_compile``, with an ``aggregate``) returns the aggregate per group in ``rows`` [(key, value)].
+
+    ``aggregate`` (min, max, sum, count, avg) returns that aggregate over the selected rows instead. Count counts the
     matching rows by the table's identifier (its key), or the rows that hold the field when the table has no one-column
     key. ``period`` (from, to), inclusive, filters the date field. A sum or count over a snapshot table whose records
     repeat across snapshot dates needs one date; over an event table whose rows do not repeat, any period is allowed.
@@ -1425,7 +1561,7 @@ def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates
     meta = {f["source_id"].split("/")[-1]: f for f in defs
             if f.get("kind") == "field" and f["source_id"].split("/")[-2] == table}
     batch, revision = _batch_and_revision(workspace)
-    if aggregate is not None and aggregate not in AGGREGATES:
+    if aggregate is not None and aggregate not in AGGREGATES or (group is not None and aggregate is None):
         raise ValueError(f"{aggregate!r} is not an aggregate")
     if len(dates) > 1 and period is None:
         raise ClarificationNeeded("date", "", set(), message="Give one date, and name the date field when the table has several.")
@@ -1451,7 +1587,7 @@ def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates
     if aggregate in ("sum", "count") and snapshot_table and not one_snapshot and rows_repeat(pg, dataset, table, key, batch):
         raise ClarificationNeeded("date", "", set(), message=(
             f"{table} holds the same records on each business snapshot date, so a {aggregate} needs one date. "
-            "Give it as YYYY-MM-DD."))
+            "Choose one of the dates the data holds."))
     if batch and "sourcebatch" in columns.get(table.lower(), set()):
         plan_filters.append(Filter(field="SourceBatch", op="=", value=batch))
     plan = MetricPlan(metric=column, filters=plan_filters)
@@ -1460,11 +1596,20 @@ def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates
         body = (f"COUNT(DISTINCT {table}.{key})" if key else f"COUNT({table}.{column})") if fn == "COUNT" else f"{fn}({table}.{column})"
         synthetic = {"expression": [{"dialect": "ANSI_SQL", "expression": body}],
                      "source_metadata": {"custom_extensions": [{"vendor_name": "HELIOS", "data": {"dataset": table}}]}}
-        sql, tables = _compile(synthetic, plan, dataset, defs, max_hops)
+        sql, tables = _compile(synthetic, plan, dataset, defs, max_hops, group=group, order=order, limit=limit)
         _check_sources(workspace, tables)
-        limits = guard_limits_for(synthetic, plan, defs, tables)
+        limits = guard_limits_for(synthetic, plan, defs, tables, group=group, limit=limit)
         guard_sql(sql, allowed_tables=tables, schema=_dataset_schema(dataset),
-                  columns=limits[0], literals=limits[1], funcs=limits[2])
+                  columns=limits[0], literals=limits[1], funcs=limits[2], grouped=group is not None)
+        if group is not None:
+            groups = _run_groups(pg, sql, order)
+            if not groups:
+                return None
+            label = (fdef.get("label") or column) + f" ({aggregate})"
+            return {"label": label, "value": groups[0][1], "aggregate": aggregate, "sql": sql, "rows": groups,
+                    "batchHash": _latest_batch_hash(pg, dataset, table), "modelRevision": revision,
+                    "summary": f"{label}: {len(groups)} groups.", "definitionId": field_id,
+                    "filters": [f.model_dump() for f in plan_filters], "kind": "field"}
         rows = _run_sql(pg, sql)
         if not rows:
             return None

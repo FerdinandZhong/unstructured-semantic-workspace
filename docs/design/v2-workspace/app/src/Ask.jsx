@@ -7,7 +7,7 @@ import {allLinks, buildModel, shortSource, humanize, serverText, t, withLang} fr
 import {Tag, Elapsed, Seg} from './ui.jsx';
 import Flow from './Flow.jsx';
 import {SemanticContext, SemanticCard, WriteCard, ConnectionsPanel, useConnections, icebergReadyOf} from './AskTools.jsx';
-import {ProgressPanel, InlineSteps} from './AskProgress.jsx';
+import {ProgressPanel, InlineSteps, StepRail} from './AskProgress.jsx';
 
 const STATE = {answered: ['Answered', 'green'], refused: ['Not answered', 'red'], clarify: ['Needs clarification', 'amber']};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -49,10 +49,11 @@ function measureName(model, fact) {
   return def?.label || humanize(fact.label);
 }
 
-// "Business date = 5 Nov 2026 · Transaction currency = SGD"
-function filterText(model, fact) {
+// "Business date = 5 Nov 2026 · Transaction currency = SGD". `assumed`: the filters the system added (a default date),
+// shown apart from what the question asked, never among them.
+function filterText(model, fact, assumed = false) {
   const base = model.defs.get(fact.definition)?.table;
-  return Object.entries(fact.filters || {}).filter(([key]) => key !== 'aggregate').map(([key, value]) => {
+  return Object.entries(fact.filters || {}).filter(([key]) => key !== 'aggregate' && (key in (fact.assumed || {})) === assumed).map(([key, value]) => {
     const [left, right] = key.includes('.') ? key.split('.') : [null, key];
     const table = left ? tableOf(model, left) : base;
     const field = table?.fields.find(item => item.column.toLowerCase() === right.toLowerCase());
@@ -69,11 +70,15 @@ function filterText(model, fact) {
 
 // ---------------------------------------------------------------- answer view
 
+// A long text value (a survey in XML) would fill the card; its full text stays in the tooltip.
+const FactValue = ({text}) => text.length <= 60 ? <strong>{text}</strong> : <strong className="pf-fact-long" title={text}>{text.slice(0, 60)}…</strong>;
+
 function Facts({facts, model}) {
   if (!facts.length) return <p className="pf-muted">{t('No database fact was needed or found.')}</p>;
   return <ul className="pf-facts">{facts.map((fact, index) => <li key={index} data-fact>
-    <div className="pf-fact-head"><span>{measureName(model, fact)}</span><strong>{fmtValue(fact.value)}</strong></div>
+    <div className="pf-fact-head"><span>{measureName(model, fact)}</span><FactValue text={String(fmtValue(fact.value))} /></div>
     {filterText(model, fact) && <p className="pf-muted">{t('Filters: {text}', {text: filterText(model, fact)})}</p>}
+    {filterText(model, fact, true) && <p className="pf-muted" data-assumed-filter>{t('Assumed: {text}', {text: filterText(model, fact, true)})}</p>}
   </li>)}</ul>;
 }
 
@@ -88,6 +93,7 @@ function Passages({citations, ctx}) {
 }
 
 function sideName(model, answer, side) {
+  if (side?.label) return side.label === 'total' ? t('Total') : side.label;     // a part of a change or a share
   const from = String(side?.from ?? '');
   if (from === 'fact') return answer.facts?.[0] ? measureTitle(model, answer.facts[0]) : t('Database fact');
   if (/^V\d+$/.test(from)) return answer.plan?.evidence?.[Number(from.slice(1)) - 1]?.need || t('Value from a document');
@@ -101,7 +107,19 @@ function Comparison({value, model, answer}) {
   const side = item => item && typeof item === 'object' ? fmtValue(item.value) : show(item);
   return <section className="pf-card pf-comparison" data-comparison><h3>{t('Comparison computed by code')}</h3>
     <p>{side(value.left)} <b>{show(value.op)}</b> {side(value.right)} → <strong>{fmtValue(value.value)}</strong></p>
-    {value.left?.from && <p className="pf-muted">{sideName(model, answer, value.left)} {show(value.op)} {sideName(model, answer, value.right)}</p>}</section>;
+    {value.left?.from && <p className="pf-muted">{sideName(model, answer, value.left)} {show(value.op)} {sideName(model, answer, value.right)}</p>}
+    {value.difference !== undefined && <p className="pf-muted" data-change>{t('Change: {difference} ({percent})', {difference: fmtValue(value.difference),
+      percent: value.percent === null || value.percent === undefined ? '–' : fmtValue(value.percent) + '%'})}</p>}</section>;
+}
+
+// A grouped or ranked answer: the rows the guarded query returned (at most 20; the server says when it cut the list).
+function Groups({groups}) {
+  if (!groups?.rows?.length) return null;
+  return <section className="pf-card" data-groups><h3>{t('Value per {by}', {by: groups.by})}</h3>
+    <div className="pf-table-wrap"><table className="pf-result"><thead><tr><th>{groups.by}</th><th className="num">{t('Value')}</th></tr></thead>
+      <tbody>{groups.rows.map((row, index) => <tr key={index} data-group-row><td>{row.label}</td>
+        <td className="num">{fmtValue(row.value)}</td></tr>)}</tbody></table></div>
+    {groups.cut && <p className="pf-muted" data-groups-cut>{t('Only the first {n} groups are shown.', {n: groups.rows.length})}</p>}</section>;
 }
 
 // ---------------------------------------------------------------- table and chart view
@@ -136,7 +154,8 @@ function ResultTable({ctx, model, facts}) {
         const aggregate = fact.filters?.aggregate;
         const rows = [<tr key={index} data-result-row>
           <td>{measureName(model, fact)}{aggregate && <> <Tag>{AGG[aggregate] ? t(AGG[aggregate]) : aggregate}</Tag></>}</td>
-          <td>{filterText(model, fact) || <span className="pf-muted">{t('none')}</span>}</td>
+          <td>{filterText(model, fact) || <span className="pf-muted">{t('none')}</span>}
+            {filterText(model, fact, true) && <div className="pf-muted" data-assumed-filter>{t('Assumed: {text}', {text: filterText(model, fact, true)})}</div>}</td>
           <td className="num" data-value><strong>{fmtValue(fact.value)}</strong></td>
           <td>{fact.sql && <button type="button" className="pf-linkish" aria-expanded={sql === index} onClick={() => setSql(sql === index ? -1 : index)}>SQL</button>}</td></tr>];
         if (sql === index) rows.push(<tr key={index + 's'}><td colSpan={4}><pre className="pf-sql">{fact.sql}</pre></td></tr>);
@@ -188,7 +207,7 @@ function Chart({ctx, model, answer}) {
   const numeric = comparison && comparison.op !== 'all' && [comparison.left?.value, comparison.right?.value].every(isNumber);
   const [state, setState] = useState(null);
   useEffect(() => {
-    if (numeric || !fact) return;
+    if (numeric || !fact || answer.groups) return;
     let live = true;
     detail(ctx, fact.detail.id, 'series').then(data => live && setState({data}), error => live && setState({error: error.message}));
     return () => { live = false; };
@@ -199,6 +218,11 @@ function Chart({ctx, model, answer}) {
     return <figure className="pf-figure" data-chart-kind="comparison">
       <Bars points={points} yLabel={t('Value')} xLabel={t('The two values compared')} between={show(comparison.op)} />
       <figcaption>{t('The two values the comparison uses, {left} {op} {right}, gives {value}.', {left: fmtValue(comparison.left.value), op: show(comparison.op), right: fmtValue(comparison.right.value), value: fmtValue(comparison.value)})} {t('The comparison is computed by code.')}</figcaption></figure>;
+  }
+  if (answer.groups?.rows?.length) {
+    const points = answer.groups.rows.map(row => ({key: row.label, label: clip(row.label, 16), value: Number(row.value) || 0, answered: true}));
+    return <figure className="pf-figure" data-chart-kind="groups">
+      <Bars points={points} yLabel={fact ? clip(measureTitle(model, fact), 34) : t('Value')} xLabel={answer.groups.by} /></figure>;
   }
   if (!fact) return null;
   if (state?.error) return <p className="pf-error" role="alert">{t('The chart could not be read: {error}', {error: serverText(state.error)})}</p>;
@@ -391,10 +415,14 @@ function AnswerCard({ctx, model, text, answer, trace, onAsk, icebergReady, onOpe
         {answer.status !== 'answered' ? <p className={'pf-refusal ' + answer.status} data-refusal>{serverText(answer.reason || answer.summary || answer.error)}</p>
           : <div className="pf-verdict">
             {concluded && <p className="pf-conclusion"><span className="pf-eyebrow">{t('Conclusion')}</span>
-              <strong>{currencyOf(answer) ? currencyOf(answer) + ' ' : ''}{fmtValue(answer.conclusion)}</strong></p>}
+              <strong>{currencyOf(answer) ? currencyOf(answer) + ' ' : ''}{typeof answer.conclusion === 'string' && !ISO.test(answer.conclusion.slice(0, 10))
+                ? serverText(answer.conclusion) : fmtValue(answer.conclusion)}</strong></p>}
             {answer.summary && <p className="pf-prose">{summaryText(answer)}</p>}</div>}
         {(answer.caveats || []).map(caveat => <p key={caveat} className="pf-muted" data-caveat>{serverText(caveat)}</p>)}
+        {answer.assumed?.length > 0 && <section className="pf-assumed" aria-label={t('Assumed')} data-assumed><h3>{t('Assumed')}</h3>
+          {answer.assumed.map(item => <p key={item} className="pf-muted">{serverText(item)}</p>)}</section>}
         {answer.status !== 'answered' && <Hints answer={answer} past={past} onAsk={onAsk} />}
+        <Groups groups={answer.groups} />
         <Comparison value={answer.comparison} model={model} answer={answer} />
         {(answer.status === 'answered' || answer.facts?.length > 0 || answer.citations?.length > 0) && <div className="pf-two">
           <section aria-label={t('Facts from the database')}><h3>{t('Facts from the database')}</h3><Facts facts={answer.facts || []} model={model} />
@@ -442,12 +470,12 @@ function ToolCard({ctx, model, turn, icebergReady, onClose, onDone, onOpenSteps}
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
 
 // Polls the server's record of one running request about once a second; stops when `stop()` is called.
-function pollProgress(ctx, id, onSteps) {
+function pollProgress(ctx, id, onProgress) {
   let stopped = false, timer = null;
   const tick = async () => {
     try {
       const response = await fetch('/api/ask/progress?' + new URLSearchParams({id, dataset: ctx.dataset}));
-      if (response.ok && !stopped) onSteps((await response.json()).steps);
+      if (response.ok && !stopped) onProgress(await response.json());     // {steps, done, toolCalls, maxSteps, lastStep, recent, earlier}
     } catch { /* the next tick tries again; the reply carries the full trace */ }
     if (!stopped) timer = setTimeout(tick, 1000);
   };
@@ -505,8 +533,10 @@ function historyOf(turns) {
     const source = reply.tool === 'write' && result.source ? [result.source.kind, result.source.sourceId || ''].join(' ').trim() : '';
     // `understood`: the full request the server read for this turn, so a later follow-up builds on it, not on the typed text
     const understood = result.questionStandalone || reply.questionStandalone || result.questionEnglish || reply.questionEnglish;
+    // `cited`: the sources this turn's answer cited, so "save that call" can name the one file the chat cited
+    const cited = [...new Set((result.citations || []).map(c => String(c.source)))].slice(0, 4);
     return {text: cut(text), ...(understood ? {understood: cut(understood)} : {}), status,
-      ...(said ? {said: cut(said)} : {}), ...(source ? {source: cut(source)} : {})};
+      ...(said ? {said: cut(said)} : {}), ...(source ? {source: cut(source)} : {}), ...(cited.length ? {cited} : {})};
   });
 }
 
@@ -556,7 +586,7 @@ export default function Ask({ctx}) {
   useEffect(() => () => stopPolling.current(), []);
   useEffect(() => { setHead(document.querySelector('.pagehead')); }, []);
   useEffect(() => { thread.current?.lastElementChild?.scrollIntoView?.({block: 'start'}); }, [turns.length]);
-  useEffect(() => { if (pending) thread.current?.lastElementChild?.scrollIntoView?.({block: 'end'}); }, [Boolean(pending), live?.length]);
+  useEffect(() => { if (pending) thread.current?.lastElementChild?.scrollIntoView?.({block: 'end'}); }, [Boolean(pending), live?.steps?.length, live?.toolCalls]);
   // below 1100 px only one side area is open at a time, so the thread is never squeezed
   const toggleHistory = open => { setShowHistory(open); if (open && !roomy()) setSide(null); };
   const openSteps = (title, steps) => { if (!steps?.length) return; setSide({title, steps}); if (!roomy()) setShowHistory(false); };
@@ -580,14 +610,17 @@ export default function Ask({ctx}) {
   async function ask(text, options) {
     if (!text || pending) return;
     const id = requestId(), history = historyOf(turns);
+    // the reply to a clarification names the run the server stored for it, so the run continues (plan A7)
+    const last = turns.at(-1)?.reply, conversation = last?.tool === 'answer' && last.result?.status === 'clarify' ? last.result.conversation : null;
     // a clicked choice in Chinese: its translated label is the bubble; the reply says the English it asked
     const shown = options?.label && window.V2I18n?.lang && window.V2I18n.lang !== 'en' ? serverText(options.label) : text;
-    setQuestion(''); setPending({text: shown, since: Date.now()}); setError(''); setLive([]);
+    setQuestion(''); setPending({text: shown, since: Date.now()}); setError(''); setLive({steps: []});
     if (!current) setCurrent(requestId());
     stopPolling.current = pollProgress(ctx, id, setLive);
     try {
       const response = await fetch('/api/ask', withLang({method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({dataset: ctx.dataset, text, context, requestId: id, ...(history.length ? {history} : {}),
+          ...(conversation ? {conversation} : {}),
           ...(options?.hint ? {hint: true} : {}), ...(options?.hint && options.definition ? {definition: options.definition} : {})})}));
       let reply = await response.json().catch(() => ({}));
       if (response.status === 404 && !reply.tool) {     // a server without the router: the answer route alone
@@ -641,11 +674,14 @@ export default function Ask({ctx}) {
           })}
           {pending && <div className="pf-turn" data-pending-turn>
             <h3 className="pf-user-bubble" data-user-bubble>{pending.text}</h3>
-            <div className="pf-reply pending"><InlineSteps model={model} steps={live || []} live />
-              <p className="pf-muted pf-elapsed-line"><Elapsed since={pending.since} /> {t('since the question was sent')}</p></div></div>}
+            <div className="pf-reply pending"><InlineSteps model={model} steps={live?.steps || []} live recent={live?.recent} earlier={live?.earlier} />
+              <div className="pf-muted pf-elapsed-line">
+                {live?.toolCalls > 0 && <span className="pf-rail-group"><StepRail count={live.toolCalls} max={live.maxSteps} />
+                  <span className="pf-rail-count" data-step-count>{t('step {count} of {max}', {count: live.toolCalls, max: live.maxSteps})}</span></span>}
+                <span><Elapsed since={pending.since} /> {t('since the question was sent')}</span></div></div></div>}
         </div>
         <form className="pf-composer" onSubmit={submit}>
-          {pending && <p className="pf-sr" role="status">{serverText(live?.find(step => step.state === 'running')?.title) || t('Sending the request')}</p>}
+          {pending && <p className="pf-sr" role="status">{serverText(live?.steps?.find(step => step.state === 'running')?.title) || t('Sending the request')}</p>}
           {error && <p className="pf-error" role="alert">{serverText(error)}</p>}
           <div className="pf-composer-bar"><label htmlFor="pf-question" className="pf-sr">{t('Question')}</label>
             <textarea id="pf-question" rows={2} maxLength={2000} value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={keys}

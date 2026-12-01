@@ -1,0 +1,899 @@
+# Manufacturing reference ontology (task T3.1). Hand-written review candidate, not an approved model.
+# It describes business concepts, relationships and rules only. It names no table.
+# Table fields are bound in manufacturing_model.mapping.yaml (OSSIE mapping document).
+# Document passages are bound in manufacturing_evidence.mapping.yaml (our extension, not OSSIE).
+# Data: the synthetic Microsoft AdventureWorks sample and the synthetic demo contracts.
+# The source records no currency. Contract samples state USD; the tables do not.
+# Built-in value types used without a declaration: String, Integer, Decimal, Boolean, Date.
+# The official validator (task T3.2) must confirm that Date is a built-in name.
+version: "0.2.0.dev0"
+name: manufacturing_ontology
+description: >-
+  Manufacturing business concepts of the AdventureWorks demo. Products, customers, vendors,
+  sales orders, purchase orders, work orders, and the contracts that govern them.
+ai_context:
+  instructions: >-
+    Totals and counts come from the tables through the model mapping. Contract terms
+    (warranty period, inspection period, payment term, delivery deadline, stated unit price,
+    stated total) come only from approved document passages through the evidence mapping.
+    A contract value is never replaced by a table value, and a table value is never replaced
+    by a contract value. Show both when the question compares them.
+    A question that names a contract (document id such as MFG-ZH-01, or a contract number)
+    is scoped to that contract. Do not borrow a term from another contract.
+    An amendment states new values for lines of the contract it amends. The amendment with the
+    latest effective date wins (stated in MFG-ZH-05: 两者不一致的，以本补充协议为准).
+    Customers are identified by CustomerID or AccountNumber. Only reseller customers have a name
+    (the store name). Store names are not unique. Individual customers' person names are personal
+    data and are not modelled. A question about a customer name therefore checks ResellerStore.name
+    and says that individual customers carry no name in this data.
+    A threshold in a question (for example "more than 100 units") is a query condition on the
+    named relationship. It is not an ontology rule. Only rules written as derived_by are certified.
+    回答中文问题时，先用下列中文说法解析概念、关系和取值；解析不了的词不得静默忽略。
+  # Keys are concept names. Lists hold English and Simplified Chinese wording.
+  concept_synonyms:
+    Product: [product, item, part, SKU, 产品, 商品, 标的物, 零部件, 加工物]
+    ProductModel: [product model, model, 产品型号系列, 车型]
+    Customer: [customer, customer account, buyer, 客户, 买受人, 买方, 甲方（买方）, 定作人]
+    ResellerStore: [reseller, reseller store, store, 经销商, 门店客户]
+    Vendor: [vendor, supplier, 供应商, 供应方, 乙方（供应方）]
+    VendorProduct: [vendor product terms, supply terms, 供货条件]
+    SalesOrder: [sales order, SO, customer order, 销售订单, 订单]
+    SalesOrderLine: [sales order line, order line, line item, 销售订单行, 订单明细]
+    LateSalesOrder: [late order, order shipped late, 逾期发货订单, 延迟发货订单]
+    PurchaseOrder: [purchase order, PO, 采购订单, 采购单]
+    PurchaseOrderLine: [purchase order line, PO line, 采购订单行, 采购明细]
+    WorkOrder: [work order, production order, 生产工单, 工单]
+    Contract: [contract, agreement, amendment, 合同, 协议, 买卖合同, 加工合同, 框架协议, 补充协议, 质量保证及验收协议]
+    ContractLine: [contract line, contract item, 标的物表, 合同明细, 合同行]
+    SalesChannel: [sales channel, channel, 销售渠道, 渠道]
+    Color: [color, colour, 颜色]
+    Category: [product category, category, 产品类别, 品类]
+    ShipMethod: [ship method, shipping method, carrier, 发运方式, 运输方式, 承运方式]
+    WorkOrderStep: [work order step, routing step, operation, 工序, 工艺步骤]
+    WorkCentre: [work centre, work center, location, 工作中心, 生产地点]
+    ScrapReason: [scrap reason, 报废原因]
+  # Keys are Concept.relationship.
+  relationship_synonyms:
+    Product.number: [product number, part number, model number, specification, 规格型号, 型号, 产品编号]
+    Product.name: [product name, 产品名称, 名称, 零部件名称, 加工物名称]
+    Product.color: [color, 颜色]
+    Product.list_price: [list price, catalogue price, 目录价, 标价]
+    Product.standard_cost: [standard cost, 标准成本]
+    Product.days_to_manufacture: [days to manufacture, manufacturing lead time, build time, 制造天数, 生产周期]
+    Product.in_category: [category, 类别, 品类]
+    Customer.account_number: [account number, customer number, 客户编号]
+    Customer.via_store: [store, reseller, 门店]
+    ResellerStore.name: [customer name, store name, 客户名称, 门店名称, 买受人名称]
+    Vendor.name: [vendor name, supplier name, 供应商名称]
+    Vendor.account_number: [vendor account number, supplier number, 供应商编号]
+    Vendor.credit_rating: [credit rating, 信用等级]
+    VendorProduct.average_lead_time: [lead time, average lead time, 交货周期, 标准交货周期]
+    VendorProduct.min_order_quantity: [minimum order quantity, MOQ, 最小订购量]
+    SalesOrder.number: [sales order number, SO number, 销售订单号]
+    SalesOrder.placed_by: [customer of the order, ordered by, 下单客户]
+    SalesOrder.order_date: [order date, 订单日期, 下单日期]
+    SalesOrder.due_date: [due date, promised date, 到期日, 应交货日期]
+    SalesOrder.ship_date: [ship date, shipped on, 发货日期]
+    SalesOrder.in_year: [year, 年份, 年度]
+    SalesOrder.subtotal: [order subtotal, subtotal, 小计, 订单金额（不含税运费）]
+    SalesOrder.total_due: [order total, total due, 订单总额, 应付总额]
+    SalesOrder.customer_po_reference: [customer PO number, customer purchase order number, 买受人采购单号, 采购单号]
+    SalesOrder.through: [channel, 渠道]
+    SalesOrderLine.quantity: [quantity, units sold, units ordered, ordered quantity, 数量, 销量, 订购数量]
+    SalesOrderLine.unit_price: [unit price, selling price, 单价, 成交价]
+    SalesOrderLine.discount: [discount, line discount, 折扣]
+    SalesOrderLine.line_total: [line total, line amount, 金额, 行金额]
+    PurchaseOrder.from_vendor: [vendor of the order, 供应商]
+    PurchaseOrder.order_date: [purchase order date, 采购日期]
+    PurchaseOrder.total_due: [purchase order total, PO total, 采购订单总额]
+    PurchaseOrderLine.quantity: [purchased quantity, PO quantity, 采购数量]
+    PurchaseOrderLine.unit_price: [purchase price, 采购单价]
+    PurchaseOrderLine.line_total: [purchase line total, 采购行金额]
+    PurchaseOrderLine.received_quantity: [received quantity, 到货数量, 收货数量]
+    PurchaseOrderLine.rejected_quantity: [rejected quantity, 不合格数量, 拒收数量]
+    PurchaseOrderLine.stocked_quantity: [stocked quantity, accepted quantity, 入库数量]
+    WorkOrder.requested_quantity: [requested quantity, quantity to build, 计划生产数量]
+    WorkOrder.scrapped_quantity: [scrapped quantity, scrap, 报废数量]
+    WorkOrder.start_date: [work order start date, 开工日期]
+    Contract.document: [document, document id, 文件编号]
+    Contract.contract_number: [contract number, agreement number, 合同编号, 协议编号]
+    Contract.with_customer: [buyer, customer party, 买受人, 甲方, 定作人]
+    Contract.with_vendor: [supplier party, 供应方, 乙方]
+    Contract.signing_date: [signing date, date signed, 签订日期, 签订时间]
+    Contract.effective_date: [effective date, 生效日期]
+    Contract.total_amount: [contract total, total price, total amount, 合同总额, 合计金额, 总额, 价格总额]
+    Contract.warranty_period: [warranty, warranty period, warranty duration, 质量保证期, 质保期, 质量负责期限]
+    Contract.inspection_period: [inspection period, 检验期限]
+    Contract.payment_term: [payment term, payment period, 付款期限]
+    Contract.covers_order: [sales order of the contract, 对应订单]
+    Contract.amends: [amends, amendment of, 原合同, 变更]
+    ContractLine.of_product: [product of the line, 标的物, 产品]
+    ContractLine.quantity: [contract quantity, 数量]
+    ContractLine.unit_price: [contract unit price, agreed unit price, 单价, 协议单价]
+    ContractLine.line_amount: [line amount, 金额, 该项总额]
+    ContractLine.delivery_deadline: [delivery deadline, delivery date, 交货期限, 交货时间]
+    ContractLine.minimum_annual_quantity: [minimum purchase commitment, minimum annual quantity, 年度最低采购量, 最低采购量]
+    ContractLine.lead_time: [promised lead time, 标准交货周期]
+    SalesOrder.tax: [tax, tax amount, 税额, 税金]
+    SalesOrder.freight: [freight, shipping cost, 运费]
+    SalesOrder.ship_method: [ship method, shipping method, 发运方式, 运输方式]
+    SalesOrder.account_number: [order account number, customer account number on the order, 订单客户编号]
+    PurchaseOrder.subtotal: [purchase order subtotal, 采购订单小计]
+    PurchaseOrder.tax: [purchase order tax, 采购税额, 税额]
+    PurchaseOrder.freight: [purchase order freight, 采购运费, 运费]
+    PurchaseOrder.ship_date: [purchase ship date, 采购发运日期, 发货日期]
+    PurchaseOrder.ship_method: [ship method, shipping method, 发运方式, 运输方式]
+    PurchaseOrder.document_number: [purchase order number, PO number, 采购订单号, 采购单号]
+    ShipMethod.name: [ship method name, 发运方式名称]
+    WorkOrderStep.work_centre: [work centre, work center, 工作中心]
+    WorkOrderStep.scheduled_start_date: [scheduled start date, 计划开始日期]
+    WorkOrderStep.scheduled_end_date: [scheduled end date, 计划结束日期]
+    WorkOrderStep.actual_start_date: [actual start date, 实际开始日期]
+    WorkOrderStep.actual_end_date: [actual end date, 实际结束日期]
+    WorkOrderStep.actual_hours: [actual hours, resource hours, 实际工时]
+    WorkOrderStep.planned_cost: [planned cost, 计划成本]
+    WorkOrderStep.actual_cost: [actual cost, 实际成本]
+    WorkCentre.name: [work centre name, 工作中心名称]
+    WorkOrder.stocked_quantity: [stocked quantity, quantity put into stock, 入库数量]
+    WorkOrder.due_date: [work order due date, 工单到期日, 应完工日期]
+    WorkOrder.scrap_reason: [scrap reason, reason for scrap, 报废原因]
+    ScrapReason.name: [scrap reason name, 报废原因名称]
+    VendorProduct.last_receipt_cost: [last receipt cost, last received cost, 最近入库成本, 最近收货成本]
+    VendorProduct.maximum_order_quantity: [maximum order quantity, MaxOrderQty, 最大订购量]
+  # Keys are value types; inner keys are the values the model mapping produces.
+  value_synonyms:
+    SalesChannel:
+      online: [online, web, 线上, 网上订单]
+      reseller: [reseller, sales person, 经销商, 线下]
+    Color:
+      Black: [black, 黑色, 黑]
+      Blue: [blue, 蓝色, 蓝]
+      Grey: [grey, gray, 灰色]
+      Multi: [multi, multicolour, 多色]
+      Red: [red, 红色, 红]
+      Silver: [silver, 银色]
+      Silver/Black: [silver and black, 银黑色]
+      White: [white, 白色]
+      Yellow: [yellow, 黄色, 黄]
+    Category:
+      Bikes: [bikes, bicycles, 自行车, 整车]
+      Components: [components, 零部件, 组件]
+      Clothing: [clothing, 服装]
+      Accessories: [accessories, 配件]
+ontology:
+  # ---------- value types ----------
+  - concept: ProductNr
+    type: ValueType
+    extends: [Integer]
+    requires: ["ProductNr > 0"]
+  - concept: ProductNumber
+    type: ValueType
+    description: Product number such as BK-T79Y-46. Contracts call it 规格型号.
+    extends: [String]
+  - concept: ProductModelNr
+    type: ValueType
+    extends: [Integer]
+  - concept: CustomerNr
+    type: ValueType
+    extends: [Integer]
+    requires: ["CustomerNr > 0"]
+  - concept: AccountNumber
+    type: ValueType
+    description: Account number such as AW00029863. Contracts call it 客户编号 or 供应商编号.
+    extends: [String]
+  - concept: BusinessEntityNr
+    type: ValueType
+    description: Shared party key of stores and vendors.
+    extends: [Integer]
+  - concept: SalesOrderNr
+    type: ValueType
+    extends: [Integer]
+  - concept: SalesOrderNumber
+    type: ValueType
+    description: Sales order number such as SO57159.
+    extends: [String]
+  - concept: OrderLineNr
+    type: ValueType
+    description: Key of one order line. Unique across all orders of its kind.
+    extends: [Integer]
+  - concept: PurchaseOrderNr
+    type: ValueType
+    extends: [Integer]
+  - concept: WorkOrderNr
+    type: ValueType
+    extends: [Integer]
+  - concept: DocumentId
+    type: ValueType
+    description: Identifier of a document in the library, such as MFG-ZH-01 or MFG-005.
+    extends: [String]
+  - concept: ContractNumber
+    type: ValueType
+    description: Number printed on a contract, such as SC-ZH-2024-057159. Not every contract has one.
+    extends: [String]
+  - concept: LineNr
+    type: ValueType
+    description: Row number of a contract line (序号). Unique within one contract only.
+    extends: [Integer]
+    requires: ["LineNr > 0"]
+  - concept: ShipMethodNr
+    type: ValueType
+    extends: [Integer]
+  - concept: WorkCentreNr
+    type: ValueType
+    description: Key of a work centre (production location).
+    extends: [Integer]
+  - concept: ScrapReasonNr
+    type: ValueType
+    extends: [Integer]
+  - concept: OperationSequenceNr
+    type: ValueType
+    description: Position of a step in the routing of one work order and product.
+    extends: [Integer]
+  - concept: PurchaseOrderNumber
+    type: ValueType
+    description: The purchase order number as written on documents, a prefix plus the purchase order id, such as PO12345. No table column holds it; it is derived from PurchaseOrderNr and is not mapped.
+    extends: [String]
+  - concept: HourCount
+    type: ValueType
+    description: A period stated in hours.
+    extends: [Decimal]
+    requires: ["HourCount >= 0"]
+  - concept: Quantity
+    type: ValueType
+    description: A count of units. The tables record no unit of measure for order quantities.
+    extends: [Decimal]
+    requires: ["Quantity >= 0"]
+  - concept: Amount
+    type: ValueType
+    description: A money amount. The tables record no currency.
+    extends: [Decimal]
+  - concept: Price
+    type: ValueType
+    description: A money amount for one unit. The tables record no currency.
+    extends: [Decimal]
+    requires: ["Price >= 0"]
+  - concept: DiscountRate
+    type: ValueType
+    description: Line discount as a fraction of the unit price.
+    extends: [Decimal]
+    requires: ["DiscountRate >= 0 AND DiscountRate <= 1"]
+  - concept: BusinessDate
+    type: ValueType
+    description: A business date. Never an audit timestamp such as ModifiedDate.
+    extends: [Date]
+  - concept: Year
+    type: ValueType
+    extends: [Integer]
+  - concept: MonthCount
+    type: ValueType
+    description: A period stated in months.
+    extends: [Integer]
+    requires: ["MonthCount >= 0"]
+  - concept: DayCount
+    type: ValueType
+    description: A period stated in days.
+    extends: [Integer]
+    requires: ["DayCount >= 0"]
+  - concept: CreditRating
+    type: ValueType
+    description: Vendor credit rating on a five-step scale, 1 is the best.
+    extends: [Integer]
+    requires: ["CreditRating >= 1 AND CreditRating <= 5"]
+  - concept: SalesChannel
+    type: ValueType
+    extends: [String]
+    requires: ["SalesChannel == 'online' OR SalesChannel == 'reseller'"]
+  - concept: Color
+    type: ValueType
+    extends: [String]
+  - concept: Category
+    type: ValueType
+    description: Top-level product category. Four exist.
+    extends: [String]
+
+  # ---------- products ----------
+  - concept: Product
+    type: EntityType
+    description: An item the company sells or uses to make what it sells.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: ProductNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{Product} is identified by {ProductNr}"]
+      - name: number
+        description: Alternate key. Contracts identify products by it (规格型号).
+        roles: [{ concept: ProductNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{Product} has product number {ProductNumber}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} is named {String}"]
+      - name: color
+        roles: [{ concept: Color }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} has color {Color}"]
+      - name: list_price
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} has list price {Price}"]
+      - name: standard_cost
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} has standard cost {Price}"]
+      - name: days_to_manufacture
+        roles: [{ concept: DayCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} takes {DayCount} days to manufacture"]
+      - name: of_model
+        roles: [{ concept: ProductModel }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} is a variant of {ProductModel}"]
+      - name: in_category
+        roles: [{ concept: Category }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Product} is in category {Category}"]
+  - concept: ProductModel
+    type: EntityType
+    description: A group of product variants that differ by size or color.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: ProductModelNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{ProductModel} is identified by {ProductModelNr}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ProductModel} is named {String}"]
+
+  # ---------- parties ----------
+  - concept: Customer
+    type: EntityType
+    description: A customer account that sales orders are placed against. An individual or a reseller store.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: CustomerNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{Customer} is identified by {CustomerNr}"]
+      - name: account_number
+        description: Alternate key. Contracts state it as 客户编号.
+        roles: [{ concept: AccountNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{Customer} has account number {AccountNumber}"]
+      - name: via_store
+        description: Only reseller accounts have a store. Individual accounts have none.
+        roles: [{ concept: ResellerStore }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} buys as {ResellerStore}"]
+  - concept: ResellerStore
+    type: EntityType
+    description: A business customer that resells the company's products. Its name is the customer name.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: BusinessEntityNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{ResellerStore} is identified by {BusinessEntityNr}"]
+      - name: name
+        description: Not unique. Two names occur twice in the data.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ResellerStore} is named {String}"]
+  - concept: Vendor
+    type: EntityType
+    description: A company the company buys parts or goods from.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: BusinessEntityNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{Vendor} is identified by {BusinessEntityNr}"]
+      - name: account_number
+        description: Alternate key. Contracts state it as 供应商编号.
+        roles: [{ concept: AccountNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{Vendor} has account number {AccountNumber}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Vendor} is named {String}"]
+      - name: credit_rating
+        roles: [{ concept: CreditRating }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Vendor} has credit rating {CreditRating}"]
+  - concept: VendorProduct
+    type: EntityType
+    description: The supply terms recorded for one vendor and one product.
+    identify_by: [vendor, product]
+    relationships:
+      - name: vendor
+        roles: [{ concept: Vendor }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} is offered by {Vendor}"]
+      - name: product
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} is for {Product}"]
+      - name: average_lead_time
+        description: Recorded average days from order placement to receipt. Not a promise.
+        roles: [{ concept: DayCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} has an average lead time of {DayCount} days"]
+      - name: standard_price
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} has standard price {Price}"]
+      - name: min_order_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} has minimum order quantity {Quantity}"]
+      - name: last_receipt_cost
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} was last received at cost {Price}"]
+      - name: maximum_order_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{VendorProduct} has maximum order quantity {Quantity}"]
+
+  # ---------- sales ----------
+  - concept: SalesOrder
+    type: EntityType
+    description: A sales order placed by a customer.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: SalesOrderNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{SalesOrder} is identified by {SalesOrderNr}"]
+      - name: number
+        roles: [{ concept: SalesOrderNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{SalesOrder} has number {SalesOrderNumber}"]
+      - name: placed_by
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is placed by {Customer}"]
+      - name: order_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is ordered on {BusinessDate}"]
+      - name: in_year
+        description: Calendar year of the order date. Period questions about sales use it.
+        roles: [{ concept: Year }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is ordered in {Year}"]
+      - name: due_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is due on {BusinessDate}"]
+      - name: ship_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is shipped on {BusinessDate}"]
+      - name: subtotal
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} has subtotal {Amount}"]
+      - name: total_due
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        # Source: AdventureWorks computed column TotalDue (SubTotal + TaxAmt + Freight). Not certified by a business owner.
+        derived_by: ["Amount == SalesOrder.subtotal + SalesOrder.tax + SalesOrder.freight"]
+        verbalizes: ["{SalesOrder} has total due {Amount}"]
+      - name: tax
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} has tax {Amount}"]
+      - name: freight
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} has freight {Amount}"]
+      - name: customer_po_reference
+        description: The customer's own purchase order number. Unique where present. Contracts state it as 采购单号.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} carries customer reference {String}"]
+      - name: ship_method
+        roles: [{ concept: ShipMethod }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is shipped by {ShipMethod}"]
+      - name: account_number
+        description: The customer account number as recorded on the order.
+        roles: [{ concept: AccountNumber }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} has account number {AccountNumber}"]
+      - name: through
+        roles: [{ concept: SalesChannel }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrder} is placed through {SalesChannel}"]
+  - concept: LateSalesOrder
+    type: EntityType
+    description: A sales order shipped after its due date.
+    extends: [SalesOrder]
+    # Source: model metric late_dispatch_orders (ShipDate > DueDate). Authored demo model, not certified by a business owner.
+    derived_by: ["SalesOrder.ship_date > SalesOrder.due_date"]
+  - concept: SalesOrderLine
+    type: EntityType
+    description: One product sold on a sales order.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: OrderLineNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{SalesOrderLine} is identified by {OrderLineNr}"]
+      - name: in_order
+        roles: [{ concept: SalesOrder }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrderLine} belongs to {SalesOrder}"]
+      - name: of_product
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrderLine} sells {Product}"]
+      - name: quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrderLine} orders {Quantity} units"]
+      - name: unit_price
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrderLine} has unit price {Price}"]
+      - name: discount
+        roles: [{ concept: DiscountRate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{SalesOrderLine} has discount {DiscountRate}"]
+      - name: line_total
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        # Source: AdventureWorks computed column LineTotal (overlay description of Sales_SalesOrderDetail.LineTotal).
+        derived_by: ["Amount == SalesOrderLine.unit_price * (1 - SalesOrderLine.discount) * SalesOrderLine.quantity"]
+        verbalizes: ["{SalesOrderLine} has line total {Amount}"]
+
+  # ---------- purchasing ----------
+  - concept: PurchaseOrder
+    type: EntityType
+    description: An order placed with a vendor.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: PurchaseOrderNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{PurchaseOrder} is identified by {PurchaseOrderNr}"]
+      - name: from_vendor
+        roles: [{ concept: Vendor }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} is placed with {Vendor}"]
+      - name: order_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} is ordered on {BusinessDate}"]
+      - name: in_year
+        roles: [{ concept: Year }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} is ordered in {Year}"]
+      - name: document_number
+        description: The purchase order number written with a prefix and the id. Not stored in a column.
+        roles: [{ concept: PurchaseOrderNumber }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} has document number {PurchaseOrderNumber}"]
+      - name: subtotal
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} has subtotal {Amount}"]
+      - name: tax
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} has tax {Amount}"]
+      - name: freight
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} has freight {Amount}"]
+      - name: ship_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} is shipped on {BusinessDate}"]
+      - name: ship_method
+        roles: [{ concept: ShipMethod }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrder} is shipped by {ShipMethod}"]
+      - name: total_due
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        # Source: AdventureWorks computed column TotalDue (SubTotal + TaxAmt + Freight). Not certified by a business owner.
+        derived_by: ["Amount == PurchaseOrder.subtotal + PurchaseOrder.tax + PurchaseOrder.freight"]
+        verbalizes: ["{PurchaseOrder} has total due {Amount}"]
+  - concept: PurchaseOrderLine
+    type: EntityType
+    description: One product ordered on a purchase order.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: OrderLineNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{PurchaseOrderLine} is identified by {OrderLineNr}"]
+      - name: in_order
+        roles: [{ concept: PurchaseOrder }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} belongs to {PurchaseOrder}"]
+      - name: of_product
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} buys {Product}"]
+      - name: quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} orders {Quantity} units"]
+      - name: unit_price
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} has unit price {Price}"]
+      - name: line_total
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        # Source: AdventureWorks computed column LineTotal (overlay description of Purchasing_PurchaseOrderDetail.LineTotal).
+        derived_by: ["Amount == PurchaseOrderLine.quantity * PurchaseOrderLine.unit_price"]
+        verbalizes: ["{PurchaseOrderLine} has line total {Amount}"]
+      - name: due_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} is expected on {BusinessDate}"]
+      - name: received_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} received {Quantity} units"]
+      - name: rejected_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{PurchaseOrderLine} rejected {Quantity} units"]
+      - name: stocked_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        # Source: AdventureWorks computed column StockedQty (overlay description of Purchasing_PurchaseOrderDetail.StockedQty).
+        derived_by: ["Quantity == PurchaseOrderLine.received_quantity - PurchaseOrderLine.rejected_quantity"]
+        verbalizes: ["{PurchaseOrderLine} stocked {Quantity} units"]
+
+  # ---------- production ----------
+  - concept: WorkOrder
+    type: EntityType
+    description: A production order to build a quantity of one product.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: WorkOrderNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{WorkOrder} is identified by {WorkOrderNr}"]
+      - name: builds
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} builds {Product}"]
+      - name: requested_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} requests {Quantity} units"]
+      - name: scrapped_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} scrapped {Quantity} units"]
+      - name: start_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} starts on {BusinessDate}"]
+      - name: end_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} ends on {BusinessDate}"]
+      - name: stocked_quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} stocked {Quantity} units"]
+      - name: due_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} is due on {BusinessDate}"]
+      - name: scrap_reason
+        description: Reason for the scrapped units. Empty when nothing was scrapped.
+        roles: [{ concept: ScrapReason }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrder} is scrapped because of {ScrapReason}"]
+
+  - concept: ShipMethod
+    type: EntityType
+    description: A way of shipping goods, used on sales and purchase orders.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: ShipMethodNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{ShipMethod} is identified by {ShipMethodNr}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ShipMethod} is named {String}"]
+  - concept: WorkCentre
+    type: EntityType
+    description: A production location where work order steps are done.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: WorkCentreNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{WorkCentre} is identified by {WorkCentreNr}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkCentre} is named {String}"]
+  - concept: ScrapReason
+    type: EntityType
+    description: A reason why produced units are scrapped.
+    identify_by: [nr]
+    relationships:
+      - name: nr
+        roles: [{ concept: ScrapReasonNr }]
+        multiplicity: OneToOne
+        verbalizes: ["{ScrapReason} is identified by {ScrapReasonNr}"]
+      - name: name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ScrapReason} is named {String}"]
+  - concept: WorkOrderStep
+    type: EntityType
+    description: One routing step of a work order for one product, done at one work centre.
+    identify_by: [work_order, product, sequence]
+    relationships:
+      - name: work_order
+        roles: [{ concept: WorkOrder }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} belongs to {WorkOrder}"]
+      - name: product
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} is for {Product}"]
+      - name: sequence
+        roles: [{ concept: OperationSequenceNr }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} is step {OperationSequenceNr}"]
+      - name: work_centre
+        roles: [{ concept: WorkCentre }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} is done at {WorkCentre}"]
+      - name: scheduled_start_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} is scheduled to start on {BusinessDate}"]
+      - name: scheduled_end_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} is scheduled to end on {BusinessDate}"]
+      - name: actual_start_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} actually started on {BusinessDate}"]
+      - name: actual_end_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} actually ended on {BusinessDate}"]
+      - name: actual_hours
+        roles: [{ concept: HourCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} took {HourCount} hours"]
+      - name: planned_cost
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} has planned cost {Amount}"]
+      - name: actual_cost
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{WorkOrderStep} has actual cost {Amount}"]
+
+  # ---------- contracts (document-only facts) ----------
+  - concept: Contract
+    type: EntityType
+    description: >-
+      A contract, agreement or amendment held as a document. Sales contracts, processing contracts,
+      framework agreements, quality agreements and amendments are all contracts here.
+      Its terms exist only in the document; no table holds them.
+    identify_by: [document]
+    relationships:
+      - name: document
+        description: The library document that holds the contract. Every contract has one.
+        roles: [{ concept: DocumentId }]
+        multiplicity: OneToOne
+        verbalizes: ["{Contract} is held in document {DocumentId}"]
+      - name: contract_number
+        description: Printed contract number. Optional.
+        roles: [{ concept: ContractNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{Contract} has contract number {ContractNumber}"]
+      - name: with_customer
+        description: The customer who buys from the company (买受人, 甲方（买方）, 定作人).
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} is made with customer {Customer}"]
+      - name: with_vendor
+        description: The vendor who supplies the company (乙方（供应方）).
+        roles: [{ concept: Vendor }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} is made with vendor {Vendor}"]
+      - name: covers_order
+        description: The sales order the contract documents. Stated through the customer PO reference.
+        roles: [{ concept: SalesOrder }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} covers {SalesOrder}"]
+      - name: amends
+        roles: [{ concept: Contract }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} amends {Contract}"]
+      - name: signing_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} is signed on {BusinessDate}"]
+      - name: effective_date
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} takes effect on {BusinessDate}"]
+      - name: total_amount
+        description: The total the contract states (合同总额, 合计金额). A stated value, not a sum computed by us.
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} states a total of {Amount}"]
+      - name: warranty_period
+        description: Months of quality guarantee (质量保证期, 质量负责期限). Applies to every line of the contract.
+        roles: [{ concept: MonthCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} gives a warranty of {MonthCount} months"]
+      - name: inspection_period
+        description: Days the buyer has to inspect received goods (检验期限).
+        roles: [{ concept: DayCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} allows {DayCount} days for inspection"]
+      - name: payment_term
+        description: Days within which payment is due (付款期限).
+        roles: [{ concept: DayCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Contract} requires payment within {DayCount} days"]
+  - concept: ContractLine
+    type: EntityType
+    description: One row of the item table of a contract (标的物表, 第二条 table). It names one product.
+    identify_by: [in_contract, line_nr]
+    relationships:
+      - name: in_contract
+        roles: [{ concept: Contract }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} belongs to {Contract}"]
+      - name: line_nr
+        roles: [{ concept: LineNr }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} is row {LineNr}"]
+      - name: of_product
+        roles: [{ concept: Product }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} is for {Product}"]
+      - name: quantity
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} states quantity {Quantity}"]
+      - name: unit_price
+        roles: [{ concept: Price }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} states unit price {Price}"]
+      - name: line_amount
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} states amount {Amount}"]
+      - name: delivery_deadline
+        roles: [{ concept: BusinessDate }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} must be delivered by {BusinessDate}"]
+      - name: minimum_annual_quantity
+        description: Minimum quantity the customer commits to order in a calendar year (年度最低采购量).
+        roles: [{ concept: Quantity }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} commits to at least {Quantity} units a year"]
+      - name: lead_time
+        description: Lead time the vendor promises for the line's product (标准交货周期). A promise, not the recorded average.
+        roles: [{ concept: DayCount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ContractLine} promises delivery within {DayCount} days"]

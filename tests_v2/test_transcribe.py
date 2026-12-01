@@ -100,6 +100,25 @@ def test_provider_error_is_sanitized_and_never_a_transcript():
     assert error.value.status == 502 and secret not in str(error.value)
 
 
+def test_au_a3_only_a_server_fault_says_try_again_a_client_error_says_what_failed():
+    """Review I1 (28 November): a 400 for a file that is not real audio fails every time, so it must not say "try
+    again". A 5xx says "try again"; a 4xx says what failed. Every message reads in Chinese too."""
+    temporary = "Mistral transcription had a temporary problem. Try again."    # the OCR pattern (review M2, 27 November)
+    refused = "Mistral could not transcribe this audio."
+    expected = {500: temporary, 502: temporary, 503: temporary, 504: temporary,
+                400: refused, 422: refused, 418: refused, 404: refused,
+                401: "Mistral rejected the server credential.", 403: "Mistral denied the transcription request.",
+                413: "Mistral rejected the audio size.", 429: "Mistral transcription rate limit reached."}
+    chinese = (Path(__file__).resolve().parents[1] / "docs/design/v2-workspace/i18n/zh-CN.server.js").read_text()
+    for code, text in expected.items():
+        mistral, _ = client(HTTPError("u", code, "private provider detail", {}, None))
+        with pytest.raises(ocr.OcrError) as error:
+            mistral.process("a.mp3", "audio/mpeg", b"x")
+        assert (code, error.value.status, str(error.value)) == (code, 502, text)
+        assert json.dumps(text) + ": " in chinese, text
+    assert json.dumps("Mistral transcription connection failed or timed out.") + ": " in chinese
+
+
 def test_video_without_ffmpeg_is_refused_clearly(monkeypatch):
     mistral, transport = client()
     monkeypatch.setattr(transcribe.shutil, "which", lambda name: None)

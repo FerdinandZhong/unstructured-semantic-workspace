@@ -35,7 +35,7 @@ def main():
     command = launch.prepare_command(python, launch.STATE_DIR, launch.hold_outs(os.environ))
     print("Running:", " ".join(command), flush=True)
     return subprocess.run(command, cwd=launch.APP_DIR,
-                          env=launch.clean_env(os.environ, V2_PG_BIN=pg_bin)).returncode
+                          env=launch.run_env(os.environ, V2_PG_BIN=pg_bin)).returncode
 
 
 if not os.environ.get("SEMANTIC_WORKSPACE_NO_MAIN"):

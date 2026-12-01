@@ -427,6 +427,11 @@ class MappedEvidence:
             self._table.merge_insert("key").when_matched_update_all().when_not_matched_insert_all().execute([row])
         return result
 
+    def remove(self, source_id):
+        """Every stored revision of one source."""
+        with self._lock:
+            self._table.delete(f"payload LIKE '%\"sourceId\": {json.dumps(source_id)}%'")
+
     def _visible_key(self, workspace, principal, source_id):
         if workspace["id"] not in principal["datasets"] or source_id in principal["withheld"]:
             return None

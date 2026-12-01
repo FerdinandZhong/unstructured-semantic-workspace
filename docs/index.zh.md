@@ -55,7 +55,7 @@ Text-to-SQL 工具和仪表板都建立在这一层之上。
 
 ![系统概览：构建阶段、提问阶段和一个问题](assets/overview.png)
 
-*系统概览。(a) 构建阶段把来源变成证据链接和概念目录。(b) 提问阶段把每个请求路由到四个固定工具之一。右栏跟随一个问题，直到带引用的回答。*
+*系统概览。(a) 构建阶段把来源变成证据链接和概念目录。(b) 提问阶段把每个请求路由到一个工具；回答先走单计划路径，必要时回退到代理循环。右栏跟随一个问题，直到带引用的回答。*
 
 ### 构建阶段
 
@@ -66,7 +66,7 @@ Text-to-SQL 工具和仪表板都建立在这一层之上。
 
 ### 提问阶段
 
-每个请求进入四个工具之一：回答问题、解释术语、写入表，或列出连接。
+每个请求进入四个工具之一：回答问题、解释术语、写入表，或列出连接。回答工具先走单计划路径；若无最终答案，由最多 30 步的代理循环接手，并显示实时动作日志。
 工具由代码规则选择。只有当一条操作请求的措辞让规则无法补全时，才由模型协助。
 
 - **回答是计算出来的，不是生成出来的。** 受防护的 SQL 编译器计算每个数字。模型负责规划查询和读取条款中的值。
@@ -135,5 +135,5 @@ Text-to-SQL 工具和仪表板都建立在这一层之上。
 **深入了解**
 
 - [评估](evaluation.md)：实测结果及各自的适用范围。
-- 工作论文 *Mapping Unstructured Documents onto a Governed Semantic Layer: Evidence Links and an Anchored Concept Catalog*：
+- 工作论文 *Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer*（2026 年 11 月 29 日）：
   [`docs/paper/main.pdf`](https://github.com/FerdinandZhong/unstructured-semantic-workspace/blob/main/docs/paper/main.pdf)。

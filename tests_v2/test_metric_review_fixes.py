@@ -156,10 +156,9 @@ def test_work_orders_is_not_answered_with_sales_orders():
 
 
 def test_loan_value_is_not_answered_with_casa_value():
-    with pytest.raises(ClarificationNeeded) as caught:
-        _pick_metric("loan transaction value 2026-11-06 SGD", FIN_DEFS)
-    assert "loan" in str(caught.value).lower()
-    assert "CASA transaction value" in str(caught.value)
+    # T3.1c (26 November 2026) added loan_transaction_value; before it, this question had to clarify.
+    picked, _ = _pick_metric("loan transaction value 2026-11-06 SGD", FIN_DEFS)
+    assert _metric_name(picked) == "loan_transaction_value"
 
 
 def test_a_noun_the_model_names_but_the_metric_does_not_is_refused():

@@ -6,6 +6,7 @@ import json
 import re
 from secrets import token_urlsafe
 
+from .uploads import DDL as UPLOADS
 from .workspace import scoped
 
 
@@ -19,8 +20,8 @@ ACCOUNTS = (
     ("manufacturing_restricted", "Manufacturing restricted reader", "restricted", ("manufacturing",)),
 )
 RESTRICTIONS = {
-    "finance_restricted": ("financial-services", ("jade-adverse-media", "cleaned_audio", "jade_call")),
-    "manufacturing_restricted": ("manufacturing", ("MFG-003", "MFG-007")),
+    "finance_restricted": ("financial-services", ("jade-adverse-media", "cleaned_audio", "jade_call", "cleaned_pdf_3", "cleaned_pdf_4", "cleaned_pdf_5")),
+    "manufacturing_restricted": ("manufacturing", ("MFG-003", "MFG-007", *(f"MFG-ZH-0{n}" for n in range(1, 7)))),
 }
 CONFIGURE = ["upload", "process", "review", "publish", "build_graph", "build_ontology"]
 
@@ -46,6 +47,7 @@ def initialize_access(database):
         );
         COMMIT;
     """)
+    database.sql(UPLOADS)
     for user_id, display_name, role, datasets in ACCOUNTS:
         denied = []
         if user_id in RESTRICTIONS:
@@ -66,6 +68,12 @@ def initialize_access(database):
             CROSS JOIN jsonb_array_elements_text(:'denied'::jsonb) AS source_id;
         """, user_id=user_id, display_name=display_name, role=role,
                      datasets=json.dumps(datasets), denied=json.dumps(denied))
+        # a start with longer lists adds the missing rows of an existing account; it never deletes one
+        database.sql("""
+            INSERT INTO v2_demo_restrictions
+            SELECT :'user_id', source_id FROM jsonb_array_elements_text(:'denied'::jsonb) AS source_id
+            ON CONFLICT DO NOTHING;
+        """, user_id=user_id, denied=json.dumps(denied))
 
 
 _USERS = """
@@ -73,7 +81,11 @@ SELECT jsonb_build_object('id', u.id, 'displayName', u.display_name, 'role', u.r
     'datasets', COALESCE((SELECT jsonb_agg(g.dataset ORDER BY g.dataset)
         FROM v2_demo_grants g WHERE g.user_id = u.id), '[]'::jsonb),
     'withheld', COALESCE((SELECT jsonb_agg(r.source_id)
-        FROM v2_demo_restrictions r WHERE r.user_id = u.id), '[]'::jsonb))
+        FROM v2_demo_restrictions r WHERE r.user_id = u.id), '[]'::jsonb) ||
+        -- fail closed: no restriction row can name a file added later, so an account with any restriction reads none
+        COALESCE((SELECT jsonb_agg(f.source_id) FROM v2_uploaded_source f
+        WHERE u.role <> 'admin' AND NOT f.open_to_restricted AND (u.role = 'restricted' OR EXISTS (
+            SELECT 1 FROM v2_demo_restrictions r WHERE r.user_id = u.id))), '[]'::jsonb))
 FROM v2_demo_users u
 """
 
@@ -153,6 +165,7 @@ def project_workspace(payload, principal):
         if prepared["id"] not in principal["datasets"]:
             continue
         record = deepcopy(prepared)
+        record["sources"] = [s for s in record["sources"] if not (s.get("uploaded") and s["id"] in denied)]
         for source in record["sources"]:
             if source["id"] in denied:
                 identity = {key: source[key] for key in ("id", "title", "kind")}

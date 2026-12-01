@@ -1,0 +1,26 @@
+% Source: docs/research/2026-11-25-facts-for-paper-and-decks.md, F1 (controller, recomputed from raw runs). Harness: semantic_pipeline_v2/bench_links.py.
+\begin{table}[H]
+\centering\small\setlength{\tabcolsep}{4.5pt}
+\caption{Accuracy measures for Pipeline~A. Top: development part, 315 passages, 208 expected links, 107 passages with no counterpart. Bottom: held-out part, read once after the choice. Means over 5 runs per setting, with \texttt{mistral-small-latest} unless stated. All settings ran live except the 3-run agreement rows and the 5-run unanimous row, which re-score the replies of the 5-run agreement. Wrong links include false links, which are links on passages that should have none. Stability is the share of distinct links present in all five runs. The chosen setting is marked $\dagger$. On the development part, differences in F1 are within the run-to-run range of the baseline (0.047) and are not claimed.}
+\label{tab:bench}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Setting & Right & Wrong & False & P & R & F1 & Stability\\\midrule
+Baseline & 113.4 & 49.0 & 10.2 & 0.698 & 0.545 & 0.612 & 70\%\\
+Check per link$^{\dagger}$ & 110.6 & 36.8 & 5.0 & 0.750 & 0.532 & 0.622 & 67\%\\
+Medium model on both calls & 108.8 & 40.2 & 5.0 & 0.730 & 0.523 & 0.610 & 89\%\\
+Medium model and check per link & 100.6 & 34.4 & 3.0 & 0.745 & 0.484 & 0.587 & 93\%\\\midrule
+Shortlist of 8 (instead of 5) & 117.0 & 50.2 & 10.8 & 0.700 & 0.563 & 0.624 & 63\%\\
+Shortlist of 10 & 112.4 & 51.0 & 10.6 & 0.688 & 0.540 & 0.605 & 63\%\\\midrule
+Agreement of 3 runs, majority & 112.8 & 49.8 & 10.4 & 0.694 & 0.542 & 0.609 & 73\%\\
+Agreement of 5 runs, majority & 112.0 & 50.4 & 11.2 & 0.690 & 0.539 & 0.605 & 71\%\\
+Agreement of 3 runs, unanimous & 106.6 & 45.4 & 8.0 & 0.701 & 0.513 & 0.592 & 69\%\\
+Agreement of 5 runs, unanimous & 104.2 & 43.0 & 6.6 & 0.708 & 0.501 & 0.587 & 71\%\\\midrule
+\multicolumn{8}{@{}l}{\textit{Held-out part: 194 passages, 106 expected links, 88 passages with no counterpart}}\\\midrule
+Baseline & 60.0 & 19.8 & 8.0 & 0.752 & 0.566 & 0.646 & 61\%\\
+Check per link$^\dagger$ & 51.8 & 14.2 & 3.2 & 0.785 & 0.489 & 0.602 & 64\%\\
+Medium model on both calls & 52.4 & 13.4 & 4.0 & 0.796 & 0.494 & 0.610 & 94\%\\
+Medium model and check per link & 49.8 & 10.2 & 2.0 & 0.830 & 0.470 & 0.600 & 90\%\\
+\bottomrule
+\end{tabular}
+\end{table}

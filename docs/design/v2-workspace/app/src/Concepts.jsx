@@ -3,6 +3,7 @@ import {useMemo, useState} from 'react';
 import {buildModel, getCatalog, forget, useLoad, shortSource, counted, t, serverText} from './lib.js';
 import Flow from './Flow.jsx';
 import ApproveAll from './ApproveAll.jsx';
+import ConceptsOntology from './ConceptsOntology.jsx';
 import {Seg, Empty, Tag, Loading, Problem, Elapsed} from './ui.jsx';
 
 const PREDICATE = {exactMatch: 'exact', closeMatch: 'close', relatedMatch: 'related', broadMatch: 'broader', narrowMatch: 'narrower'};
@@ -11,6 +12,7 @@ const ORIGIN = {both: 'anchored', document: 'induced', definition: 'anchored'};
 const ORIGIN_HELP = {anchored: 'Seeded from a model definition and found in documents', induced: 'Found in documents only'};
 const title = text => String(text || '').replace(/^./, ch => ch.toUpperCase());
 const plain = text => String(text || '').replace(/^#+\s*/gm, '');
+const NONE = '\u0000none';
 const post = (ctx, body) => ctx.request('/api/catalog-correction', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
 
 function Build({ctx, onWritten}) {
@@ -76,7 +78,8 @@ function Detail({ctx, model, concept, onSaved}) {
           <button type="submit" className="button primary small" disabled={state.busy}>{t('Save')}</button>
           <button type="button" className="button secondary small" onClick={() => setRename(null)}>{t('Cancel')}</button></form>}
       <div className="pf-tags"><Tag tone={concept.status === 'corrected' ? 'green' : concept.status === 'rejected' ? 'red' : concept.status === 'candidate' ? 'amber' : ''}>{t(STATUS[concept.status] || concept.status)}</Tag>
-        <span title={ORIGIN_HELP[ORIGIN[concept.origin]] ? t(ORIGIN_HELP[ORIGIN[concept.origin]]) : ''}><Tag>{t(ORIGIN[concept.origin] || concept.origin)}</Tag></span></div>
+        <span title={ORIGIN_HELP[ORIGIN[concept.origin]] ? t(ORIGIN_HELP[ORIGIN[concept.origin]]) : ''}><Tag>{t(ORIGIN[concept.origin] || concept.origin)}</Tag></span>
+        {early(concept) && <span title={t('{actor}, {time}', {actor: concept.approvedBeforeGate.actor, time: String(concept.approvedBeforeGate.at).replace('T', ' ').slice(0, 16)})}><Tag tone="amber">{t('Approved before the gate')}</Tag></span>}</div>
     </header>
     {!ctx.readOnly && rename === null && <div className="pf-actions">
       <button type="button" className="button primary small" disabled={state.busy || concept.status === 'corrected'} onClick={() => setStatus('corrected')}>{t('Approve')}</button>
@@ -86,6 +89,12 @@ function Detail({ctx, model, concept, onSaved}) {
     {ctx.readOnly && <p className="pf-muted">{t('Read-only account. Review actions need an admin.')}</p>}
     {state.error && <p className="pf-error" role="alert">{serverText(state.error)}</p>}
     {state.message && <p className="pf-ok" role="status">{state.message}</p>}
+    <section><h3>{t('Entity type')}</h3><p data-entity-type>{concept.entityType ? <Tag tone="blue">{concept.entityType}</Tag> : <span className="pf-muted">{t('No entity type')}</span>}</p></section>
+    {concept.gate && <section data-gate><h3>{t('Review gate')}</h3><ul className="pf-plain pf-gate">
+      <li>{concept.gate.documents >= concept.gate.minimum ? t('Stated in {documents} documents (the rule asks for {minimum})', {documents: concept.gate.documents, minimum: concept.gate.minimum})
+        : t('Stated in {documents} of {minimum} documents', {documents: concept.gate.documents, minimum: concept.gate.minimum})}</li>
+      <li>{concept.gate.attaches ? t('Attaches to {entity}', {entity: concept.gate.attaches}) : t('Attaches to no entity type')}</li>
+      {concept.gate.waits && <li className="pf-flag">{serverText(concept.gate.waits)}</li>}</ul></section>}
     <section><h3>{t('Meaning')}</h3><p className="pf-prose">{concept.definition || t('No meaning recorded.')}</p>
       {alsoCalled(concept).length > 0 && <p className="pf-muted">{t('Also called: {list}', {list: alsoCalled(concept).join(t(', '))})}</p>}</section>
     <section><h3>{t('Linked definitions')} <span className="pf-count">{concept.links.length}</span></h3>
@@ -115,6 +124,9 @@ function Detail({ctx, model, concept, onSaved}) {
   </article>;
 }
 
+const early = concept => concept.status === 'corrected' && concept.approvedBeforeGate;
+const waits = concept => concept.status === 'candidate' && concept.gate?.waits;
+
 // Names only: at most four words, no sentence punctuation, not the concept's own name, no repeats. At most six.
 function alsoCalled(concept) {
   const seen = new Set([String(concept.name || concept.label || '').toLowerCase()]);
@@ -138,17 +150,22 @@ export default function Concepts({ctx}) {
   const model = useMemo(() => buildModel(ctx.workspace), [ctx.workspace]);
   const catalog = useLoad(() => getCatalog(ctx), [ctx.dataset]);
   const [view, setView] = useState('list');
+  const [lens, setLens] = useState('concepts');     // Concepts | Ontology (what the build added to the given ontology)
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('all');
+  const [entity, setEntity] = useState('all');      // all | an entity type | NONE
   const [selected, setSelected] = useState(ctx.detail || '');
   const refresh = () => { forget(ctx.dataset + ':catalog'); catalog.reload(); ctx.refreshSteps?.(); };
   const concepts = catalog.data?.concepts || [];
   const shown = concepts.filter(item => (status === 'all' || item.status === status) &&
+    (entity === 'all' || (item.entityType || NONE) === entity) &&
     (!query || (item.label + ' ' + (item.synonyms || []).join(' ')).toLowerCase().includes(query.toLowerCase())));
   const current = shown.find(item => item.id === selected) || shown[0];
   const counts = concepts.reduce((all, item) => ({...all, [item.status]: (all[item.status] || 0) + 1}), {});
+  const entities = concepts.reduce((all, item) => ({...all, [item.entityType || NONE]: (all[item.entityType || NONE] || 0) + 1}), {});
+  const showAll = () => { setStatus('all'); setEntity('all'); setQuery(''); };
 
-  const head = <Build ctx={ctx} onWritten={() => { setStatus('all'); setQuery(''); refresh(); }} />;
+  const head = <Build ctx={ctx} onWritten={() => { showAll(); refresh(); }} />;
   if (catalog.error) return <>{head}<Problem text={serverText(catalog.error)} /></>;
   if (catalog.loading && !catalog.data) return <Loading text={t('Reading the concept catalog…')} />;
   if (!concepts.length) return <>{head}<Empty title={t('No concept catalog yet')} text={ctx.readOnly
@@ -191,28 +208,40 @@ export default function Concepts({ctx}) {
         onSelect={node => { if (node.id.startsWith('c:')) { setSelected(node.id.slice(2)); setView('list'); } }} /></>;
   };
 
+  const onto = lens === 'ontology';
+  const waiting = shown.filter(waits), approvable = shown.filter(item => (item.status === 'proposed' || item.status === 'candidate') && !waits(item));
+  const gateLine = item => item.gate && waits(item) ? ` · ${t('{documents} of {minimum} documents', {documents: item.gate.documents, minimum: item.gate.minimum})}` : '';
   return <div className="pf-page">
     {head}
     <div className="pf-toolbar">
-      <label className="pf-field grow">{t('Find')}<input type="search" value={query} placeholder={t('Concept or synonym')} onChange={event => setQuery(event.target.value)} /></label>
-      <label className="pf-field">{t('Status')}<select value={status} onChange={event => setStatus(event.target.value)}>
-        <option value="all">{t('All')} · {concepts.length}</option>
-        {Object.entries(counts).map(([key, value]) => <option key={key} value={key}>{t(STATUS[key] || key)} · {value}</option>)}</select></label>
+      {!onto && <>
+        <label className="pf-field grow">{t('Find')}<input type="search" value={query} placeholder={t('Concept or synonym')} onChange={event => setQuery(event.target.value)} /></label>
+        <label className="pf-field">{t('Status')}<select value={status} onChange={event => setStatus(event.target.value)}>
+          <option value="all">{t('All')} · {concepts.length}</option>
+          {Object.entries(counts).map(([key, value]) => <option key={key} value={key}>{t(STATUS[key] || key)} · {value}</option>)}</select></label>
+        <label className="pf-field">{t('Entity type')}<select value={entity} onChange={event => setEntity(event.target.value)}>
+          <option value="all">{t('All')} · {concepts.length}</option>
+          {Object.entries(entities).sort(([a], [b]) => (a === NONE) - (b === NONE) || a.localeCompare(b)).map(([key, value]) =>
+            <option key={key} value={key}>{key === NONE ? t('No entity type') : key} · {value}</option>)}</select></label></>}
+      <Seg value={lens} onChange={setLens} options={[['concepts', t('Concepts')], ['ontology', t('Ontology')]]} label={t('Concepts or ontology')} />
       <Seg value={view} onChange={setView} options={[['list', t('List')], ['graph', t('Graph')]]} label={t('Concept view')} />
-      <ApproveAll ctx={ctx} kind="concept" noun="concepts" groupWord="origin" flaggedWord="candidate (needs review)" onDone={refresh}
-        items={shown.filter(item => item.status === 'proposed' || item.status === 'candidate').map(item => ({key: item.id,
-          group: ORIGIN[item.origin] === 'induced' ? t('found in documents only') : t(ORIGIN[item.origin] || item.origin), flagged: item.status === 'candidate'}))} />
+      {!onto && <ApproveAll ctx={ctx} kind="concept" noun="concepts" groupWord="origin" flaggedWord="candidate (needs review)" onDone={refresh}
+        waiting={waiting.map(item => item.id)}
+        items={approvable.map(item => ({key: item.id,
+          group: ORIGIN[item.origin] === 'induced' ? t('found in documents only') : t(ORIGIN[item.origin] || item.origin), flagged: item.status === 'candidate'}))} />}
     </div>
+    {onto ? <ConceptsOntology ctx={ctx} view={view} concepts={concepts} stamp={catalog.data} /> : <>
     <p className="pf-muted pf-meta-line">{t('Catalog {version}', {version: catalog.data.version})} · {counted(concepts.length, 'concept')}
-      {shown.length < concepts.length && <> · <strong>{status !== 'all' ? t('filter on: showing {count} {status}', {count: shown.length, status: t(STATUS[status] || status)}) : t('filter on: showing {count}', {count: shown.length})}</strong>{t(', {count} hidden', {count: concepts.length - shown.length})} ·{' '}
-        <button type="button" className="pf-linkish" onClick={() => { setStatus('all'); setQuery(''); }}>{t('Show all')}</button></>}</p>
+      {shown.length < concepts.length && <> · <strong>{status !== 'all' && entity === 'all' ? t('filter on: showing {count} {status}', {count: shown.length, status: t(STATUS[status] || status)}) : t('filter on: showing {count}', {count: shown.length})}</strong>{t(', {count} hidden', {count: concepts.length - shown.length})} ·{' '}
+        <button type="button" className="pf-linkish" onClick={showAll}>{t('Show all')}</button></>}</p>
     {view === 'graph' ? graph() : <div className="pf-split">
       <ul className="pf-list" aria-label={t('Concepts')}>{shown.map(item => <li key={item.id}>
         <button type="button" aria-pressed={item.id === current?.id} onClick={() => setSelected(item.id)}>
           <span className="pf-list-title">{title(item.label)}</span>
-          <span className="pf-list-meta">{t(ORIGIN[item.origin] || item.origin)} · {t(item.evidence.chunks.length === 1 ? '{count} passage' : '{count} passages', {count: item.evidence.chunks.length})} · {t(STATUS[item.status] || item.status)}</span>
+          <span className="pf-list-meta">{t(ORIGIN[item.origin] || item.origin)} · {t(item.evidence.chunks.length === 1 ? '{count} passage' : '{count} passages', {count: item.evidence.chunks.length})} · {t(STATUS[item.status] || item.status)}{gateLine(item)}</span>
+          <span className="pf-list-meta" data-list-entity>{item.entityType || t('No entity type')}{early(item) ? ` · ${t('Approved before the gate')}` : ''}</span>
         </button></li>)}</ul>
       {current ? <Detail key={current.id} ctx={ctx} model={model} concept={current} onSaved={refresh} /> : <p className="pf-empty-line">{t('No concept matches.')}</p>}
-    </div>}
+    </div>}</>}
   </div>;
 }

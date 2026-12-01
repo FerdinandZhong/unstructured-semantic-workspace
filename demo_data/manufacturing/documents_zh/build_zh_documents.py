@@ -30,6 +30,10 @@ CSV_DIR = HERE.parent / "data" / "csv"
 OFFICIAL = HERE / "official_text"
 FONT_DIR = "/System/Library/Fonts/Supplemental"
 FONT_CSS = "@font-face {font-family: au; src: url('Arial Unicode.ttf');}"
+# MFG-ZH-07 is a recording upload, not a dataset source: built and checked only with --extra-out <dir>; its PDF and
+# links go there, never into this folder or links.json.
+EXTRA = "MFG-ZH-07"
+UPLOADS = None
 SELLER = "示例自行车制造有限公司"
 SELLER_NOTE = "（合成名称，代表样例数据中的制造商）"
 PH = "（合成占位）"
@@ -437,6 +441,65 @@ def build_docs(db):
                 replace_days="15", warranty="12", buyer_seal=SELLER, vendor_seal=vendor["Name"],
                 items=[[str(i), p["Name"], p["ProductNumber"], "条", v["AverageLeadTime"]]
                        for i, (p, v) in enumerate(zip(parts, pv), 1)])))
+
+    # ---- (g) MFG-ZH-07: synthetic purchase contract for the recording upload, purchase order 4002 (not a dataset source)
+    d = EXTRA
+    po = db.one("Purchasing_PurchaseOrderHeader", PurchaseOrderID="4002")
+    vendor = db.one("Purchasing_Vendor", BusinessEntityID=po["VendorID"])
+    lines = [r for r in db.rows("Purchasing_PurchaseOrderDetail") if r["PurchaseOrderID"] == "4002"]
+    rows = [(ln, db.one("Production_Product", ProductID=ln["ProductID"])) for ln in lines]
+    pk = {"PurchaseOrderID": "4002"}
+    link(d, "首部", "合同编号", "PC-ZH-2025-004002", None, None, None)
+    link(d, "首部", "采购订单号", "4002", "Purchasing_PurchaseOrderHeader", "PurchaseOrderID", pk)
+    link(d, "首部 卖方", "卖方", vendor["Name"], "Purchasing_Vendor", "Name", {"BusinessEntityID": po["VendorID"]})
+    link(d, "首部 卖方", "供应商编号", vendor["AccountNumber"], "Purchasing_Vendor", "AccountNumber",
+         {"BusinessEntityID": po["VendorID"]})
+    link(d, "首部", "签订日期", cdate(po["OrderDate"]), "Purchasing_PurchaseOrderHeader", "OrderDate", pk)
+    for i, (ln, p) in enumerate(rows, 1):
+        k = {"PurchaseOrderDetailID": ln["PurchaseOrderDetailID"]}
+        link(d, f"第一条 第{i}项", "产品名称", p["Name"], "Production_Product", "Name", {"ProductID": p["ProductID"]})
+        link(d, f"第一条 第{i}项", "产品编号", p["ProductNumber"], "Production_Product", "ProductNumber", {"ProductID": p["ProductID"]})
+        link(d, f"第一条 第{i}项", "数量", ln["OrderQty"], "Purchasing_PurchaseOrderDetail", "OrderQty", k)
+        link(d, f"第一条 第{i}项", "单价（美元）", money(ln["UnitPrice"]), "Purchasing_PurchaseOrderDetail", "UnitPrice", k)
+        link(d, f"第一条 第{i}项", "金额（美元）", money(ln["LineTotal"]), "Purchasing_PurchaseOrderDetail", "LineTotal", k)
+        link(d, "第三条", f"交货日期（第{i}项）", cdate(ln["DueDate"]), "Purchasing_PurchaseOrderDetail", "DueDate", k)
+    link(d, "第二条", "合同总价（美元）", money(po["SubTotal"]), "Purchasing_PurchaseOrderHeader", "SubTotal", pk)
+    for clause, label, val in [("第四条", "付款期限（日）", "30"), ("第五条", "质量保证期（月）", "12"),
+                               ("第六条", "逾期交货违约金（逾期货款每日‰）", "0.5")]:
+        link(d, clause, label, val, None, None, None)
+    assert sum(Decimal(ln["LineTotal"]) for ln, _ in rows) == Decimal(po["SubTotal"])
+    assert len({ln["DueDate"] for ln, _ in rows}) == 1
+    docs.append(dict(id=d, kind="synthetic", title="采购合同（合成文件）", parties=[vendor["Name"], SELLER], rows=rows,
+                     text=f"""# 采购合同
+合同编号：{{{{no}}}}
+买方：{{{{buyer}}}}
+卖方：{{{{vendor}}}}
+签订日期：{{{{sign}}}}　签订地点：{{{{place}}}}
+买卖双方依据《中华人民共和国民法典》，在平等、自愿、公平和诚信的基础上，就买方向卖方采购下列产品事宜，订立本合同。本合同对应买方采购订单号 {{{{po}}}}。
+## 第一条 标的
+序号 | 产品名称 | 产品编号 | 计量单位 | 数量 | 单价（美元，不含税） | 金额（美元，不含税）
+{{{{ROWS:items}}}}
+## 第二条 合同总价
+合同总价为美元 {{{{total}}}}（不含税），以美元结算。
+## 第三条 交货
+卖方应于{{{{due}}}}前将全部产品送至买方指定地点{PH}。
+## 第四条 付款
+买方在验收合格后{{{{pay_days}}}}日内，向卖方一次性电汇付清合同总价。
+## 第五条 质量保证期
+产品的质量保证期为自验收合格之日起{{{{warranty}}}}个月。质量保证期内因产品质量问题造成的损失，由卖方负责修理、更换或退货。
+## 第六条 违约责任
+卖方逾期交货的，每逾期一日，按逾期交付部分货款的{{{{late_rate}}}}‰向买方支付违约金。
+## 第七条 争议解决
+因本合同发生的争议，双方应协商解决；协商不成的，提交示例市仲裁委员会（合成名称）仲裁。
+## 第八条 签署
+本合同一式二份，买卖双方各执一份，自双方签字盖章之日起生效。
+买方（盖章）：{{{{buyer_seal}}}}<br>地址：{PH}<br>授权代表：（略） | 卖方（盖章）：{{{{vendor_seal}}}}<br>地址：{PH}<br>授权代表：（略）
+""", fills=dict(no="PC-ZH-2025-004002", buyer=SELLER + SELLER_NOTE,
+                vendor=f"{vendor['Name']}（样例供应商，供应商编号 {vendor['AccountNumber']}）", sign=cdate(po["OrderDate"]),
+                place=CITY + "（合成地点）", po="4002", total=money(po["SubTotal"]), due=cdate(rows[0][0]["DueDate"]),
+                pay_days="30", warranty="12", late_rate="0.5", buyer_seal=SELLER, vendor_seal=vendor["Name"],
+                items=[[str(i), p["Name"], p["ProductNumber"], unit(p), ln["OrderQty"], money(ln["UnitPrice"]),
+                        money(ln["LineTotal"])] for i, (ln, p) in enumerate(rows, 1)])))
     return docs, links
 
 
@@ -559,17 +622,37 @@ def render(doc, archive):
     return pdf.tobytes(garbage=4, deflate=True, no_new_id=True), n
 
 
-def build(db):
+def pdf_path(doc_id):
+    return (UPLOADS if doc_id == EXTRA else HERE) / f"{doc_id}.pdf"
+
+
+def core(links):
+    return [ln for ln in links if ln["document"] != EXTRA]
+
+
+def extra(links):
+    return [ln for ln in links if ln["document"] == EXTRA]
+
+
+def build_docs_selected(db):
     docs, links = build_docs(db)
+    return [d for d in docs if UPLOADS or d["id"] != EXTRA], links
+
+
+def build(db):
+    docs, links = build_docs_selected(db)
+    if UPLOADS:
+        UPLOADS.mkdir(parents=True, exist_ok=True)
     archive = fitz.Archive(FONT_DIR)
     out = []
     for doc in docs:
         data, pages = render(doc, archive)
-        (HERE / f"{doc['id']}.pdf").write_bytes(data)
+        (pdf_path(doc["id"])).write_bytes(data)
         out.append((doc["id"], pages, len(data), hashlib.sha256(data).hexdigest()))
-    (HERE / "links.json").write_text(json.dumps({"note": "Answer key: values stated in documents_zh PDFs and their "
-                                                  "AdventureWorks table counterparts. table=null means no table counterpart.",
-                                                  "links": links}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    for path, ls in [(HERE / "links.json", core(links))] + ([(UPLOADS / f"{EXTRA}.links.json", extra(links))] if UPLOADS else []):
+        path.write_text(json.dumps({"note": "Answer key: values stated in documents_zh PDFs and their "
+                                            "AdventureWorks table counterparts. table=null means no table counterpart.",
+                                    "links": ls}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     for row in out:
         print("%s.pdf pages=%d bytes=%d sha256=%s" % row)
     return docs
@@ -599,11 +682,14 @@ SOURCE_DOCX = {"BTHF-2023-0102.md": "samr_bthf_industrial_goods_sale_2023.docx",
 
 
 def check(db, source_dir):
-    docs, links = build_docs(db)
+    docs, links = build_docs_selected(db)
     fails = 0
     stored = json.loads((HERE / "links.json").read_text(encoding="utf-8"))["links"]
-    if stored != links:
+    if stored != core(links):
         print("FAIL links.json differs from a fresh computation"); fails += 1
+    if UPLOADS and (UPLOADS / f"{EXTRA}.links.json").exists():
+        if json.loads((UPLOADS / f"{EXTRA}.links.json").read_text(encoding="utf-8"))["links"] != extra(links):
+            print(f"FAIL {EXTRA}.links.json differs from a fresh computation"); fails += 1
     eq = df = 0
     for ln in links:
         if ln["table"] is None:
@@ -616,7 +702,14 @@ def check(db, source_dir):
     print(f"links: {eq} equal-to-table verified, {df} deliberate differences verified, "
           f"{sum(ln['table'] is None for ln in links)} document-only values")
     for doc in docs:
-        pdf = HERE / f"{doc['id']}.pdf"
+        pdf = pdf_path(doc["id"])
+        if not pdf.exists():
+            print(f"FAIL {pdf} missing"); fails += 1
+            continue
+        if doc["id"] == EXTRA:  # determinism: a fresh render equals the file on disk
+            same = render(doc, fitz.Archive(FONT_DIR))[0] == pdf.read_bytes()
+            print(f"{EXTRA}.pdf determinism: fresh render {'identical to' if same else 'DIFFERS from'} file")
+            fails += not same
         text = squash(subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, text=True,
                                      check=True).stdout)
         needles = list(doc["parties"]) + [p["ProductNumber"] for _, p in doc["rows"]] + \
@@ -649,6 +742,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--source-dir")
+    ap.add_argument("--extra-out", help="folder for MFG-ZH-07 (recording upload); without it MFG-ZH-07 is skipped")
     a = ap.parse_args()
+    UPLOADS = Path(a.extra_out).resolve() if a.extra_out else None
     data = Data(CSV_DIR)
     sys.exit(1 if check(data, a.source_dir) else 0) if a.check else build(data)

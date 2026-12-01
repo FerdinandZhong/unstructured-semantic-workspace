@@ -84,7 +84,10 @@ STANDALONE_SYSTEM = (
     "clarifying question and the new message answers it, the standalone request is that turn's own request with the "
     "answer filled in, in the same wording and as a command if it was a command (request \"Write the reports to the "
     "orders table\", asked \"Which files?\", answer \"report3 and report4\": \"Write report3 and report4 to the "
-    "orders table\"); never repeat the clarifying question. Do not answer it, and do not add a condition that neither the new message nor the "
+    "orders table\"); never repeat the clarifying question. A turn's \"said\" is its RESULT, never a condition: carry the "
+    "conditions of the \"understood\" request (date, currency, entity), and never write a number that only a \"said\" holds "
+    "(a count, a total, an amount) into the request; \"do_not_write_these_numbers\" lists such numbers. "
+    "Do not answer it, and do not add a condition that neither the new message nor the "
     "earlier turns state. If the new message already stands on its own, return it unchanged. Copy identifiers, codes, "
     "file names, table and column names, names written in Latin letters, numbers and quoted text exactly as written, "
     "character for character. Keep digits as digits: do not convert units, round numbers or expand 万 or 亿. "
@@ -116,17 +119,73 @@ def follows(text, history):
                               or bool(_FOLLOW.search(text)) or is_chinese(text))
 
 
+_NUMBER = re.compile(r"(?<![\w.])\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers(value):
+    return {n.replace(",", "").rstrip(".") for n in _NUMBER.findall(value)} if isinstance(value, str) else set()
+
+
+def _results(text, history):
+    """The numbers that an earlier answer (`said`) holds and that no earlier request (`understood`, else `text`) nor the
+    new text states: results, which a rewrite must never turn into a condition."""
+    said, stated = set(), _numbers(text)
+    for turn in history:
+        said |= _numbers(turn.get("said"))
+        stated |= _numbers(turn.get("understood") or turn.get("text"))
+    return said - stated
+
+
+_COMPARES = re.compile(r"\bcompar\w*|\bversus\b|\bvs\.?(?=\s)|\bdifference\s+between\b|"
+                       r"\bwhich\s+of\s+(?:the|these|those)?\s*(?:two|both)\b|"
+                       r"\bwhich\s+(?:one\s+)?is\s+(?:larger|bigger|smaller|higher|lower|greater|more|less)\b|比较|相比|对比", re.I)
+_REFERS = re.compile(r"\b(?:they|them|their|those|these)\b", re.I)      # words that mean nothing without an earlier turn
+_BOTH = re.compile(r"\b(?:the|these|those)\s+two\b|\bboth\b|\beach\s+of\s+them\b", re.I)
+
+
 def standalone(chat, text, history):
     """{"english", "standalone"} from one call, each None when it fails its check; None when the call fails.
-    A Chinese text keeps all its Latin tokens; an English one keeps its identifiers and numbers (words may change)."""
-    try:
-        out = json.loads(chat.complete(STANDALONE_SYSTEM, json.dumps({"earlier_turns": history, "new_message": text},
-                                                                     ensure_ascii=False)))
-    except Exception:          # any provider or reply failure: the caller reads the text as typed
-        return None
-    if not isinstance(out, dict):
-        return None
+    A Chinese text keeps all its Latin tokens; an English one keeps its identifiers and numbers (words may change).
+    A rewrite that writes an earlier result as a number is asked again once, then dropped."""
     tokens = _TOKEN if is_chinese(text) else _IDENT
+    results = _results(text, history)
+
+    def call(extra):
+        try:
+            out = json.loads(chat.complete(STANDALONE_SYSTEM, json.dumps({"earlier_turns": history, "new_message": text, **extra},
+                                                                         ensure_ascii=False)))
+        except Exception:          # any provider or reply failure: the caller reads the text as typed
+            return None
+        return out if isinstance(out, dict) else None
+    out = call({})
+    if out and results and _numbers(out.get("standalone")) & results:
+        out = call({"do_not_write_these_numbers": sorted(results)})
+        if out and _numbers(out.get("standalone")) & results:
+            out["standalone"] = None
+    if out and _COMPARES.search(text) and out.get("standalone") and not _COMPARES.search(out["standalone"]):
+        # "how does that compare with 2023?": a rewrite that asks for one value drops the question; asked again once,
+        # then the request is read with the turn it compares with (never as one value)
+        out = call({"keep_the_comparison": "The new message compares two values; the standalone request must ask to compare "
+                                          "them (both sides), not for one value."})
+        if out and out.get("standalone") and not _COMPARES.search(out["standalone"]):
+            last = next((t.get("understood") or t.get("text") for t in reversed(history or []) if t.get("understood") or t.get("text")), "")
+            out["standalone"] = f"{last.strip()} {text.strip()}".strip() if last else None
+    earlier = list(dict.fromkeys(t for turn in history or [] for k in ("text", "understood")
+                                 for t in _IDENT.findall(str(turn.get(k) or "")) if re.search(r"[A-Za-z]", t) and re.search(r"\d", t)))
+    if out and _BOTH.search(text) and len(earlier) >= 2 and out.get("standalone") \
+            and sum(t in out["standalone"] for t in earlier) < 2:
+        # "which of the two is larger?": the two are the records the earlier turns named; a rewrite that names neither
+        # is asked again once with them, then dropped (the text is read as typed)
+        out = call({"name_both": earlier[-2:]})
+        if out and out.get("standalone") and sum(t in out["standalone"] for t in earlier) < 2:
+            out["standalone"] = None
+    if out is not None and not is_chinese(text) and _REFERS.search(text) and " ".join(str(out.get("standalone") or text).split()) == " ".join(text.split()):
+        # "what products did they contain?" returned unchanged: the words point back, so the request is read with the
+        # turn they point to (never alone, where they mean nothing)
+        last = next((t.get("understood") or t.get("text") for t in reversed(history or []) if t.get("understood") or t.get("text")), "")
+        out["standalone"] = f"{last.strip()} {text.strip()}".strip() if last else None
+    if out is None:
+        return None
 
     def checked(value, limit):
         value = " ".join(value.split()) if isinstance(value, str) else ""

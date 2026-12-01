@@ -27,7 +27,13 @@ _NOT_A_TABLE = {"a", "an", "the", "iceberg", "lakehouse", "lake", "data", "new",
 _SEMANTIC = re.compile(
     r"^\s*(?:what\s+(?:does|do)\s+(?P<a>.+?)\s+mean|what\s+is\s+meant\s+by\s+(?P<b>.+)|define\s+(?P<c>.+)"
     r"|(?:the\s+)?meaning\s+of\s+(?P<d>.+)|definition\s+of\s+(?P<e>.+))$", re.I)
+# "What data do you have about customers?": a question about the data itself, read from the semantic layer, not measured
+_DATA_ABOUT = re.compile(
+    r"^\s*(?:what|which)\s+(?:(?:kinds?|types?)\s+of\s+)?(?:data|tables?|fields?|columns?|sources?|definitions?|information|datasets?)\s+"
+    r"(?:(?:do|did)\s+(?:you|we)\s+(?:have|hold|store|know)|(?:is|are)\s+(?:there|available)|(?:does|do)\s+(?:the|this)\s+\w+\s+(?:have|hold|contain))"
+    r"\s+(?:about|on|for|regarding|of)\s+(?P<t>[^?]+?)\s*[?.!]?\s*$", re.I)
 _CONNECTIONS = re.compile(r"\b(connections?|targets?)\b", re.I)
+_TARGET_VALUE = re.compile(r"\btargets?\s+(?:for|of)\b", re.I)    # "a target for the build time" is a value, not a write target
 # The rule that chose each tool, in plain words (shown in the Ask progress panel).
 WHY = {"write": "The text asks to write, save or load, and names a table or the lakehouse.",
        "semantic": "The text asks what a term means.",
@@ -36,6 +42,7 @@ WHY = {"write": "The text asks to write, save or load, and names a table or the 
        # keyed by how the route was chosen when a model was asked (`routed`)
        "model": "The model chose the tool from the listed options, and code checked every argument.",
        "model, fell back to rules": "The model reply could not be used, so the code rules chose the tool.",
+       "cited": "The text refers to the one file that the earlier turns of this chat cited.",
        "clarified": "The text accepts the files of the last clarification that have rows of the named table."}
 
 
@@ -87,7 +94,13 @@ def route(text, context):
     if found:
         term = next(v for v in found.groupdict().values() if v)
         return {"tool": "semantic", "args": {"term": term.strip().strip("\"'")}}
-    if _CONNECTIONS.search(text):
+    about = _DATA_ABOUT.match(text)
+    if about:        # the matching concepts and definitions; a plural "s" is dropped so "customers" finds "Customer ID"
+        term = re.sub(r"(?i)^(?:the|our|my|all|all\s+the|all\s+of\s+the)\s+", "", about["t"].strip().strip("\"'"))
+        term = term[:-1] if len(term) > 3 and term.lower().endswith("s") and not term.lower().endswith("ss") else term
+        if term:
+            return {"tool": "semantic", "args": {"term": term}}
+    if _CONNECTIONS.search(text) and not (_TARGET_VALUE.search(text) and not re.search(r"(?i)\bconnections?\b", text)):
         return {"tool": "connections", "args": {}}
     return {"tool": "answer", "args": {"question": text}}
 

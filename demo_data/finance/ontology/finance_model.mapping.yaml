@@ -1,0 +1,267 @@
+# OSSIE mapping document: model finance_workbook_demo (../finance.ossie.yaml) -> finance_ontology.
+# Shape follows the pack's store_sales.mapping.yaml. Every expression names a real Dataset.Field of the
+# model, or is a quoted literal. Snapshot scope is not a mapping: every link_mapping reads rows of one
+# dataset, and the query selects one SourceBatch and one BusinessDate (the model's required_filters).
+# Not mapped on purpose: Document, Commitment, Facility, Allegation (documents only, see
+# finance_evidence.mapping.yaml) and the identity relationships ReportedAccount.same_as,
+# ReportedEntity.same_as, Document.concerns and Document.cites (approved links only).
+version: 0.2.0.dev0
+name: finance_model_mapping
+description: Maps the workbook and report-form datasets of the finance model to the finance ontology.
+ontology_ref:
+  name: finance_ontology
+  iri: finance_ontology.yaml
+semantic_model_ref:
+  name: finance_workbook_demo
+  iri: ../finance.ossie.yaml
+concept_mappings:
+  - concept: Customer
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: Customers.CustomerID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: Customers.CustomerID}]
+        children:
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Customers.BusinessDate}}
+          - {relationship: type, object_mapping: {concept: CustomerType, expression: Customers.CustomerType}}
+          - {relationship: industry, object_mapping: {concept: IndustryCode, expression: Customers.IndustryCode}}
+          - {relationship: segment, object_mapping: {concept: CustomerSegment, expression: Customers.CustomerSegment}}
+          - {relationship: risk_rating, object_mapping: {concept: RiskRating, expression: Customers.RiskRating}}
+          - {relationship: country_of_operation, object_mapping: {concept: Country, expression: Customers.CountryOfOperation}}
+          - {relationship: home_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Customers.BranchCode}]}}
+  # No branch dataset exists. A branch is known wherever a code is recorded.
+  - concept: Branch
+    object_mappings:
+      - referent_mappings: [{relationship: code, expression: Customers.BranchCode}]
+      - referent_mappings: [{relationship: code, expression: Accounts.BranchCode}]
+      - referent_mappings: [{relationship: code, expression: RelationshipManagers.BranchCode}]
+  - concept: Account
+    object_mappings:
+      - referent_mappings: [{relationship: number, expression: Accounts.AccountNumber}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: number, expression: Accounts.AccountNumber}]
+        children:
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Accounts.BusinessDate}}
+          - {relationship: held_by, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: Accounts.CustomerID}]}}
+          - {relationship: product_type, object_mapping: {concept: ProductType, expression: Accounts.ProductType}}
+          - {relationship: product_subtype, object_mapping: {concept: ProductSubType, expression: Accounts.ProductSubType}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: Accounts.Currency}}
+          - {relationship: opened_on, object_mapping: {concept: Date, expression: Accounts.OpenDate}}
+          - {relationship: booked_in, object_mapping: {concept: Country, expression: Accounts.BookingCountry}}
+          - {relationship: held_at, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Accounts.BranchCode}]}}
+          - {relationship: status, object_mapping: {concept: AccountStatus, expression: Accounts.Status}}
+  - concept: RelationshipManager
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: RelationshipManagers.RMID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: RelationshipManagers.RMID}]
+        children:
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: RelationshipManagers.BusinessDate}}
+          - {relationship: based_at, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: RelationshipManagers.BranchCode}]}}
+          - {relationship: region, object_mapping: {concept: String, expression: RelationshipManagers.Region}}
+          - {relationship: status, object_mapping: {concept: String, expression: RelationshipManagers.Status}}
+      # Joined to the manager by RMID within the same batch and business date (RMHierarchy_to_RelationshipManagers).
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: RMHierarchy.RMID}]
+        children:
+          - {relationship: hierarchy_level, object_mapping: {concept: String, expression: RMHierarchy.Level}}
+          - {relationship: department, object_mapping: {concept: String, expression: RMHierarchy.Department}}
+  - concept: CoverageAssignment
+    object_mappings:
+      - referent_mappings:
+          - {relationship: customer, expression: Customer_RM_Relationship.CustomerID}
+          - {relationship: manager, expression: Customer_RM_Relationship.RMID}
+          - {relationship: role, expression: Customer_RM_Relationship.RelationshipType}
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - {relationship: customer, expression: Customer_RM_Relationship.CustomerID}
+            - {relationship: manager, expression: Customer_RM_Relationship.RMID}
+            - {relationship: role, expression: Customer_RM_Relationship.RelationshipType}
+        children:
+          - {relationship: starts_on, object_mapping: {concept: Date, expression: Customer_RM_Relationship.StartDate}}
+          - {relationship: ends_on, object_mapping: {concept: Date, expression: Customer_RM_Relationship.EndDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Customer_RM_Relationship.BusinessDate}}
+  # Six transaction kinds, one per worksheet. Each kind carries its own identity (TransactionID is unique per worksheet only).
+  - concept: CasaTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: CASA_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: CASA_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: CASA_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: CASA_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: CASA_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: CASA_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: CASA_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: CASA_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: CASA_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: CASA_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: CASA_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: CASA_Txn.BranchCode}]}}
+  - concept: CreditCardTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: CreditCard_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: CreditCard_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: CreditCard_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: CreditCard_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: CreditCard_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: CreditCard_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: CreditCard_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: CreditCard_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: CreditCard_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: CreditCard_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: CreditCard_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: CreditCard_Txn.BranchCode}]}}
+  - concept: LoanTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: Loan_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: Loan_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: Loan_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: Loan_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: Loan_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Loan_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: Loan_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: Loan_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: Loan_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: Loan_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: Loan_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Loan_Txn.BranchCode}]}}
+  - concept: InvestmentTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: Investment_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: Investment_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: Investment_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: Investment_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: Investment_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Investment_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: Investment_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: Investment_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: Investment_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: Investment_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: Investment_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Investment_Txn.BranchCode}]}}
+  - concept: FxTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: Treasury_FX_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: Treasury_FX_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: Treasury_FX_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: Treasury_FX_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: Treasury_FX_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Treasury_FX_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: Treasury_FX_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: Treasury_FX_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: Treasury_FX_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: Treasury_FX_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: Treasury_FX_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Treasury_FX_Txn.BranchCode}]}}
+  - concept: LcTransaction
+    object_mappings:
+      - referent_mappings: [{relationship: id, expression: Treasury_LC_Txn.TransactionID}]
+    link_mappings:
+      - object_mapping:
+          referent_mappings: [{relationship: id, expression: Treasury_LC_Txn.TransactionID}]
+        children:
+          - {relationship: on_account, object_mapping: {concept: Account, referent_mappings: [{relationship: number, expression: Treasury_LC_Txn.AccountNumber}]}}
+          - {relationship: by_customer, object_mapping: {concept: Customer, referent_mappings: [{relationship: id, expression: Treasury_LC_Txn.CustomerID}]}}
+          - {relationship: occurred_on, object_mapping: {concept: Date, expression: Treasury_LC_Txn.TransactionDate}}
+          - {relationship: recorded_on, object_mapping: {concept: BusinessDate, expression: Treasury_LC_Txn.BusinessDate}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: Treasury_LC_Txn.Amount}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: Treasury_LC_Txn.Currency}}
+          - {relationship: direction, object_mapping: {concept: DebitCredit, expression: Treasury_LC_Txn.DebitCredit}}
+          - {relationship: channel, object_mapping: {concept: Channel, expression: Treasury_LC_Txn.Channel}}
+          - {relationship: status, object_mapping: {concept: String, expression: Treasury_LC_Txn.Status}}
+          - {relationship: at_branch, object_mapping: {concept: Branch, referent_mappings: [{relationship: code, expression: Treasury_LC_Txn.BranchCode}]}}
+  # Report forms. SourceRevision identifies the form; positions identify rows inside it.
+  - concept: SuspiciousTransactionReport
+    object_mappings:
+      - referent_mappings: [{relationship: revision, expression: STR_Transaction.SourceRevision}]
+      - referent_mappings: [{relationship: revision, expression: STR_AccountEntity.SourceRevision}]
+  - concept: ReportedTransaction
+    object_mappings:
+      - referent_mappings:
+          - {relationship: report, expression: STR_Transaction.SourceRevision}
+          - {relationship: position, expression: STR_Transaction.TransactionSeq}
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - {relationship: report, expression: STR_Transaction.SourceRevision}
+            - {relationship: position, expression: STR_Transaction.TransactionSeq}
+        children:
+          - {relationship: account_reference, object_mapping: {concept: String, expression: STR_Transaction.AccountNo}}
+          - {relationship: is_actual, object_mapping: {concept: YesNo, expression: STR_Transaction.IsActualTransaction}}
+          - {relationship: type_code, object_mapping: {concept: String, expression: STR_Transaction.TransactionType}}
+          - {relationship: direction, object_mapping: {concept: String, expression: STR_Transaction.InOutTrans}}
+          - {relationship: amount, object_mapping: {concept: Amount, expression: STR_Transaction.AmountOriginal}}
+          - {relationship: currency, object_mapping: {concept: Currency, expression: STR_Transaction.AmountOriginalCurrency}}
+          - {relationship: started_on, object_mapping: {concept: Date, expression: STR_Transaction.StartDate}}
+          - {relationship: source_country, object_mapping: {concept: Country, expression: STR_Transaction.SourceCountry}}
+          - {relationship: destination_country, object_mapping: {concept: Country, expression: STR_Transaction.DestinationCountry}}
+          - {relationship: counterparty_name, object_mapping: {concept: String, expression: STR_Transaction.CounterpartyName}}
+          - {relationship: counterparty_bank, object_mapping: {concept: String, expression: STR_Transaction.CounterpartyBankName}}
+          - {relationship: over_a_period, object_mapping: {concept: YesNo, expression: STR_Transaction.OverPeriodTime}}
+          - {relationship: counterparty_account_reference, object_mapping: {concept: String, expression: STR_Transaction.CounterpartyAccountNo}}
+          - {relationship: counterparty_address_unknown, object_mapping: {concept: YesNo, expression: STR_Transaction.IsCounterpartyAddressUnknown}}
+          - {relationship: counterparty_address_partial, object_mapping: {concept: YesNo, expression: STR_Transaction.IsCounterpartyAddressPartial}}
+  # STR_AccountEntity holds an Account group and an Entity group on one row by position only (model description).
+  - concept: ReportedAccount
+    object_mappings:
+      - referent_mappings:
+          - {relationship: report, expression: STR_AccountEntity.SourceRevision}
+          - {relationship: position, expression: STR_AccountEntity.GroupSeq}
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - {relationship: report, expression: STR_AccountEntity.SourceRevision}
+            - {relationship: position, expression: STR_AccountEntity.GroupSeq}
+        children:
+          - {relationship: account_reference, object_mapping: {concept: String, expression: STR_AccountEntity.AccNum}}
+          - {relationship: maintained_with_reporter, object_mapping: {concept: YesNo, expression: STR_AccountEntity.IsAccMaintainedWithRI}}
+          - {relationship: institution_name, object_mapping: {concept: String, expression: STR_AccountEntity.BankName}}
+          - {relationship: balance, object_mapping: {concept: Amount, expression: STR_AccountEntity.AccBalAmount}}
+          - {relationship: balance_currency, object_mapping: {concept: Currency, expression: STR_AccountEntity.AccBalCurr}}
+          - {relationship: held_with_kind_code, object_mapping: {concept: String, expression: STR_AccountEntity.IsAccHeldBankOrNonBank}}
+          - {relationship: account_date, object_mapping: {concept: Date, expression: STR_AccountEntity.AccDate}}
+          - {relationship: balance_side_code, object_mapping: {concept: String, expression: STR_AccountEntity.AccBalDRCR}}
+          - {relationship: ownership_code, object_mapping: {concept: String, expression: STR_AccountEntity.AccOwnership}}
+          - {relationship: status_code, object_mapping: {concept: String, expression: STR_AccountEntity.RowAccountStatus}}
+          - {relationship: accurate_as_at, object_mapping: {concept: Date, expression: STR_AccountEntity.InfoAccurAsAT}}
+          - {relationship: signatory_unknown, object_mapping: {concept: YesNo, expression: STR_AccountEntity.IsAuthorisedSignatoryUnknown}}
+          - {relationship: beneficial_owner_unknown, object_mapping: {concept: YesNo, expression: STR_AccountEntity.IsBeneficialOwnerUnknown}}
+  - concept: ReportedEntity
+    object_mappings:
+      - referent_mappings:
+          - {relationship: report, expression: STR_AccountEntity.SourceRevision}
+          - {relationship: position, expression: STR_AccountEntity.GroupSeq}
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - {relationship: report, expression: STR_AccountEntity.SourceRevision}
+            - {relationship: position, expression: STR_AccountEntity.GroupSeq}
+        children:
+          - {relationship: kind_code, object_mapping: {concept: String, expression: STR_AccountEntity.CheckEntity}}
+          - {relationship: nationality, object_mapping: {concept: Country, expression: STR_AccountEntity.Nationality}}
+          - {relationship: relationship_status, object_mapping: {concept: String, expression: STR_AccountEntity.StatusOfRelationsip}}
+          - {relationship: related_to_account, object_mapping: {concept: YesNo, expression: STR_AccountEntity.IsRelatedAccount}}
+          - {relationship: legal_form_code, object_mapping: {concept: String, expression: STR_AccountEntity.LegalEntityType}}
+          - {relationship: main_business_code, object_mapping: {concept: String, expression: STR_AccountEntity.MainBusinessActivity}}
+          - {relationship: accurate_as_at, object_mapping: {concept: Date, expression: STR_AccountEntity.EntityAccurateAsAt}}
+          - {relationship: assets_under_management, object_mapping: {concept: Amount, expression: STR_AccountEntity.TotalAssetsUnderMgt}}
+          - {relationship: assets_currency, object_mapping: {concept: Currency, expression: STR_AccountEntity.TotalAssetsUnderMgtCurrency}}
+          - {relationship: outstanding_loans, object_mapping: {concept: Amount, expression: STR_AccountEntity.OutstandingLoans}}
+          - {relationship: loans_currency, object_mapping: {concept: Currency, expression: STR_AccountEntity.OutstandingLoansCurrency}}

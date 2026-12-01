@@ -46,7 +46,7 @@ const accountChanges = localRuntime && typeof BroadcastChannel === 'function'
 const fixtures = typeof workspaceDatasets === 'undefined' ? {} : workspaceDatasets;
 let prepared = new Map();
 const sessions = Object.fromEntries(Object.keys(fixtures).map(id => [id, {
-  files: [], nextFileId:1, ingestMode:'all', ingestSearch:'', newFiles:[], workbookMessages:[], selectionVersion:0, ingestSettings:new Map(), progress: 'proposed', timeframe: 'current', answer: false,
+  files: [], nextFileId:1, ingestMode:'all', ingestSearch:'', ingestPage:0, newFiles:[], workbookMessages:[], selectionVersion:0, ingestSettings:new Map(), progress: 'proposed', timeframe: 'current', answer: false,
   decisions: [], error: '', ocrEvidence: new Map()
 }]));
 let locationView;
@@ -66,6 +66,8 @@ const icon = name => `<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="
 const hash = (stage, suffix = '') => `#${locationView.dataset}/${stage}${suffix ? '/' + suffix : ''}`;
 const dataset = () => fixtures[locationView.dataset];
 const session = () => sessions[locationView.dataset];
+// One uploaded file: #<dataset>/knowledge/upload/<uploadId> (app/src/Upload.jsx).
+const uploadPage = () => locationView.stage === 'knowledge' && locationView.detail === 'upload' && Boolean(locationView.observation);
 const stageTitle = key => t(steps.find(([id]) => id === key)[1]);
 const badge = (name, tone = '') => `<span class="badge ${tone}">${html(name)}</span>`;
 const btn = (name, action, css = 'secondary', disabled = false) => `<button type="button" data-action="${action}" class="button ${css}"${disabled ? ' disabled' : ''}>${name}</button>`;
@@ -144,7 +146,7 @@ function processingSourceId(source) {
 }
 
 function renderShell() {
-  const stage = steps.find(([key]) => key === locationView.stage);
+  const stage = steps.find(([key]) => key === (uploadPage() ? 'ingest' : locationView.stage));
   const rail = document.querySelector('#rail');
   const top = document.querySelector('#top');
   const name = dataset().name;
@@ -341,7 +343,7 @@ function showAction(action) {
   }
 }
 
-const views = { ingest: renderIngest, knowledge: renderKnowledge, review: renderReview, entity: renderEntity,
+const views = { ingest: renderIngest, knowledge: () => uploadPage() ? renderUpload() : renderKnowledge(), review: renderReview, entity: renderEntity,
   model: renderReactStep, evidence: renderReactStep, concepts: renderReactStep, ask: renderReactStep };
 function mountReactPage() {
   const host = main.querySelector('#pf-root');
@@ -351,12 +353,25 @@ function mountReactPage() {
     host.innerHTML = `<p class="empty">${t('This step reads the private database. Start the local workspace server to use it.')}</p>`;
     return;
   }
-  unmountPage = window.V2Pipeline.mount(locationView.stage, host, {
+  unmountPage = window.V2Pipeline.mount(uploadPage() ? 'upload' : locationView.stage, host, {
     dataset: locationView.dataset, workspace: prepared.get(locationView.dataset), principal, readOnly: readOnly(),
     request: callLocal, detail: locationView.detail, observation: locationView.observation,
-    href: (stage, suffix) => hash(stage, suffix),
+    href: (stage, suffix) => hash(stage, suffix), sourceAdded: uploadId => uploadAdded(locationView.dataset, uploadId),
     refreshSteps: () => { const id = locationView.dataset; stepStates.delete(id); void loadStepStates(id); }   // after a bulk review write
   });
+}
+
+function renderUpload() {
+  return heading(t('Link to the model'), t('{name} · One uploaded file', {name: dataset().name}), link(t('Back to Sources'), hash('ingest'))) + '<div id="pf-root"></div>';
+}
+
+// An added upload is a source of the dataset: read the sources again and drop this tab's copy of the file.
+async function uploadAdded(id, uploadId) {
+  const state = sessions[id];
+  state.files = state.files.filter(file => state.ingestSettings.get(file.id)?.ocrResult?.uploadId !== uploadId || URL.revokeObjectURL(file.url));
+  window.V2Pipeline.forget(id);
+  stepStates.delete(id);
+  await refreshKnowledge(id);
 }
 
 const pageIntro = {
@@ -395,8 +410,8 @@ function render() {
   if (!['knowledge', 'entity'].includes(locationView.stage) && !(locationView.stage === 'ingest' && locationView.detail))
     void loadStepStates(locationView.dataset);
   main.innerHTML = views[locationView.stage]();
-  if (reactSteps.has(locationView.stage)) mountReactPage();
-  if (locationView.stage === 'knowledge') {
+  if (reactSteps.has(locationView.stage) || uploadPage()) mountReactPage();
+  else if (locationView.stage === 'knowledge') {
     if (locationView.detail === 'talk') {
       const scope = locationView.dataset;
       const sources = currentSources();
@@ -414,9 +429,9 @@ function render() {
   }
   if (locationView.stage === 'ingest') {
     if (locationView.detail && locationView.detail !== 'structured') void mountIngest();
-    if (!locationView.detail) { updateFileSearch(); void fillSourceResults(); }
+    if (!locationView.detail) { updateFileSearch(fileFocus); void fillSourceResults(); }
   }
-  const stage = stageTitle(locationView.stage);
+  const stage = uploadPage() ? t('Link to the model') : stageTitle(locationView.stage);
   document.title = `${stage} · ${dataset().name} · Cloudera Semantic Workspace`;
   document.querySelector('#announcer').textContent = `${dataset().name} · ${stage}`;
 }
@@ -481,6 +496,13 @@ document.addEventListener('click', event => {
     });
     return;
   }
+  if (control.dataset.filePage) {
+    const step = Number(control.dataset.filePage);
+    session().ingestPage += step;
+    updateFileSearch();
+    (document.querySelector(`[data-file-page="${step}"]:not(:disabled)`) || document.querySelector('[data-file-page]:not(:disabled)'))?.focus();
+    return;
+  }
   if (control.dataset.lang) return V2I18n.setLang(control.dataset.lang);
   if (control.dataset.action === 'account') return showAccounts();
   if (control.dataset.action === 'switch-account') return void switchAccount();
@@ -490,6 +512,7 @@ document.addEventListener('click', event => {
     const mode = control.dataset.ingestMode;
     session().ingestMode = mode;
     session().ingestSearch = '';
+    session().ingestPage = 0;
     if (locationView.detail || location.hash !== hash('ingest')) location.hash = hash('ingest');
     else {
       render();
@@ -508,7 +531,7 @@ document.addEventListener('change', event => {
   const control = event.target;
   switch (control.id) {
     case 'workspace-choice':
-      location.hash = control.value + '/' + locationView.stage +
+      location.hash = control.value + '/' + (uploadPage() ? 'ingest' : locationView.stage) +
         (['ontology', 'mappings', 'talk', 'structured'].includes(locationView.detail) ? '/' + locationView.detail : '');
       break;
     case 'workspace-file':
@@ -535,6 +558,7 @@ document.addEventListener('input', event => {
   }
   if (control.id === 'file-search') {
     session().ingestSearch = control.value;
+    session().ingestPage = 0;
     updateFileSearch();
   }
 });

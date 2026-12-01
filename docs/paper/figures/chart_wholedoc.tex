@@ -1,0 +1,47 @@
+% E6. Whole documents, held-out set 1 (ten one-page synthetic files), three live runs per setting,
+% measured by the controller on 26 November 2026. Source: Table tab:wholedoc.
+% Bar height: mean of the three runs. Label: range over the three runs.
+% To add a setting: one \addplot line (with its style) and one \legend entry.
+% To add a test set: copy this axis and change its title and coordinates.
+\begin{tikzpicture}
+\begin{axis}[evchart, name=a, width=\textwidth, height=3.7cm, bar width=10pt,
+  ymin=0, ymax=74, ylabel={Links per run},
+  symbolic x coords={Right,Wrong,Key,DocOnly},
+  xticklabels={Right table links\\(of 179),Wrong links,Right with\\record key,Right document-only\\(of 35)}, x tick label style={align=center},
+  xtick=data, enlarge x limits=0.13,
+  point meta=explicit symbolic,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny},
+  legend columns=3]
+\addplot[barBase] coordinates {(Right,32.67)[32--34] (Wrong,0.67)[0--1] (Key,2.33)[2--3] (DocOnly,0)[0]};
+\addplot[barAcc]  coordinates {(Right,52.0)[51--53] (Wrong,16.0)[14--18] (Key,23.33)[23--24] (DocOnly,34)[34]};
+\addplot[barMeth] coordinates {(Right,55.0)[53--58] (Wrong,6.67)[6--7] (Key,26.33)[25--28] (DocOnly,34)[34]};
+\legend{Pipeline A without additions, With the four additions, Additions and five fault fixes}
+\end{axis}
+\begin{axis}[evchart, name=b, at={(a.below south west)}, anchor=above north west, yshift=-1.15cm, width=\textwidth, height=3.7cm, bar width=10pt,
+  ymin=0, ymax=235, ylabel={Links per run},
+  symbolic x coords={Right,Wrong,Key,DocOnly},
+  xticklabels={Right table links\\(of 244),Wrong links,Right with\\record key,Right document-only\\(of 9)}, x tick label style={align=center},
+  xtick=data, enlarge x limits=0.13,
+  point meta=explicit symbolic,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny},
+  legend columns=2]
+\addplot[barBase] coordinates {(Right,102.33)[101--104] (Wrong,16.67)[15--19] (Key,0)[0] (DocOnly,0)[0]};
+\addplot[barMeth] coordinates {(Right,128.67)[128--129] (Wrong,11.67)[11--12] (Key,33.33)[33--34] (DocOnly,8)[8]};
+\addplot[barFound] coordinates {(Right,132.67)[132--133] (Wrong,12.67)[12--13] (Key,36.67)[35--38] (DocOnly,8)[8]};
+\addplot[barForm] coordinates {(Right,156.33)[156--157] (Wrong,7.67)[6--9] (Key,47.67)[47--48] (DocOnly,8)[8]};
+\legend{Pipeline A without additions, Additions and five fault fixes, The same{,} foundation first, The same{,} forms cut per field}
+\end{axis}
+\begin{axis}[evchart, at={(b.below south west)}, anchor=above north west, yshift=-0.95cm, width=\textwidth, height=3.7cm, bar width=10pt,
+  ymin=0, ymax=420, ytick={0,100,200}, ylabel={Links per run},
+  symbolic x coords={Right,Wrong,Key},
+  xticklabels={Right table links\\(of 270),Wrong links,Right with\\record key}, x tick label style={align=center},
+  xtick=data, enlarge x limits=0.2,
+  point meta=explicit symbolic,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny},
+  legend columns=3]
+\addplot[barBase] coordinates {(Right,96)[96] (Wrong,13)[11--15] (Key,7)[7]};
+\addplot[barFound] coordinates {(Right,118)[117--119] (Wrong,6)[6] (Key,52)[49--55]};
+\addplot[barForm] coordinates {(Right,204.67)[199--209] (Wrong,3)[3] (Key,79.67)[73--84]};
+\legend{Pipeline A without additions, Additions{,} fixes{,} foundation first, The same{,} forms cut per field}
+\end{axis}
+\end{tikzpicture}

@@ -1,0 +1,13 @@
+% E1. Held-out, run once (gold set A2). Source: Table tab:pipeA.
+\begin{tikzpicture}
+\begin{axis}[evchart, width=0.62\textwidth, height=3.8cm, bar width=11pt,
+  ymin=0, ymax=0.85, ytick={0,0.25,0.5,0.75}, ylabel={Score},
+  symbolic x coords={Precision,Recall,False-link rate},
+  xticklabels={Precision,Recall,{False-link rate\\(lower is better)}},
+  xtick=data, x tick label style={align=center},
+  enlarge x limits=0.2, x tick label style={font=\tiny}]
+\addplot[barBase] coordinates {(Precision,0.29) (Recall,0.19) (False-link rate,0.31)};
+\addplot[barMeth] coordinates {(Precision,0.70) (Recall,0.53) (False-link rate,0.10)};
+\legend{Threshold and rules, Model decision (small model)}
+\end{axis}
+\end{tikzpicture}

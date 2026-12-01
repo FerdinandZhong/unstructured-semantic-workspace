@@ -48,7 +48,8 @@ def test_a_plan_with_an_aggregate_and_a_date_field_but_no_measure_measures_the_d
 
 
 def test_an_unknown_measure_id_is_repaired_with_the_closest_tables(answer_pg):
-    bad = plan(measure="metric/credit_card_transaction_count", filters=[{"field": "field/CreditCard_Txn/Channel", "value": "Mobile"}])
+    # An unknown measure id. T3.1c (26 November 2026) added credit_card_transaction_count, so the id changed.
+    bad = plan(measure="metric/credit_card_channel_count", filters=[{"field": "field/CreditCard_Txn/Channel", "value": "Mobile"}])
     good = plan(measure="field/CreditCard_Txn/TransactionID", aggregate="count",
                 filters=[{"field": "field/CreditCard_Txn/Channel", "value": "Mobile"}])
     chat = Script([bad, good])
@@ -180,7 +181,7 @@ def test_a_number_or_date_reworded_by_the_reader_is_kept_as_the_clause_writes_it
     invented = {"found": [{"need": 1, "clause": 1, "value": "4 transactions"}], "supporting": [], "summary": ""}
     refused = run(answer_pg, MFG, "What cap applies to large transactions on the account?",
                   Script([plan(evidence=[need])], [invented, invented]), docs)
-    assert refused["status"] == "refused" and "not copied exactly" in refused["reason"]
+    assert refused["status"] == "refused" and refused["reason"] == ap.NOT_READ and "not copied exactly" in refused["plannerError"]   # 25 Nov: plain words on the card, detail for a reviewer
 
 
 def test_a_compare_operand_naming_the_measure_is_the_fact(answer_pg):

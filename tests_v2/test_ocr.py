@@ -83,6 +83,20 @@ def test_unavailable_invalid_output_and_sanitized_provider_error(monkeypatch):
         ocr.validated_pages({"model": "ocr", "pages": [{"index": 0, "markdown": "text"}]}, [1])
 
 
+def test_unmapped_provider_status_is_logged(caplog):
+    """Public IRS Form 8300 (27 November 2026): Mistral answered with a status the map does not name; the user read
+    "Mistral OCR request failed." and the server log held nothing to tell a provider fault from an input fault."""
+    temporary = "Mistral OCR had a temporary problem. Try again."      # review M2: the user learns that a retry may work
+    for code in (500, 503, 418):
+        raw = HTTPError(ocr.OCR_URL, code, "private provider detail", None, None)
+        with pytest.raises(ocr.OcrError) as failed:
+            ocr.MistralOcr("fixture-token", opener=FakeMistral(raw)).process("f.pdf", "application/pdf", b"%PDF-1.6", {})
+        assert failed.value.status == 502 and str(failed.value) == temporary
+        assert f"HTTP {code}" in caplog.text and "private provider detail" not in caplog.text
+    server = (Path(__file__).resolve().parents[1] / "docs/design/v2-workspace/i18n/zh-CN.server.js").read_text()
+    assert json.dumps(temporary) + ": " in server                         # the browser shows it in Chinese too
+
+
 def test_bad_optional_annotation_preserves_ocr_pages():
     transport = FakeMistral({"model": "test-ocr", "pages": [{"index": 0, "markdown": "returned text"}],
                              "document_annotation": "invalid json"})

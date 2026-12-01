@@ -1,0 +1,930 @@
+# Financial Services reference ontology (hand-written, review candidate; not human-approved).
+# Shape: Apache Ossie Layer 4 ontology, as used by the OSSIE demo pack (retail_ontology.yaml).
+# It names business concepts, relationships and rules only. Table names live in the mapping documents:
+#   finance_model.mapping.yaml     model finance_workbook_demo -> this ontology (OSSIE mapping document)
+#   finance_evidence.mapping.yaml  document passages -> this ontology (our extension, not OSSIE)
+# Data is synthetic. Every element traces to ../finance.ossie.yaml, ../semantics_overlay.yaml or a
+# document in ../documents/markdown/ (see README.md, "ontology element -> source").
+version: "0.2.0.dev0"
+name: finance_ontology
+description: >-
+  Customers, accounts, transactions, relationship coverage and suspicious transaction reports of the
+  synthetic finance workbook, plus the commitments, facilities and allegations that documents state.
+ai_context:
+  instructions: >-
+    Workbook facts are recorded per business snapshot (one source batch and one business date).
+    Resolve every workbook question at one source batch and one business date. If the question names
+    no date, the latest business date is an assumption: show it under "Assumed", never inside the
+    restated question. Never add counts or amounts across business dates; a count over a period
+    counts each identifier once. Never add amounts in different currencies and never convert them;
+    filter on or group by currency. Transaction amounts are unsigned event flows. No account balance
+    is held for any workbook account, and a balance must never be built from transaction amounts.
+    Customers are identified by Customer ID only. The data holds no customer name. A question about a
+    customer's name (for example "is there a customer named X") is answered "not held: customers are
+    identified by Customer ID"; never filter Customer ID, an account or a counterparty by the name.
+    ReportedTransaction.counterparty_name is the counterparty on a report form, not a customer.
+    A document, a call or a suspicious transaction report form refers to a Customer, an Account or a
+    Transaction only through an identity link that a person approved (finance_evidence.mapping.yaml);
+    a proposed link is not a fact. Read the risk rating from Customer.risk_rating only. An Allegation
+    never sets or changes a risk rating, and a suspicious transaction report states a suspicion, not a
+    finding. A threshold that comes from the question is a query condition on a relationship, not an
+    ontology rule; only HighRiskCustomer and LargeCasaTransaction are rules, and both are model
+    candidates. "Corporate customers" means CustomerType Corporate, not CustomerSegment Corporate.
+  # Synonyms in English and Simplified Chinese. Keys are ontology names; lists are wordings a question may use.
+  concept_synonyms:
+    Customer: [customer, client, 客户, 顾客]
+    HighRiskCustomer: [high-risk customer, high risk client, 高风险客户]
+    Account: [account, bank account, 账户, 银行账户]
+    RelationshipManager: [relationship manager, RM, banker, 客户经理]
+    CoverageAssignment: [RM assignment, customer coverage, 客户经理分配, 客户覆盖关系]
+    Branch: [branch, 分行, 支行, 网点]
+    Transaction: [transaction, txn, 交易, 流水]
+    CasaTransaction: [CASA transaction, current and savings account transaction, 活期储蓄交易, CASA交易]
+    LargeCasaTransaction: [large CASA transaction, large transaction, 大额活期交易, 大额交易]
+    CreditCardTransaction: [credit card transaction, card transaction, 信用卡交易, 刷卡交易]
+    LoanTransaction: [loan transaction, loan posting, 贷款交易, 贷款入账]
+    InvestmentTransaction: [investment transaction, 投资交易]
+    FxTransaction: [FX transaction, foreign exchange deal, 外汇交易]
+    LcTransaction: [LC transaction, letter of credit transaction, 信用证交易]
+    SuspiciousTransactionReport: [suspicious transaction report, STR, 可疑交易报告]
+    ReportedTransaction: [reported suspicious transaction, 可疑交易, 被报告交易]
+    ReportedAccount: [reported account, 被报告账户]
+    ReportedEntity: [reported entity, 被报告主体]
+    Document: [document, letter, memo, 文件, 文档]
+    Commitment: [commitment, covenant, undertaking, 承诺, 约定条款]
+    Facility: [facility, credit facility, 授信, 融资额度]
+    Allegation: [allegation, adverse media, unverified claim, 指控, 负面消息, 未经证实的说法]
+    CustomerType: [customer type, 客户类型]
+    CustomerSegment: [segment, customer segment, 客户分层, 客群]
+    RiskRating: [risk rating, 风险评级, 风险等级]
+    IndustryCode: [industry, 行业]
+    Currency: [currency, 币种, 货币]
+    Country: [country, 国家]
+    ProductType: [product type, 产品类型]
+    Channel: [channel, 渠道]
+    BusinessDate: [business date, as-of date, 业务日期, 截至日期]
+  relationship_synonyms:
+    Customer.id: [customer ID, customer number, 客户编号, 客户号]
+    Customer.risk_rating: [risk rating, rated, 风险评级, 评级]
+    Customer.segment: [segment, 客户分层, 客群]
+    Customer.home_branch: [home branch, 所属分行]
+    Account.held_by: [held by, owned by, 持有人, 名下]
+    Account.currency: [account currency, 账户币种]
+    Account.status: [account status, 账户状态]
+    Account.opened_on: [opening date, opened on, 开户日期]
+    CoverageAssignment.manager: [covered by, primary RM, 负责的客户经理, 主办客户经理]
+    Transaction.amount: [amount, transaction value, 金额, 交易金额]
+    Transaction.currency: [transaction currency, 交易币种]
+    Transaction.occurred_on: [transaction date, 交易日期]
+    Transaction.on_account: [on account, 账户上的]
+    ReportedTransaction.counterparty_name: [counterparty name, 交易对手名称]
+    ReportedAccount.same_as: [is our account, 对应本行账户]
+    Commitment.threshold_amount: [at least, no more than, minimum, maximum, 至少, 不超过, 门槛]
+    Commitment.threshold_count: [number of transactions, 笔数]
+    Facility.limit: [facility limit, 额度, 授信额度]
+    Facility.tenor_months: [tenor, 期限]
+    Document.concerns: [about the customer, 涉及客户]
+  # Keys are the stored values (what the mapping produces); lists are wordings a question may use.
+  value_synonyms:
+    CustomerType:
+      Corporate: [corporate, company, business customer, 企业, 对公, 企业客户, 公司客户]
+      Individual: [individual, personal, natural person, 个人, 对私, 个人客户]
+    # The source records no tier definition (overlay: "Tier definition not recorded in the source").
+    # The wordings for Private, Priority, Premier and Retail were approved by the user on 26 November 2026.
+    # CBK and CMB have no recorded meaning, so they match only themselves.
+    CustomerSegment:
+      Private: [private banking, private bank, private segment, 私人银行, 私行]
+      Priority: [priority banking, priority segment, 优先理财, 优先客户]
+      Premier: [premier banking, premier segment, 尊享客户]
+      Retail: [retail banking, retail segment, 零售客户, 零售客群]
+      Corporate: [corporate segment, 企业客群]
+      CBK: [CBK]
+      CMB: [CMB]
+    RiskRating:
+      Low: [low risk, 低风险]
+      Medium: [medium risk, 中风险, 中等风险]
+      High: [high risk, 高风险]
+    Currency:
+      SGD: [Singapore dollar, 新加坡元, 新币]
+      USD: [US dollar, 美元, 美金]
+      EUR: [euro, 欧元]
+      HKD: [Hong Kong dollar, 港币, 港元]
+      JPY: [Japanese yen, yen, 日元]
+    Country:
+      SG: [Singapore, 新加坡]
+    IndustryCode:
+      3510-Energy: [energy, 能源]
+      4641-Trading: [trading, 贸易]
+      6201-Software: [software, 软件]
+      6419-Banking: [banking industry, 银行业]
+      6810-RealEstate: [real estate, 房地产]
+      8610-Healthcare: [healthcare, 医疗]
+    ProductType:
+      CASA: [current and savings account, 活期储蓄]
+      CreditCard: [credit card, 信用卡]
+      Investment: [investment, 投资]
+      Loan: [loan, 贷款]
+      Treasury_FX: [foreign exchange, 外汇]
+      Treasury_LC: [letter of credit, 信用证]
+    ProductSubType:
+      Mortgage: [mortgage, 按揭, 房贷]
+      Custody: [custody, 托管]
+      Savings: [savings account, 储蓄账户]
+    AccountStatus:
+      Active: [active, 活跃, 正常]
+      Inactive: [inactive, 不活跃]
+    # CR means credit and DR means debit in this source (user, 26 November 2026).
+    DebitCredit:
+      CR: [credit entry, 贷记]
+      DR: [debit entry, 借记]
+    Channel:
+      Branch: [branch counter, 柜台]
+      Mobile: [mobile banking, 手机银行]
+      Online: [online banking, internet banking, 网上银行, 网银]
+      SWIFT: [SWIFT, 电汇]
+ontology:
+  # ---------- value types ----------
+  - concept: CustomerId
+    type: ValueType
+    description: Workbook-local customer identifier. Not a national or company registration number.
+    extends: [String]
+  - concept: AccountNumber
+    type: ValueType
+    description: Workbook-local account identifier. Its format differs by product.
+    extends: [String]
+  - concept: RmId
+    type: ValueType
+    extends: [String]
+  - concept: BranchCode
+    type: ValueType
+    description: Source branch code (BR001 to BR005 observed). No branch name or location is held.
+    extends: [String]
+  - concept: TransactionId
+    type: ValueType
+    description: Event identity, unique within one transaction worksheet only.
+    extends: [String]
+  - concept: BusinessDate
+    type: ValueType
+    description: Business snapshot date (as-of date) on which the workbook recorded a row.
+    extends: [Date]
+  - concept: Amount
+    type: ValueType
+    description: Exact unsigned amount in the currency stated next to it. Never added across currencies.
+    extends: [Decimal]
+  - concept: Currency
+    type: ValueType
+    description: ISO 4217 currency code. Observed workbook values are EUR, HKD, JPY, SGD and USD.
+    extends: [String]
+  - concept: Country
+    type: ValueType
+    description: Two-letter ISO country code. The only observed workbook value is SG.
+    extends: [String]
+  - concept: CustomerType
+    type: ValueType
+    extends: [String]
+    requires: ["CustomerType == 'Corporate' OR CustomerType == 'Individual'"]
+  - concept: CustomerSegment
+    type: ValueType
+    description: The bank's own grouping of a customer. Tier definitions are not recorded in the source.
+    extends: [String]
+    requires: ["CustomerSegment == 'Private' OR CustomerSegment == 'Priority' OR CustomerSegment == 'Premier' OR CustomerSegment == 'Retail' OR CustomerSegment == 'Corporate' OR CustomerSegment == 'CBK' OR CustomerSegment == 'CMB'"]
+  - concept: RiskRating
+    type: ValueType
+    # No `requires`: the model observes Low and Medium only, but its metric high_risk_customers tests High,
+    # and the rating scale is not recorded in the source.
+    description: Source-recorded risk classification. Observed values are Low and Medium.
+    extends: [String]
+  - concept: IndustryCode
+    type: ValueType
+    description: Four-digit code and short label as supplied. The code system is unconfirmed.
+    extends: [String]
+  - concept: ProductType
+    type: ValueType
+    extends: [String]
+    requires: ["ProductType == 'CASA' OR ProductType == 'CreditCard' OR ProductType == 'Investment' OR ProductType == 'Loan' OR ProductType == 'Treasury_FX' OR ProductType == 'Treasury_LC'"]
+  - concept: ProductSubType
+    type: ValueType
+    extends: [String]
+    requires: ["ProductSubType == 'Current' OR ProductSubType == 'Savings' OR ProductSubType == 'Visa' OR ProductSubType == 'Custody' OR ProductSubType == 'Mortgage' OR ProductSubType == 'FX' OR ProductSubType == 'LC'"]
+  - concept: AccountStatus
+    type: ValueType
+    extends: [String]
+    requires: ["AccountStatus == 'Active' OR AccountStatus == 'Inactive'"]
+  - concept: DebitCredit
+    type: ValueType
+    description: Direction code as supplied. The model infers no sign, inflow or outflow from it.
+    extends: [String]
+    requires: ["DebitCredit == 'CR' OR DebitCredit == 'DR'"]
+  - concept: Channel
+    type: ValueType
+    extends: [String]
+    requires: ["Channel == 'Branch' OR Channel == 'Mobile' OR Channel == 'Online' OR Channel == 'SWIFT'"]
+  - concept: CoverageRole
+    type: ValueType
+    extends: [String]
+    requires: ["CoverageRole == 'Primary RM'"]
+  - concept: ReportRevision
+    type: ValueType
+    description: SHA-256 of the report form file. Provenance; never displayed.
+    extends: [String]
+  - concept: Position
+    type: ValueType
+    description: Position of a row in a repeating group of one form, counted from 1.
+    extends: [Integer]
+  - concept: YesNo
+    type: ValueType
+    extends: [String]
+    requires: ["YesNo == 'Y' OR YesNo == 'N'"]
+  - concept: DocumentId
+    type: ValueType
+    extends: [String]
+  - concept: ClauseNumber
+    type: ValueType
+    description: Clause label as printed, for example 4.1.
+    extends: [String]
+  - concept: CommitmentMeasure
+    type: ValueType
+    description: What a commitment clause limits. Each value names a wording used in the documents.
+    extends: [String]
+    requires: ["CommitmentMeasure == 'credit_turnover' OR CommitmentMeasure == 'debit_total' OR CommitmentMeasure == 'card_spend' OR CommitmentMeasure == 'transaction_count' OR CommitmentMeasure == 'credit_transaction_count' OR CommitmentMeasure == 'large_transaction_count' OR CommitmentMeasure == 'account_status'"]
+  - concept: Bound
+    type: ValueType
+    extends: [String]
+    requires: ["Bound == 'at_least' OR Bound == 'at_most'"]
+  - concept: Count
+    type: ValueType
+    description: A number of transactions a clause states.
+    extends: [Integer]
+  - concept: Months
+    type: ValueType
+    extends: [Integer]
+  - concept: VerificationState
+    type: ValueType
+    extends: [String]
+    requires: ["VerificationState == 'unverified' OR VerificationState == 'verified'"]
+
+  # ---------- workbook entities ----------
+  - concept: Customer
+    type: EntityType
+    description: >-
+      A corporate or individual customer, identified by Customer ID only. No name is held.
+      Attributes are as recorded on one business date.
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: CustomerId }]
+        multiplicity: OneToOne
+        verbalizes: ["{Customer} is identified by {CustomerId}"]
+      - name: recorded_on
+        roles: [{ concept: BusinessDate }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{Customer} is recorded on {BusinessDate}"]
+      - name: type
+        roles: [{ concept: CustomerType }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} is of type {CustomerType}"]
+      - name: industry
+        roles: [{ concept: IndustryCode }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} is in industry {IndustryCode}"]
+      - name: segment
+        roles: [{ concept: CustomerSegment }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} is in segment {CustomerSegment}"]
+      - name: risk_rating
+        description: Recorded rating only. Never derived from an Allegation, a document or a report form.
+        roles: [{ concept: RiskRating }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} has recorded risk rating {RiskRating}"]
+      - name: country_of_operation
+        roles: [{ concept: Country }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} operates in {Country}"]
+      - name: home_branch
+        roles: [{ concept: Branch }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Customer} has home branch {Branch}"]
+  - concept: HighRiskCustomer
+    type: EntityType
+    description: A customer whose recorded risk rating is High. No customer is High in the demo data.
+    extends: [Customer]
+    # Source: model metric high_risk_customers (filter Customers.RiskRating = 'High'),
+    # review_state authored_demo_candidate. Not yet a certified rule.
+    derived_by: ["Customer.risk_rating == 'High'"]
+  - concept: Branch
+    type: EntityType
+    description: A branch known only by its code. The data holds no branch master, name or location.
+    identify_by: [code]
+    relationships:
+      - name: code
+        roles: [{ concept: BranchCode }]
+        multiplicity: OneToOne
+        verbalizes: ["{Branch} is identified by {BranchCode}"]
+  - concept: Account
+    type: EntityType
+    description: A product holding of one customer. No balance and no maturity date are held.
+    identify_by: [number]
+    relationships:
+      - name: number
+        roles: [{ concept: AccountNumber }]
+        multiplicity: OneToOne
+        verbalizes: ["{Account} is identified by {AccountNumber}"]
+      - name: recorded_on
+        roles: [{ concept: BusinessDate }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{Account} is recorded on {BusinessDate}"]
+      - name: held_by
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} is held by {Customer}"]
+      - name: product_type
+        roles: [{ concept: ProductType }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} has product type {ProductType}"]
+      - name: product_subtype
+        roles: [{ concept: ProductSubType }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} has product subtype {ProductSubType}"]
+      - name: currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} is held in {Currency}"]
+      - name: opened_on
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} was opened on {Date}"]
+      - name: booked_in
+        roles: [{ concept: Country }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} is booked in {Country}"]
+      - name: held_at
+        roles: [{ concept: Branch }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} is held at {Branch}"]
+      - name: status
+        roles: [{ concept: AccountStatus }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Account} has status {AccountStatus}"]
+  - concept: RelationshipManager
+    type: EntityType
+    description: A relationship manager known by a workbook-local ID. Names and contact details are not held.
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: RmId }]
+        multiplicity: OneToOne
+        verbalizes: ["{RelationshipManager} is identified by {RmId}"]
+      - name: recorded_on
+        roles: [{ concept: BusinessDate }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{RelationshipManager} is recorded on {BusinessDate}"]
+      - name: based_at
+        roles: [{ concept: Branch }]
+        multiplicity: ManyToOne
+        verbalizes: ["{RelationshipManager} is based at {Branch}"]
+      - name: region
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{RelationshipManager} works in region {String}"]
+      - name: status
+        description: Worksheet status; not comparable with an account status.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{RelationshipManager} has staff status {String}"]
+      - name: hierarchy_level
+        description: Level code as supplied (1 or 3). It states no reporting line and no seniority order.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{RelationshipManager} sits at hierarchy level {String}"]
+      - name: department
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{RelationshipManager} belongs to department {String}"]
+  - concept: CoverageAssignment
+    type: EntityType
+    description: One recorded link between a customer and a relationship manager, with a role and an effective start.
+    identify_by: [customer, manager, role]
+    relationships:
+      - name: customer
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{CoverageAssignment} covers {Customer}"]
+      - name: manager
+        roles: [{ concept: RelationshipManager }]
+        multiplicity: ManyToOne
+        verbalizes: ["{CoverageAssignment} is held by {RelationshipManager}"]
+      - name: role
+        roles: [{ concept: CoverageRole }]
+        multiplicity: ManyToOne
+        verbalizes: ["{CoverageAssignment} has role {CoverageRole}"]
+      - name: starts_on
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{CoverageAssignment} starts on {Date}"]
+      - name: ends_on
+        description: Blank on every row of the demo data.
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{CoverageAssignment} ends on {Date}"]
+      - name: recorded_on
+        roles: [{ concept: BusinessDate }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{CoverageAssignment} is recorded on {BusinessDate}"]
+
+  # Transaction holds the shared relationships. It has no identify_by: a TransactionId is unique only
+  # inside one worksheet, so each kind below carries its own identity (as Purchase does in the pack).
+  - concept: Transaction
+    type: EntityType
+    description: >-
+      One recorded transaction event on an account. The same event can recur on several business
+      dates; count it once. Amounts are unsigned and in the row currency; they are not balances.
+    relationships:
+      - name: on_account
+        roles: [{ concept: Account }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} is on {Account}"]
+      - name: by_customer
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} is made by {Customer}"]
+      - name: occurred_on
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} occurred on {Date}"]
+      - name: recorded_on
+        roles: [{ concept: BusinessDate }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{Transaction} is recorded on {BusinessDate}"]
+      - name: amount
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} has amount {Amount}"]
+      - name: currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} is in {Currency}"]
+      - name: direction
+        roles: [{ concept: DebitCredit }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} has direction code {DebitCredit}"]
+      - name: channel
+        roles: [{ concept: Channel }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} went through {Channel}"]
+      - name: status
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} has processing status {String}"]
+      - name: at_branch
+        roles: [{ concept: Branch }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Transaction} is recorded at {Branch}"]
+  - concept: CasaTransaction
+    type: EntityType
+    description: A transaction on a current or savings account.
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{CasaTransaction} is identified by {TransactionId}"]
+  - concept: LargeCasaTransaction
+    type: EntityType
+    description: A CASA transaction above 50000 in its own currency. Not a suspicious transaction report flag.
+    extends: [CasaTransaction]
+    # Source: model metric large_casa_transaction_count (CASA_Txn.Amount > 50000, threshold in the
+    # transaction currency), review_state authored_demo_candidate. See model_overlay.proposed.yaml B2: the
+    # metric does not yet require one currency.
+    derived_by: ["CasaTransaction.amount > 50000"]
+  - concept: CreditCardTransaction
+    type: EntityType
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{CreditCardTransaction} is identified by {TransactionId}"]
+  - concept: LoanTransaction
+    type: EntityType
+    description: A loan posting. The source does not say whether it is a drawdown, a repayment, interest or a fee.
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{LoanTransaction} is identified by {TransactionId}"]
+  - concept: InvestmentTransaction
+    type: EntityType
+    description: An investment flow. No security, side, quantity or price is held.
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{InvestmentTransaction} is identified by {TransactionId}"]
+  - concept: FxTransaction
+    type: EntityType
+    description: A treasury FX event. One amount in one currency; no currency pair or rate is held.
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{FxTransaction} is identified by {TransactionId}"]
+  - concept: LcTransaction
+    type: EntityType
+    description: A letter of credit event. The source does not say whether it is an issuance, an amendment or a payment.
+    extends: [Transaction]
+    identify_by: [id]
+    relationships:
+      - name: id
+        roles: [{ concept: TransactionId }]
+        multiplicity: OneToOne
+        verbalizes: ["{LcTransaction} is identified by {TransactionId}"]
+
+  # ---------- suspicious transaction report forms (model datasets STR_Transaction, STR_AccountEntity) ----------
+  - concept: SuspiciousTransactionReport
+    type: EntityType
+    description: One report form. It states a suspicion, not a finding. It holds no Customer ID.
+    identify_by: [revision]
+    relationships:
+      - name: revision
+        roles: [{ concept: ReportRevision }]
+        multiplicity: OneToOne
+        verbalizes: ["{SuspiciousTransactionReport} is identified by {ReportRevision}"]
+  - concept: ReportedTransaction
+    type: EntityType
+    description: One transaction a report form states. It is not a booked workbook transaction.
+    identify_by: [report, position]
+    relationships:
+      - name: report
+        roles: [{ concept: SuspiciousTransactionReport }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} is stated in {SuspiciousTransactionReport}"]
+      - name: position
+        roles: [{ concept: Position }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} is at position {Position}"]
+      - name: account_reference
+        description: Account reference as the form states it; valid only inside the form. Not an Account.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} states account reference {String}"]
+      - name: is_actual
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} is an actual transaction: {YesNo}"]
+      - name: type_code
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has type code {String}"]
+      - name: direction
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has direction {String}"]
+      - name: amount
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has amount {Amount}"]
+      - name: currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} is in {Currency}"]
+      - name: started_on
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} started on {Date}"]
+      - name: source_country
+        roles: [{ concept: Country }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has funds from {Country}"]
+      - name: destination_country
+        roles: [{ concept: Country }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} sends funds to {Country}"]
+      - name: counterparty_name
+        description: The counterparty's name as the form states it. It is never a customer name and never resolves to a Customer.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} names counterparty {String}"]
+      - name: counterparty_bank
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} names counterparty bank {String}"]
+      # Added 27 November 2026 on the user's word: report-form fields the model already defines.
+      - name: over_a_period
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} ran over a period of time: {YesNo}"]
+      - name: counterparty_account_reference
+        description: Valid only inside the form. Never display the value.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} states counterparty account number {String}"]
+      - name: counterparty_address_unknown
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has an unknown counterparty address: {YesNo}"]
+      - name: counterparty_address_partial
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedTransaction} has a partly known counterparty address: {YesNo}"]
+  - concept: ReportedAccount
+    type: EntityType
+    description: An account a report form states in its account group. Form-local; not an Account.
+    identify_by: [report, position]
+    relationships:
+      - name: report
+        roles: [{ concept: SuspiciousTransactionReport }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is stated in {SuspiciousTransactionReport}"]
+      - name: position
+        roles: [{ concept: Position }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is at position {Position}"]
+      - name: account_reference
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} states account number {String}"]
+      - name: maintained_with_reporter
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is maintained with the reporting institution: {YesNo}"]
+      - name: institution_name
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is held with institution {String}"]
+      - name: balance
+        description: The balance the form states. A form statement, not a workbook balance.
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has stated balance {Amount}"]
+      - name: balance_currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has its balance in {Currency}"]
+      # Added 27 November 2026 on the user's word: report-form fields the model already defines.
+      - name: held_with_kind_code
+        description: The form's code. The code list is not part of the supplied material.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is held with a bank or a non-bank, code {String}"]
+      - name: account_date
+        description: The only date the form states for the account. A form statement, not the opening date of an Account.
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has stated account date {Date}"]
+      - name: balance_side_code
+        description: The form's code. The code list is not part of the supplied material.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has a debit or credit balance, code {String}"]
+      - name: ownership_code
+        description: The form's code. The code list is not part of the supplied material.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has ownership code {String}"]
+      - name: status_code
+        description: The form's code for the reported account. Not the status of an Account.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has stated status code {String}"]
+      - name: accurate_as_at
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} information was accurate as at {Date}"]
+      - name: signatory_unknown
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has an unknown authorised signatory: {YesNo}"]
+      - name: beneficial_owner_unknown
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} has an unknown beneficial owner: {YesNo}"]
+      - name: same_as
+        description: >-
+          Identity decision. No model mapping exists. Only an identity link a person approved in
+          finance_evidence.mapping.yaml populates it.
+        roles: [{ concept: Account }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedAccount} is the same account as {Account}"]
+  - concept: ReportedEntity
+    type: EntityType
+    description: An individual or organisation a report form profiles. Names and identity numbers are not held.
+    identify_by: [report, position]
+    relationships:
+      - name: report
+        roles: [{ concept: SuspiciousTransactionReport }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} is profiled in {SuspiciousTransactionReport}"]
+      - name: position
+        roles: [{ concept: Position }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} is at position {Position}"]
+      - name: kind_code
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has entity kind code {String}"]
+      - name: nationality
+        roles: [{ concept: Country }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has nationality {Country}"]
+      - name: relationship_status
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has relationship status code {String}"]
+      # Added 27 November 2026 on the user's word: report-form fields the model already defines.
+      - name: related_to_account
+        roles: [{ concept: YesNo }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} is related to an account: {YesNo}"]
+      - name: legal_form_code
+        description: The form's code for an entity that is not a natural person. The code list is not part of the supplied material.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has legal form code {String}"]
+      - name: main_business_code
+        description: The form's code. The code list is not part of the supplied material. Not an IndustryCode of a Customer.
+        roles: [{ concept: String }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has main business activity code {String}"]
+      - name: accurate_as_at
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} information was accurate as at {Date}"]
+      - name: assets_under_management
+        description: A form statement, not a workbook balance.
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has stated assets under management {Amount}"]
+      - name: assets_currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has its assets under management in {Currency}"]
+      - name: outstanding_loans
+        description: A form statement, not a workbook loan balance.
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has stated outstanding loans {Amount}"]
+      - name: loans_currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} has its outstanding loans in {Currency}"]
+      - name: same_as
+        description: Identity decision; populated only by an approved identity link.
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{ReportedEntity} is the same party as {Customer}"]
+
+  # ---------- document-side entities (no table; evidence mapping only) ----------
+  - concept: Document
+    type: EntityType
+    description: A synthetic document of the finance pack (letter, memo, term sheet, call note, certificate, notice).
+    identify_by: [document_id]
+    relationships:
+      - name: document_id
+        roles: [{ concept: DocumentId }]
+        multiplicity: OneToOne
+        verbalizes: ["{Document} is identified by {DocumentId}"]
+      - name: dated
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Document} is dated {Date}"]
+      - name: concerns
+        description: Identity link from the document's stated Customer ID; a proposal until a person approves it.
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Document} concerns {Customer}"]
+      - name: amends
+        roles: [{ concept: Document }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Document} amends {Document}"]
+      - name: cites
+        description: A workbook transaction the document names by ID, date and amount; identity link.
+        roles: [{ concept: Transaction }]
+        # many to many: OSSIE 0.2.0.dev0 allows only ManyToOne and OneToOne, so multiplicity is left out
+        verbalizes: ["{Document} cites {Transaction}"]
+  - concept: Commitment
+    type: EntityType
+    description: >-
+      One numbered clause that limits activity on one account over a period (minimum turnover, maximum
+      count of large transactions, keep the account active). The workbook does not record it.
+    identify_by: [stated_in, clause]
+    relationships:
+      - name: stated_in
+        roles: [{ concept: Document }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} is stated in {Document}"]
+      - name: clause
+        roles: [{ concept: ClauseNumber }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} is clause {ClauseNumber}"]
+      - name: on_account
+        description: Identity link from the account number the clause states.
+        roles: [{ concept: Account }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} applies to {Account}"]
+      - name: measure
+        roles: [{ concept: CommitmentMeasure }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} limits {CommitmentMeasure}"]
+      - name: bound
+        roles: [{ concept: Bound }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} sets a bound {Bound}"]
+      - name: threshold_amount
+        description: Money bound (credit turnover, debit total, card spend). Its currency is threshold_currency.
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} has amount bound {Amount}"]
+      - name: threshold_currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} states its amount bound in {Currency}"]
+      - name: threshold_count
+        description: Count bound (number of transactions, credit transactions or large transactions).
+        roles: [{ concept: Count }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} has count bound {Count}"]
+      - name: per_transaction_above
+        description: For large_transaction_count only, the per-transaction amount (FIN-001 4.2, FIN-004 3.5, FIN-009 3.3).
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} counts transactions above {Amount}"]
+      - name: required_status
+        roles: [{ concept: AccountStatus }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} requires status {AccountStatus}"]
+      - name: period_start
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} applies from {Date}"]
+      - name: period_end
+        roles: [{ concept: Date }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Commitment} applies until {Date}"]
+      - name: replaced_by
+        roles: [{ concept: Commitment }]
+        multiplicity: OneToOne
+        verbalizes: ["{Commitment} is replaced by {Commitment}"]
+  - concept: Facility
+    type: EntityType
+    description: A credit facility a letter grants (FIN-001). The workbook holds no facility.
+    identify_by: [reference]
+    relationships:
+      - name: reference
+        roles: [{ concept: String }]
+        multiplicity: OneToOne
+        verbalizes: ["{Facility} is identified by reference {String}"]
+      - name: stated_in
+        roles: [{ concept: Document }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} is stated in {Document}"]
+      - name: granted_to
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} is granted to {Customer}"]
+      - name: limit
+        roles: [{ concept: Amount }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} has limit {Amount}"]
+      - name: limit_currency
+        roles: [{ concept: Currency }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} has its limit in {Currency}"]
+      - name: tenor_months
+        roles: [{ concept: Months }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} has a tenor of {Months} months"]
+      - name: review_interval_months
+        roles: [{ concept: Months }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Facility} is reviewed every {Months} months"]
+  - concept: Allegation
+    type: EntityType
+    description: >-
+      A claim about a customer that a document reports and nobody has verified (FIN-005 3.5,
+      FIN-009 3.2). It is kept apart from the recorded risk rating and never changes it.
+    identify_by: [stated_in, clause]
+    relationships:
+      - name: stated_in
+        roles: [{ concept: Document }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Allegation} is stated in {Document}"]
+      - name: clause
+        roles: [{ concept: ClauseNumber }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Allegation} is clause {ClauseNumber}"]
+      - name: about
+        roles: [{ concept: Customer }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Allegation} is about {Customer}"]
+      - name: verification
+        roles: [{ concept: VerificationState }]
+        multiplicity: ManyToOne
+        verbalizes: ["{Allegation} is {VerificationState}"]

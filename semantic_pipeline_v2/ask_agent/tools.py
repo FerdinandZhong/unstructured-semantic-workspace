@@ -1,0 +1,957 @@
+"""The six read-only tools of the Ask loop, as thin wrappers over the answer path (docs/plans/2026-11-26-v2-ask-agent-loop.md
+section 4). Plain Python: no model and no agent framework here. One `Session` per question holds the account's view,
+the ids each tool handed out (F facts, K comparisons, P passages) and the trace of every call.
+
+Guards in code: withheld sources are never searched or read; a plan names only definitions that exist and passes
+`validate_plan`; a filter value or a period must come from the person's words, from `values_of`, or from a passage that
+was read; a measure that needs a business date the person did not state returns the latest date to offer, never a value.
+Every call goes through `Session.call`: a repeated call (same tool, same normalised arguments) is answered from a cache
+with a note, and an unexpected failure becomes a tool error the model reads, recorded in the trace.
+"""
+import json
+import os
+import re
+
+from .. import answer_path as ap
+from .. import ask_trace
+from .. import concept_search as cs
+from ..chunk_index import visible as chunk_visible
+from ..evidence_links import _CHANGE
+from ..metric_sql import ClarificationNeeded, MetricQueryError, SourceWithheld, _check_sources
+from ..periods import parse_periods
+
+MAX_CONCEPTS = 12
+MAX_VALUES = 40
+MAX_PASSAGES = 8
+PASSAGE_CHARS = 4000
+INSIDE_DOCS, INSIDE_PASSAGES = 2, 3     # documents that state the record the question names, searched inside (stage 5)
+_CJK = re.compile(r"[一-鿿]+")
+_QUERY_SYNTAX = re.compile(r"[^\w\s-]")      # quotes, brackets, colons: query syntax of the text index, never meaning
+REPEATED = ("already returned: this call repeats an earlier one, whose result is below. Do not repeat it: use the "
+            "result, call another tool, or return Answer, Clarify or Refuse.")
+# stop rules (stage 3): an exploration call after a fact that covers every condition, a search tool past its cap, and any
+# call past the question's budget is answered with what to do instead, never run
+EXPLORE = ("find_concepts", "values_of", "search_passages", "query")
+CAPS = "find_concepts=5,search_passages=5,values_of=6"
+ANSWER_NOW = ("Every condition of the question is covered by {fid}. Return Answer from the facts and passages you have "
+              "(value_from {fid}), or Clarify when the measure needs a choice the user did not make. No more searching.")
+CAPPED = ("The limit of {cap} {tool} calls for this question is reached. Use what the tools returned: return Answer, "
+          "Clarify or Refuse.")
+STEPS = "The limit of {n} steps for this question is reached. Return Answer, Clarify or Refuse now."
+# the progress panel's stage of each tool (plan 2026-11-28-v2-ask-progress-steps)
+STAGE = {"find_concepts": "plan", "values_of": "plan", "query": "query", "compare": "query",
+         "search_passages": "read", "read_passage": "read"}
+SPENT = "The tool budget for this question is spent. Return Answer, Clarify or Refuse now."
+# stage 5: calls in a row that bring no new candidate (no new concept, value, passage, fact or comparison) end the search
+STALLED = ("{n} calls in a row found nothing new. Stop searching: return Answer from what the tools returned, or Refuse "
+           "and name what is missing.")
+NOT_HELD = ("No field, metric, value or definition of the semantic layer holds the word(s) {words}: the data holds no such "
+            "field. Do not search the data for it again. If the question needs a recorded value for it, return Refuse or "
+            "an answer that says the data does not hold it. A document may still state it: search_passages.")
+# a line of one document that changes another says so beside the other's reference (English and Chinese contract words)
+_AMENDS = re.compile(r"(?i)\b(?:amend\w*|addend\w*|supersed\w*|replac(?:es|ed|ing)\b|chang(?:es|ed)\s+from|"
+                     r"original\s+(?:contract|agreement|order|schedule|document))|补充协议|原合同|变更|修改|修订|取代|替代")
+AMENDED = ("{originals} {verb} amended by {amenders}. Read both (search_passages with document=<source id>). An answer about a "
+           "value of the original gives the original and the amended value, each cited.")
+WITHHELD = ("A source withheld for this account matches these words better than any readable passage. It cannot be read "
+            "or named. Do not search for it again: answer only from readable passages that state the answer, else return "
+            "Refuse saying the source that answers is withheld for this account.")
+
+
+def _flat(text):
+    return " ".join(str(text).split()).casefold().replace(",", "")
+
+
+def _stems(text):
+    return {ap._stem(w) for w in ap._qwords(str(text)) if w not in ap._STOP}
+
+
+def _same(value):
+    """An argument as a repeat is recognised: words as a set of stems (order, case and stop words aside)."""
+    if isinstance(value, str):
+        return " ".join(sorted(_stems(value) | set(_CJK.findall(value)))) or _flat(value)
+    if isinstance(value, dict):
+        return {k: _same(v) for k, v in sorted(value.items()) if v not in (None, [], "")}
+    if isinstance(value, list):
+        return [_same(v) for v in value]
+    return value
+
+
+def _caps():
+    """Calls per question of each search tool: V2_ASK_AGENT_CAPS, "tool=n,tool=n"."""
+    out = {}
+    for part in (os.environ.get("V2_ASK_AGENT_CAPS") or CAPS).split(","):
+        name, _, n = part.partition("=")
+        if name.strip() and n.strip().isdigit():
+            out[name.strip()] = int(n)
+    return out
+
+
+def _stall():
+    """Calls in a row with no new candidate after which the search tools stop (V2_ASK_AGENT_STALL)."""
+    return int(os.environ.get("V2_ASK_AGENT_STALL", "4"))
+
+
+def _candidates(tool, out):
+    """What a result offers that the run can use: concept and definition ids, values, passages, facts, comparisons."""
+    if "error" in out:
+        return set()
+    found = {(tool, c["id"]) for c in out.get("concepts") or ()} | {(tool, str(v)) for v in out.get("values") or ()}
+    found |= {("passage", p["id"]) for p in out.get("passages") or ()}
+    found |= {("fact", f["id"]) for f in out.get("facts") or ()} | ({("fact", out["id"])} if out.get("id") else set())
+    found |= {("fact", out["comparison"]["id"])} if out.get("comparison") else set()
+    if out.get("needs"):    # a measure that needs a date: the date to offer is what it brings
+        found.add(("needs", str(out.get("latest"))))
+    return found
+
+
+def _within(v, text):
+    """True when the flat value `v` stands in the flat text as a whole word (a Chinese value: as a substring)."""
+    bound = rf"(?<![0-9a-z]){re.escape(v)}(?![0-9a-z])" if v.isascii() else re.escape(v)
+    return re.search(bound, text) is not None
+
+
+def _refs(ctx, text):
+    """Identifiers a text states that no table holds (a document, report or contract reference)."""
+    return {t.rstrip("./") for t in ap._id_tokens(ctx, text)}
+
+
+def _names(ref, line):
+    """True when the line states the reference, compared without case or punctuation (the old path's `_states`)."""
+    core = re.sub(r"[\W_]", "", ref)
+    return bool(core) and re.search(r"(?<![A-Za-z0-9])" + r"[\W_]*".join(map(re.escape, core)) + r"(?![A-Za-z0-9])",
+                                    line, re.I) is not None
+
+
+_PAGE = re.compile(r"\bpage\s*\d+(?:\s*(?:of|/)\s*\d+)?|第\s*\d+\s*页|共\s*\d+\s*页")
+_PAGE_LINE = re.compile(r"-\s*\d+\s*-|\d+\s*/\s*\d+")      # a line that is only a page number: "- 3 -", "3/7"
+
+
+def _line(text):
+    """A line as repeats are counted: whitespace collapsed, case folded, and page numbers folded ("Page 2 of 6",
+    "第2页 共6页", a line "- 2 -" or "2/6"). Every other digit stays, so lines that differ in an amount, a date or an
+    order line number are different lines."""
+    t = _PAGE.sub(lambda m: re.sub(r"\d+", "#", m[0]), " ".join(str(text).split()).casefold())
+    return "#" if _PAGE_LINE.fullmatch(t) else t
+
+
+WITHHELD_DATA = "The data this measure reads is withheld for this account."
+
+
+def _failed(e):
+    """The tool error of a plan that failed validation or SQL (the order of the checks is the query tool's)."""
+    if isinstance(e, ap.PlanError):
+        return str(e)
+    if isinstance(e, SourceWithheld):
+        return WITHHELD_DATA
+    if isinstance(e, ClarificationNeeded):
+        return f"{e} Fix the plan, or ask the user."
+    if isinstance(e, MetricQueryError):
+        return "The data could not be queried with this plan."
+    return str(e)
+
+
+def _split(name):
+    """An id or a camel-case name as words: "field/Customers/CustomerSegment" -> "field Customers Customer Segment"."""
+    return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[_/.:-]", " ", str(name)))
+
+
+class Session:
+    def __init__(self, question, workspace, principal, *, database=None, chunks=None, links=None, entity_keys=None,
+                 embedder=None, catalog=None, history=(), descriptors=None, ontology=None):
+        self.ctx = ap._Ctx(question, workspace, principal, database, chunks, links, entity_keys, None, embedder, catalog)
+        self.ws, self.principal = workspace, principal
+        self.heard = [question, *(t.get("text") or "" for t in history)]     # what the person typed, this turn and before
+        self.offered = set()          # values values_of returned (exact)
+        self.read = []                # texts of passages read
+        self.said = []                # the plan step only: the understand step's conditions {text, english} (`translated`)
+        self.outputs = []             # every tool result, as JSON: what a choice or a number may be copied from
+        self.facts, self.comparisons, self.passages = {}, {}, {}
+        self.considered = []          # full ids of the measures of plans that passed validation: a clarification names them
+        self.trace = []
+        self.checks = []              # the evaluator's verdicts on proposed answers
+        self.rejected = []            # why the code checks sent a proposed result back
+        self.first = {}               # what the gate looked up: handed to the loop's first message
+        self._cache, self._withheld = {}, False
+        self._secret = None           # names the live action log must not echo (see _hidden_names)
+        self.scores = {}              # passage id -> score of its best clause, for the last search (the gate reads it)
+        self._card = None
+        self.understood = None        # the understand step's result: its conditions are what a fact must cover
+        self.max_calls = None         # the question's tool budget, set by the loop
+        self.spent = 0                # search and query calls that ran (EXPLORE): what the budget counts
+        self.max_steps = None         # the question's cap on all steps (V2_ASK_AGENT_MAX_STEPS), set by the loop
+        self.steps_run = 0            # steps that ran, whatever the tool
+        self.covered_by = None        # id of the first fact whose plan covers every condition
+        self._after, self._used = 0, {}
+        self.candidates = []          # metric and field items find_concepts returned, in order: a clarification names them
+        self._vocabulary, self._amenders = None, None
+        self._headers = {}            # source id -> its repeated lines (a page header or footer), see _repeated
+        self._registered = {s["id"] for s in workspace["sources"]}     # the sources of this account's view
+        self.descriptors = descriptors  # the descriptor table (V2_CONCEPT_SEARCH): find_concepts searches it when given
+        self._seen, self._stale = set(), 0   # candidates any call returned; calls in a row that returned none
+        self.fixed = set()            # filter values code matched to a condition the person stated, this turn or before
+        self.ontology = ontology      # the ontology released with the catalog this session reads (V2_ONTOLOGY), or None
+
+    # ------------------------------------------------------------ bookkeeping
+
+    def call(self, tool, **args):
+        """One tool call of the gate or the loop. Never raises."""
+        used = self._used[tool] = self._used.get(tool, 0) + 1
+        cap = _caps().get(tool)
+        stop = None
+        if self.max_steps is not None and self.steps_run >= self.max_steps:
+            stop = STEPS.format(n=self.max_steps)
+        elif self.max_calls is not None and tool in EXPLORE and self.spent >= self.max_calls:
+            stop = SPENT
+        elif cap is not None and used > cap:
+            stop = CAPPED.format(cap=cap, tool=tool)
+        elif self.covered_by and tool in EXPLORE:
+            self._after += 1
+            if self._after > int(os.environ.get("V2_ASK_AGENT_AFTER_COVERED", "3")):
+                stop = ANSWER_NOW.format(fid=self.covered_by)
+        if not stop and tool in EXPLORE and self._stale >= _stall():
+            stop = STALLED.format(n=self._stale)
+        if stop:
+            ask_trace.stopped_call(tool, *self._shown(tool, args))
+            return self._log(tool, args, {"error": stop})
+        self.steps_run += 1
+        act = ask_trace.tool_call(tool, STAGE.get(tool), self.max_steps, *self._shown(tool, args))
+        key = json.dumps([tool, _same(args)], ensure_ascii=False, default=str)
+        if key in self._cache:
+            self._stale += tool in EXPLORE
+            self.spent += tool in EXPLORE       # a repeated search still counts: the budget bounds exploration
+            return self._left(tool, self._counted(act, tool, self._log(tool, args, {"note": REPEATED, **self._cache[key]})))
+        try:
+            out = getattr(self, tool)(**args)
+        except Exception as e:  # noqa: BLE001 - any failure of a tool is a tool error the model can act on
+            self._stale += tool in EXPLORE
+            ask_trace.action_done(act)
+            return self._log(tool, args, {"error": f"{tool} failed ({type(e).__name__}). Change the call, use another "
+                                                   "tool, or return Clarify or Refuse."})
+        if "error" not in out:      # an error may pass later (a value looked up since), so it is never cached
+            self._cache[key] = out
+            self.spent += tool in EXPLORE       # the budget counts searches and queries that ran, never reads or errors
+        if tool in EXPLORE:         # reading or comparing what was found neither counts nor resets
+            new = _candidates(tool, out) - self._seen
+            self._seen |= new
+            self._stale = 0 if new else self._stale + 1
+        return self._left(tool, self._counted(act, tool, out))
+
+    def _hidden_names(self):
+        """Lower-case names an account that has withheld sources must not see echoed in the live log: the titles of its
+        withheld sources and the labels and ids of the metrics and fields of tables it may not read."""
+        if self._secret is None:
+            names = {_flat(s.get("title") or "") for s in self.ws["sources"] if s["id"] in self.principal["withheld"]}
+            card = ap._card(self.ctx, hidden=True)
+            for m in card["metrics"]:
+                if not ap._readable(self.ctx, m["table"]):
+                    names |= {_flat(m["label"]), _flat(m["id"]), _flat(ap._short(m["id"]).split("/")[-1])}
+            for t in card["tables"]:
+                if not ap._readable(self.ctx, t["table"]):
+                    names |= {_flat(x) for row in t["fields"] for x in (row[1], ap._short(row[0]).split("/")[-1])}
+            # ponytail: a one-word Latin name under 8 characters ("amount", "level") is too common to hide; raise or drop the
+            # floor when a short secret label matters more than a readable log. A non-Latin name of 2 characters or more is
+            # specific enough ("加工合同") and is always hidden.
+            self._secret = {n for n in names if " " in n or len(n) >= 8 or (not n.isascii() and len(n) >= 2)}
+        return self._secret
+
+    def _shown(self, tool, args):
+        """(words, document) the live action log may show for a call: the agent's own words (unless they echo the name of
+        something this account may not read), a readable field's own name, and a document title only when this account
+        may read that source."""
+        try:
+            words = None
+            if tool in ("find_concepts", "search_passages") and args.get("words"):
+                words = args["words"]
+                if self.principal["withheld"] and any(n in _flat(words) if not n.isascii() else re.search(rf"(?<!\w){re.escape(n)}(?!\w)", _flat(words))
+                           for n in self._hidden_names()):
+                    words = None
+            elif tool == "values_of":
+                d = self.ctx.by_short.get(ap._canonical_id(self.ctx, args.get("field")) or "")
+                if (d or {}).get("kind") == "field" and ap._readable(self.ctx, d["source_id"].split("/")[-2]):
+                    words = ap._short(d["id"]).split("/")[-1]
+            source = None
+            if tool == "read_passage":
+                source = self.passages.get(args.get("passage_id"), (None,))[0]
+            elif tool == "search_passages" and args.get("document"):
+                name = _flat(args["document"])
+                source = next((s["id"] for s in self.ws["sources"] if s["id"] == args["document"] or _flat(s.get("title") or "") == name), None)
+            return words, (self._title(source) if source and self.visible(source) else None)
+        except Exception:  # noqa: BLE001 - the log is a view; a call is never held up by it
+            return None, None
+
+    @staticmethod
+    def _counted(action, tool, out):
+        """Close `action` with the count the live log shows; returns `out`. Never raises."""
+        count = None
+        try:
+            if "error" not in out:
+                if tool in ("find_concepts", "values_of", "search_passages"):
+                    count = len(out.get({"find_concepts": "concepts", "values_of": "values", "search_passages": "passages"}[tool]) or ())
+                elif tool == "query" and "needs" not in out:
+                    count = len(out["facts"]) if "facts" in out else 1 if "value" in out else None
+        except Exception:  # noqa: BLE001 - the log is a view
+            count = None
+        ask_trace.action_done(action, count)
+        return out
+
+    def _left(self, tool, out):
+        cap = _caps().get(tool)
+        if cap is not None:
+            out["calls_left"] = max(0, cap - self._used[tool])
+        return out
+
+    def _log(self, tool, args, result):
+        text = json.dumps(result, ensure_ascii=False, default=str)
+        self.outputs.append(text)
+        self.trace.append({"tool": tool, "args": args, "result": text[:800]})
+        return result
+
+    def stated(self, value):
+        """True when the value is the person's words, a value values_of returned, or words of a passage read."""
+        v = _flat(value)
+        if not v:
+            return False
+        if any(v == _flat(x) for x in self.offered):
+            return True
+        return any(_within(v, _flat(t)) for t in [*self.heard, *self.read])
+
+    def translated(self, field, value):
+        """True when a filter value is the person's own words in another language (plan step only): a listed value of
+        that field in this account's card, written in the English the understand step gave a condition the person did not
+        write in English. Never a number, a date or a period; never anything when `said` is empty (the loop)."""
+        if not self.said or not isinstance(value, str) or not re.search(r"[^\W\d_]", value) or parse_periods(value)[0]:
+            return False
+        d = self.ctx.by_short.get(ap._canonical_id(self.ctx, field) or "") if isinstance(field, str) else None
+        if d is None or d.get("kind") != "field":
+            return False
+        short, v = ap._short(d["id"]), _flat(value)
+        listed = {_flat(x) for t in self.card()["tables"] for row in t["fields"] if row[0] == short and len(row) > 3
+                  for x in row[3] or ()}
+        return v in listed and any(not c["text"].isascii() and _flat(c["text"]) != _flat(c["english"])
+                                   and _within(v, _flat(c["english"])) for c in self.said)
+
+    def named(self, name):
+        """Ids of the readable documents a name stands for: by title or file name, or a title the name holds or is held in."""
+        n = _flat(name)
+        return set(ap._named_documents(self.ctx, name)) | {
+            s["id"] for s in self.ws["sources"] if s.get("kind") not in ap._DATA_KINDS and self.visible(s["id"])
+            and len(_flat(s.get("title") or "")) >= 4 and (n in _flat(s.get("title")) or _flat(s.get("title")) in n)}
+
+    def visible(self, source_id):
+        """Readable: not withheld, and a source registered in this account's view of the workspace (a chunk of the
+        passage index whose source is not registered is never searched, read or cited)."""
+        return (source_id not in self.principal["withheld"] and source_id in self._registered
+                and chunk_visible(self.ws, self.principal, source_id))
+
+    # ------------------------------------------------------------ find_concepts
+
+    def card(self):
+        if self._card is None:
+            self._card = ap._card(self.ctx)     # a withheld table lists no values (`ap._card`, one rule for both paths)
+        return self._card
+
+    def _concept_item(self, c):
+        return {"id": c["id"], "kind": "concept", "label": c.get("label"), "synonyms": c.get("synonyms") or [],
+                "meaning": ap._first_sentence(c.get("definition") or "", 240),
+                "definitions": sorted(ap._short(k["definition_id"]) for k in c.get("links") or ()
+                                      if k.get("definition_id") and k.get("status") != "rejected")}
+
+    @staticmethod
+    def _metric_item(m):
+        return {"id": m["id"], "kind": "metric", "label": m["label"], "meaning": m["definition"], "table": m["table"],
+                "dated_by": m["dated_by"], "needs": m["needs"], "can_filter_by": m["can_filter_by"], "unit": m["unit"],
+                "synonyms": m["synonyms"]}
+
+    def _field_item(self, t, row):
+        ident, label, datatype = row[:3]
+        item = {"id": ident, "kind": "field", "label": label, "table": t["table"], "datatype": datatype, "table_about": t["about"]}
+        meaning = ap._first_sentence((self.ctx.by_short.get(ident) or {}).get("definition") or "", 160)
+        if meaning:     # what the semantic model says the field holds: tells sibling measures apart (before or after tax)
+            item["meaning"] = meaning
+        if len(row) > 3:
+            item["values"] = row[3]
+        if len(row) > 4:
+            item["value_meanings"] = row[4]
+        return item
+
+    def find_concepts(self, words):
+        if self.descriptors is not None:
+            return self._searched(words)
+        asked, cjk = _stems(words), _CJK.findall(str(words))
+
+        def score(names, meaning=""):
+            text = " ".join(str(n) for n in names)
+            got = 2 * len(asked & (_stems(text) | _stems(text.replace("_", " ").replace("/", " "))))
+            got += len(asked & _stems(meaning)) + 2 * sum(1 for c in cjk if c in text)
+            return got
+        found = []
+        for c in (self.ctx.catalog or {}).get("concepts") or ():
+            s = score([c.get("label"), *(c.get("synonyms") or [])], c.get("definition") or "")
+            if s:
+                found.append((s + 1, self._concept_item(c)))
+        card = self.card()
+        for m in card["metrics"]:
+            s = score([m["label"], m["id"], *m["synonyms"]], m["definition"])
+            if s:
+                found.append((s, self._metric_item(m)))
+        for t in card["tables"]:
+            for row in t["fields"]:
+                s = score([row[1], row[0]], t["about"]) if asked or cjk else 0
+                if s:
+                    found.append((s, self._field_item(t, row)))
+        found.sort(key=lambda x: -x[0])
+        return self._found(words, [item for _, item in found[:MAX_CONCEPTS]])
+
+    def _found(self, words, items):
+        out = {"concepts": items}
+        self.candidates += [i for i in out["concepts"] if i["kind"] in ("metric", "field") and i not in self.candidates]
+        missing = self.not_held(words)
+        if missing:
+            out["not_held"] = {"words": missing, "fact": NOT_HELD.format(words=", ".join(repr(w) for w in missing))}
+        if self.ontology:
+            found = self._ontology_items(words)
+            if found:
+                out["ontology"] = found
+        return self._log("find_concepts", {"words": words}, out)
+
+    def _ontology_items(self, words):
+        """Entity types of the released ontology (S5-7) whose name, description or synonyms, or one of whose
+        relationships, share a word with the words; with the matching relationships and the values the documents state
+        for them (evidence mapping). Best first, at most five."""
+        asked = _stems(_split(words)) - ap._GENERIC
+        onto = self.ontology.get("ontology") or {}
+        said = onto.get("ai_context") or {}
+        rows = (self.ontology.get("evidence_mapping") or {}).get("evidence_mappings") or []
+        if self.ctx.catalog is not None:    # the values documents state, for concepts of the reader's catalog only
+            mine = {c.get("id") for c in self.ctx.catalog.get("concepts") or ()}
+            rows = [x for x in rows if x.get("concept") in mine]
+        found = []
+        for e in onto.get("ontology") or ():
+            if e.get("type") != "EntityType":
+                continue
+            name = e.get("concept") or ""
+            rels = [r for r in e.get("relationships") or () if asked & _stems(" ".join(
+                [_split(r.get("name") or ""), r.get("description") or "",
+                 *map(str, (said.get("relationship_synonyms") or {}).get(f"{name}.{r.get('name')}") or ())]))]
+            own = asked & _stems(" ".join([_split(name), e.get("description") or "",
+                                           *map(str, (said.get("concept_synonyms") or {}).get(name) or ())]))
+            if not own and not rels:
+                continue
+            names = {f"{name}.{r.get('name')}" for r in rels}
+            found.append((len(own) + len(rels), {
+                "concept": name, "kind": "entity", "description": e.get("description"), "identify_by": e.get("identify_by") or [],
+                "relationships": [{"name": r.get("name"), "description": r.get("description")} for r in rels],
+                "evidence": [{k: x[k] for k in ("relationship", "concept", "stated", "unit") if x.get(k) is not None}
+                             for x in rows if x.get("relationship") in names],
+                "release": self.ontology.get("release")}))
+        found.sort(key=lambda x: -x[0])
+        return [item for _, item in found[:5]]
+
+    def _searched(self, words):
+        """find_concepts on the descriptor table (V2.5 search, keyword and meaning legs) plus the declared closure. The
+        account's withheld sources are excluded inside the search; a metric or field of a table whose workbook is
+        withheld and a concept the session's catalog left out are never shown either. Items keep the old fields; a value
+        found adds `value`, an item the closure added names the definition it is `needed_for`."""
+        d, ctx = self.descriptors, self.ctx
+        vector = None
+        if d.get("embedder") is not None:
+            try:
+                with d["lock"]:
+                    vector = d["embedder"].embed([str(words)])[0]
+            except Exception:  # noqa: BLE001 - no question vector costs the meaning leg only
+                vector = None
+        found = cs.search_descriptors(d["index"], str(words), [ctx.dataset], limit=MAX_CONCEPTS, vector=vector,
+                                      exclude_sources=sorted(self.principal["withheld"]))["candidates"]
+        # the meaning leg always returns its nearest rows: one it alone found counts only above the plan's floor
+        found = [c for c in found if "keyword" in c["legs"] or c.get("stated") or (c.get("similarity") or 0) >= cs.FLOOR]
+        card = self.card()
+        items = {m["id"]: self._metric_item(m) for m in card["metrics"]}
+        items.update({row[0]: self._field_item(t, row) for t in card["tables"] for row in t["fields"]})
+        concepts = {f"{ctx.dataset}:concept:{c['id']}": c for c in (ctx.catalog or {}).get("concepts") or ()}
+
+        def item(ident):
+            if ident in concepts:
+                return self._concept_item(concepts[ident])
+            short = ap._short(ident)
+            if short not in items:
+                return None
+            table = items[short]["table"]
+            try:
+                _check_sources(self.ws, {str(table).lower()} if table else set())
+            except SourceWithheld:
+                return None
+            return dict(items[short])
+        out = {}
+        for c in found:
+            for ident in (c["resolves_to"][:1] if c["kind"] == "value" else c["resolves_to"] or [c["id"]]):
+                got = item(ident)
+                if got is None or got["id"] in out or len(out) >= MAX_CONCEPTS:
+                    continue
+                if c["kind"] == "value":
+                    got["value"] = c["label_en"] or c["label_zh"]
+                out[got["id"]] = got
+        for a in cs.closure(found, d["graph"])["added"]:
+            got = item(a["id"])
+            if got is not None and got["id"] not in out:
+                out[got["id"]] = {**got, "needed_for": ap._short(a["for"]) if ":definition:" in a["for"] else a["for"]}
+        return self._found(words, list(out.values()))
+
+    def not_held(self, words):
+        """The content words (stems) that no label, id, synonym, value, meaning or table description of the semantic layer
+        holds: a definite negative. Words such as total or number say how to measure, not what; Chinese is not stemmed, so
+        it is never declared missing."""
+        if self._vocabulary is None:
+            card, texts = ap._card(self.ctx, hidden=True), []    # a withheld table's values count as held, never shown
+            for c in (self.ctx.catalog or {}).get("concepts") or ():
+                texts += [c.get("label"), *(c.get("synonyms") or []), c.get("definition"), c.get("id")]
+            for m in card["metrics"]:
+                texts += [m["label"], m["id"], *m["synonyms"], m["definition"], m["table"], m["unit"]]
+            for t in card["tables"]:
+                texts += [t["table"], t["about"]]
+                texts += [json.dumps(row, ensure_ascii=False, default=str) for row in t["fields"]]
+            self._vocabulary = _stems(" ".join(_split(x) for x in texts if x))
+        return sorted(w for w in _stems(_split(words)) - self._vocabulary if w not in ap._GENERIC and not w.isdigit())
+
+    # ------------------------------------------------------------ values_of
+
+    def values_of(self, field, like=None):
+        d = self.ctx.by_short.get(ap._canonical_id(self.ctx, field))
+        if (d or {}).get("kind") != "field":
+            return self._log("values_of", {"field": field, "like": like},
+                             {"error": f"{field!r} is not a field id; use an id find_concepts returned."})
+        table, column = d["source_id"].split("/")[-2:]
+        if not ap._readable(self.ctx, table):
+            return self._log("values_of", {"field": field, "like": like},
+                             {"error": "The data this field reads is withheld for this account."})
+        values = set(self.ctx.ek.values(table, column)) if self.ctx.ek is not None else set()
+        if not values and self.ctx.db is not None:
+            try:
+                values = ap._list_distinct_values(self.ctx.db, self.ctx.dataset, table, column)
+            except MetricQueryError:
+                values = set()
+        if like:
+            want = _flat(like)
+            values = {v for v in values if want in _flat(v) or _stems(like) & _stems(v)}
+        shown = sorted(values)[:MAX_VALUES]
+        self.offered |= set(shown)
+        out = {"field": ap._short(d["id"]), "values": shown, "count": len(values)}
+        meanings = ap._helios(d.get("source_metadata") or {}).get("values")
+        if meanings:
+            out["meanings"] = meanings
+        return self._log("values_of", {"field": field, "like": like}, out)
+
+    # ------------------------------------------------------------ query
+
+    def checked(self, plan):
+        """What `query` checks before any SQL: every filter value and the period stated (`stated`), the fewest filters
+        (`_fewest`), every id in the semantic model (`ap.validate_plan`), a measure. Returns {"error": text}, or the
+        checked plan with what running it needs: {"plan", "raw", "asked", "dates", "offers", "notes"}. Logs nothing."""
+        for f in plan.get("filters") or ():
+            for v in (f.get("value") if isinstance(f.get("value"), list) else [f.get("value")]):
+                if not self.stated(v) and not self.translated(f.get("field"), v):
+                    return {"error": f"The filter value {v!r} was not stated by the user, returned by values_of or read in "
+                                     f"a passage. Call values_of({f.get('field')!r}) and use one of its values, or ask the user."}
+        dates = {}
+        if plan.get("time"):
+            periods, _ = parse_periods(str(plan["time"]))
+            if not periods:
+                return {"error": f"{plan['time']!r} is no period code can read. Give a day, a month and year, a quarter "
+                                 "and year, a year, or two of them to compare."}
+            said = {(p["from"], p["to"]) for t in [*self.heard, *self.read] for p in parse_periods(str(t))[0]}
+            if not self.stated(plan["time"]) and not {(p["from"], p["to"]) for p in periods} <= said:
+                return {"error": f"The period {plan['time']!r} was not stated by the user. Ask the user for the period."}
+            dates = {f"D{i}": {k: p[k] for k in ("text", "kind", "from", "to")} for i, p in enumerate(periods, 1)}
+        asked = [{"field": f.get("field"), "op": f.get("op") or "=", "value": f.get("value")} for f in plan.get("filters") or ()]
+        kept, left_out = self._fewest(asked, plan.get("measure"))
+        raw = {"measure": plan.get("measure"), "aggregate": plan.get("aggregate"), "filters": kept,
+               "time": list(dates), "time_field": plan.get("time_field"), "group_by": plan.get("group_by"),
+               "order": plan.get("order"), "limit": plan.get("limit")}
+        offers = {"entities": [], "dates": dates, "numbers": {}, "unresolved": []}
+        ctx = self.ctx
+        ctx.notes, ctx.caveats, ctx.assumed, ctx.assumed_filters = [], [], [], set()
+        try:
+            checked = ap.validate_plan(json.dumps(raw), ctx, offers)
+        except (ap.PlanError, SourceWithheld, ClarificationNeeded, MetricQueryError, LookupError) as e:
+            return {"error": _failed(e)}
+        if not checked["measure"]:
+            return {"error": "A query needs a measure: a metric or field id from find_concepts."}
+        return {"plan": checked, "raw": raw, "asked": asked, "dates": dates, "offers": offers, "notes": left_out}
+
+    def query(self, plan):
+        args = {"plan": plan}
+
+        def error(text):
+            return self._log("query", args, {"error": text})
+        got = self.checked(plan)
+        if "error" in got:
+            return error(got["error"])
+        checked, raw, asked, dates, offers, left_out = (got[k] for k in ("plan", "raw", "asked", "dates", "offers", "notes"))
+        ctx = self.ctx
+        self.considered.append(ctx.by_short[checked["measure"]]["id"])
+        try:
+            facts = ap._all_facts(ctx, checked, offers)
+        except (ap.PlanError, SourceWithheld, ClarificationNeeded, MetricQueryError, LookupError) as e:
+            return error(_failed(e))
+        if ctx.assumed and not dates:
+            if (self.understood or {}).get("conditions"):    # what the filters stand for is fixed, though no value came
+                self._covers({**raw, "filters": asked}, dates)
+            latest = sorted(v for _, v in ctx.assumed_filters)[-1]
+            return self._log("query", args, {"needs": "business date", "latest": latest, "message": (
+                "This measure is defined per business date and the user stated none. Ask the user which date; offer the "
+                f"latest date in the data ({latest}) as a choice. Do not answer for a date the user did not pick.")})
+        out = {"facts": [], "notes": list(ctx.notes) + left_out}
+        for f in facts:
+            fid = f"F{len(self.facts) + 1}"
+            fact = {k: v for k, v in f.items() if k not in ("rows", "aggregate")}
+            if f.get("rows") is not None:
+                groups, sentence, fact["value"] = ap._grouped(ctx, checked, f)
+                fact["groups"], fact["sentence"] = groups, sentence
+            self.facts[fid] = {**fact, "plan": checked}
+            out["facts"].append({"id": fid, "label": fact["label"], "value": fact["value"], "filters": fact["filters"],
+                                 "definition": ap._short(fact["definition"]),
+                                 **({"groups": fact["groups"]["rows"], "cut": fact["groups"]["cut"]} if "groups" in fact else {})})
+        if ctx.combined:
+            kid = f"K{len(self.comparisons) + 1}"
+            self.comparisons[kid] = dict(ctx.combined)
+            out["comparison"] = {"id": kid, **{k: v for k, v in ctx.combined.items() if k != "sentence"}}
+        if out["facts"] and (self.understood or {}).get("conditions") is not None:
+            covers = self._covers({**raw, "filters": asked}, dates)     # a filter left out is covered by what replaced it
+            open_ = [c["text"] for c in self.understood["conditions"] if c["text"] not in covers]
+            out.update(covers=covers, open_conditions=open_)
+            if not open_:
+                self.covered_by = self.covered_by or out["facts"][0]["id"]
+                out["next"] = ANSWER_NOW.format(fid=out["facts"][0]["id"])
+        if len(out["facts"]) == 1:      # one fact: its fields at the top, as the model reads them first
+            out.update(out.pop("facts")[0])
+        return self._log("query", args, out)
+
+    def _fewest(self, filters, measure):
+        """(filters to run, notes): the plan's filters without those that add nothing. When one value per column of a
+        declared key of the measure's table (primary or unique, its batch and date columns aside) identifies the record,
+        every other filter is left out. A filter whose value the measure's own label or table name states, or whose
+        declared meaning names the measure's table, restates the definition and is left out. A filter the measure
+        requires is always kept."""
+        ctx = self.ctx
+        d = ctx.by_short.get(ap._canonical_id(ctx, measure) or "") if isinstance(measure, str) else None
+        if d is None:
+            return filters, []
+        h = ap._helios(d.get("source_metadata") or {})
+        table = h.get("dataset") if d.get("kind") == "metric" else d["source_id"].split("/")[-2]
+        if not table:
+            return filters, []
+
+        def place(f):
+            fd = ctx.by_short.get(ap._canonical_id(ctx, f.get("field")) or "")
+            return (fd, *fd["source_id"].split("/")[-2:]) if fd else (None, None, None)
+
+        def role(column):
+            return ap._helios((ctx.fields.get((table.lower(), column.lower())) or {}).get("source_metadata") or {}).get("role")
+        required = {c for c in h.get("required_filters") or {}}
+        fixed = [f for f in filters if place(f)[1] == table and place(f)[2] in required]
+        kept, notes = list(filters), []
+        one = {place(f)[2]: f for f in filters if place(f)[1] == table and f["op"] == "=" and not isinstance(f["value"], list)}
+        meta = next((x.get("source_metadata") or {} for x in ctx.defs if x.get("kind") == "dataset"
+                     and x["source_id"].split("/")[-1] == table), {})
+        for key in [meta.get("primary_key") or [], *(meta.get("unique_keys") or [])]:
+            own = [c for c in key if role(c) not in ("audit", "time")]
+            if own and all(c in one for c in own):
+                gone = [f for f in kept if f not in fixed and not (place(f)[1] == table and place(f)[2] in key)]
+                if gone:
+                    notes.append(f"{', '.join(own)} identifies one record of {table}; the filter(s) on "
+                                 f"{', '.join(str(place(f)[2]) for f in gone)} add nothing and were left out.")
+                kept = [f for f in kept if f not in gone]
+                break
+        said = _flat(" ".join([h.get("label") or d.get("label") or "", _split(table)]))
+        for f in list(kept):
+            fd, _, column = place(f)
+            values = f["value"] if isinstance(f["value"], list) else [f["value"]]
+            meanings = ap._helios((fd or {}).get("source_metadata") or {}).get("values") or {}
+            meanings = meanings if isinstance(meanings, dict) else {}
+            if fd is None or f in fixed or not all(re.search(r"[^\W\d_]", str(v)) for v in values):
+                continue
+            if all(_within(_flat(v), said) or re.search(rf"\b{re.escape(table)}\b", str(meanings.get(str(v), "")))
+                   for v in values):
+                kept.remove(f)
+                notes.append(f"{h.get('label') or d.get('label')} already restricts to {', '.join(map(str, values))}; the "
+                             f"filter on {column} restates it and was left out.")
+        return kept, notes
+
+    def _covers(self, plan, dates):
+        """The texts of the understand step's conditions that the plan restricts the answer to: a filter value written in
+        the condition (or whose words or recorded meaning share a word with it), or the condition's period. A filter value
+        that matches a condition is kept in `fixed`: it stands for the person's words, so it is no choice made for them."""
+        values = []
+        for f in plan["filters"]:
+            for v in (f["value"] if isinstance(f["value"], list) else [f["value"]]):
+                d = self.ctx.by_short.get(ap._canonical_id(self.ctx, f["field"]) or "")
+                meanings = ap._helios((d or {}).get("source_metadata") or {}).get("values") or {}
+                meaning = meanings.get(str(v), "") if isinstance(meanings, dict) else ""
+                values.append((v, _flat(v), _stems(_split(v)) | _stems(meaning)))
+        spans = {(p["from"], p["to"]) for p in dates.values()}
+        out = []
+        for c in self.understood["conditions"]:
+            text = " ".join([c["text"], c.get("english") or ""])
+            flat, stems = _flat(text), _stems(text) - ap._GENERIC
+            period = {(p["from"], p["to"]) for p in parse_periods(text)[0]}
+            matched = [raw for raw, v, s in values if v and _within(v, flat) or s & stems]
+            self.fixed |= {str(raw) for raw in matched}
+            if matched or (period and period <= spans):
+                out.append(c["text"])
+        return out
+
+    # ------------------------------------------------------------ passages
+
+    def _pid(self, source_id, chunk_id):
+        for pid, (s, c) in self.passages.items():
+            if (s, c) == (source_id, chunk_id):
+                return pid
+        pid = f"P{len(self.passages) + 1}"
+        self.passages[pid] = (source_id, chunk_id)
+        return pid
+
+    def _title(self, source_id):
+        return next((s.get("title") or s["id"] for s in self.ws["sources"] if s["id"] == source_id), source_id)
+
+    def search_passages(self, words, document=None, concept=None):
+        args = {"words": words, "document": document, "concept": concept}
+        ctx = self.ctx
+        scope = None
+        if document:
+            scope = [document] if any(s["id"] == document for s in self.ws["sources"]) and self.visible(document) else None
+            scope = scope or ap._named_documents(ctx, document) or [
+                s["id"] for s in self.ws["sources"] if self.visible(s["id"]) and _flat(document) in _flat(s.get("title") or "")]
+            if not scope:
+                titles = sorted(self._title(s["id"]) for s in self.ws["sources"]
+                                if s.get("kind") not in ap._DATA_KINDS and self.visible(s["id"]))
+                return self._log("search_passages", args, {"error": f"No readable document is named {document!r}.",
+                                                           "documents": titles[:30]})
+        picked = []                     # (source id, chunk id, matched clause texts)
+        if concept:
+            c = next((c for c in (ctx.catalog or {}).get("concepts") or () if _flat(c.get("label")) == _flat(concept)
+                      or c.get("id") == concept), None)
+            if c is None:
+                return self._log("search_passages", args, {"error": f"No concept is labelled {concept!r}; use a label find_concepts returned."})
+            refs = (c.get("evidence") or {}).get("refs") or ()
+            linked = {k.get("definition_id") for k in c.get("links") or ()}
+            pairs = [(r["sourceId"], r["chunkId"]) for r in refs if isinstance(r, dict)]
+            pairs += [(k["source_id"], k["chunk_id"]) for k in (ctx.links() if ctx.links else [])
+                      if k.get("definition_id") in linked and k.get("relation") != "none" and k.get("status") != "rejected"]
+            picked = [(s, ch, []) for s, ch in dict.fromkeys(pairs) if not scope or s in scope]
+        try:
+            clauses, hidden = ap._clauses(ctx, str(words), [], scope=scope)   # a withheld clause is only scored, never shown
+        except ValueError:      # the text index rejects query syntax (a quoted phrase): the words are searched as words
+            clauses, hidden = ap._clauses(ctx, _QUERY_SYNTAX.sub(" ", str(words)), [], scope=scope)
+        # an identifier the words give (a report or contract reference) finds the passages that state it verbatim, first
+        idents = [w for w in ap._TOKEN.findall(str(words)) if len(w) >= 5 and re.search(r"\d", w) and re.search(r"[A-Za-z]", w)]
+        if idents:
+            try:
+                rows = ap._search(ctx, " ".join(idents), limit=40, only=scope)[0]
+            except ValueError:
+                rows = []
+            for row in rows:
+                lines = [ln.strip() for ln in row["text"].splitlines() if any(i in ln for i in idents)]
+                if lines and not any(p[:2] == (row["source_id"], row["chunk_id"]) for p in picked):
+                    picked.append((row["source_id"], row["chunk_id"], lines[:3]))
+        for cl in clauses:
+            hit = next((p for p in picked if p[:2] == (cl["source_id"], cl["chunk_id"])), None)
+            if hit is None:
+                hit = (cl["source_id"], cl["chunk_id"], [])
+                picked.append(hit)
+            hit[2].append(cl["text"])
+        out, headed = [], set()
+        for source_id, chunk_id, matches in picked:
+            if not self.visible(source_id) or len(out) >= MAX_PASSAGES:
+                continue
+            row = ap._row(ctx, source_id, chunk_id)
+            if row is None:
+                continue
+            if matches and all(_line(m) in self._repeated(source_id) for m in matches):    # header-only: once per source
+                if source_id in headed:
+                    continue
+                headed.add(source_id)
+            out.append({"id": self._pid(source_id, chunk_id), "source": source_id, "title": self._title(source_id),
+                        "matches": matches[:3], "text": row["text"][:700]})
+        if not document and not concept:
+            out += self._inside(str(words), out)
+        self.read.extend(p["text"] for p in out)      # what a search shows is a passage's words, as a read is
+        result = {"passages": out}
+        flagged = {}
+        for p in out:
+            by = [{"source": a, "title": self._title(a)} for a in self.amenders(p["source"])]
+            if by:
+                p["amended_by"] = by
+                flagged[p["title"]] = by
+            of = [{"source": o, "title": self._title(o)} for o in (self._changing if self._changing.get(p["source"]) else ())
+                  if p["source"] in self.amenders(o)]
+            if of:
+                p["amends"] = of
+        if flagged:
+            result["amended"] = AMENDED.format(originals=", ".join(flagged), verb="is" if len(flagged) == 1 else "are",
+                                               amenders=", ".join(dict.fromkeys(f"{a['title']} ({a['source']})"
+                                                                                for by in flagged.values() for a in by)))
+        best = next((c for c in clauses if self.visible(c["source_id"])), None)    # the best readable clause
+        if hidden and (best is None or hidden["score"] > best["score"] or (
+                hidden["score"] == best["score"] and hidden["covered"] - best["covered"])):   # the old path's rule
+            result["withheld"] = "as reported before: not readable" if self._withheld else WITHHELD
+            self._withheld = True
+        self.scores = {p["id"]: next((c["score"] for c in clauses if c["chunk_id"] == self.passages[p["id"]][1]), 0)
+                       for p in out}
+        return self._log("search_passages", args, result)
+
+    def _inside(self, words, shown):
+        """Passages of a document that states, word for word, a record the question names (a condition of the
+        understand step), found by the search's other words inside that document: the global search reaches such a
+        document through the record's line, and a clause in the document's own language only through a search kept to
+        it (stage 5). At most INSIDE_DOCS documents and INSIDE_PASSAGES new passages each; each says which record."""
+        records = [c["text"] for c in (self.understood or {}).get("conditions") or () if len(_flat(c["text"])) >= 4]
+        rest = " ".join(w for w in words.split() if not any(_within(_flat(w).strip(",.;:"), _flat(r)) for r in records))
+        if not records or not rest.strip():
+            return []
+        docs = {}
+        for p in shown:
+            text = _flat(self.passage_text(p["id"]) or "")
+            hit = next((r for r in records if _within(_flat(r), text)), None)
+            if hit and p["source"] not in docs:
+                docs[p["source"]] = hit
+        have, out = {self.passages[p["id"]] for p in shown}, []
+        for source_id, record in list(docs.items())[:INSIDE_DOCS]:
+            try:
+                clauses, _ = ap._clauses(self.ctx, rest, [], scope=[source_id])
+            except ValueError:
+                clauses, _ = ap._clauses(self.ctx, _QUERY_SYNTAX.sub(" ", rest), [], scope=[source_id])
+            added = {}
+            for cl in clauses:
+                pair = (cl["source_id"], cl["chunk_id"])
+                if pair in added:
+                    added[pair]["matches"] = added[pair]["matches"][:2] + [cl["text"]]
+                    continue
+                row = ap._row(self.ctx, *pair) if pair not in have and len(added) < INSIDE_PASSAGES else None
+                if row is not None:
+                    added[pair] = {"id": self._pid(*pair), "source": source_id, "title": self._title(source_id),
+                                   "matches": [cl["text"]], "text": row["text"][:700], "states_record": record}
+            have |= set(added)
+            out += added.values()
+        return out
+
+    def _repeated(self, source_id):
+        """The repeated lines of a source (a page header or footer), as `_line` writes them: lines at least 3 chunks and
+        at least half of its chunks hold. A source of fewer than 3 chunks has none. Read once per source per session.
+        ponytail: the thresholds (3 chunks, half) are untested on a real paged report's chunking. A search's matches are
+        identifier lines and clause windows (sentences, label/value pairs), not lines, so the rule fires only on a
+        matched whole line; a window that joins a header to body text is content and is kept. Tune them on the live
+        AR-A7 check."""
+        if source_id not in self._headers:
+            rows = self.ctx.chunks.read(self.ctx.dataset, source_id) if self.ctx.chunks is not None else []
+            count = {}
+            for r in rows:
+                for ln in {_line(x) for x in r["text"].splitlines()} - {""}:
+                    count[ln] = count.get(ln, 0) + 1
+            self._headers[source_id] = {ln for ln, n in count.items() if n >= 3 and 2 * n >= len(rows)}
+        return self._headers[source_id]
+
+    def _lines(self, source_id):
+        src = next((s for s in self.ws["sources"] if s["id"] == source_id), {})
+        path = os.path.splitext(os.path.basename((src.get("citation") or {}).get("path") or ""))[0]
+        rows = self.ctx.chunks.read(self.ctx.dataset, source_id) if self.ctx.chunks is not None else []
+        return [src.get("title") or "", path, *(ln for r in rows for ln in r["text"].splitlines())]
+
+    def amenders(self, source_id):
+        """Readable documents that amend this one: a line of theirs states a reference of this document (an identifier
+        it states that no table holds) beside a word that changes, amends or supersedes. Their own file name does not
+        count as this document's reference."""
+        if self._amenders is None:
+            docs = [s["id"] for s in self.ws["sources"] if s.get("kind") not in ap._DATA_KINDS and self.visible(s["id"])]
+            self._changing = {d: [ln for ln in self._lines(d) if _AMENDS.search(ln)] for d in docs}
+            self._own = {d: set(_refs(self.ctx, self._lines(d)[1])) for d in docs}     # its file name (a title may name the original)
+            self._amenders = {}
+        if source_id not in self._amenders:
+            refs = set(_refs(self.ctx, " ".join(self._lines(source_id)))) if source_id in self._changing else set()
+            self._amenders[source_id] = [a for a, lines in self._changing.items() if a != source_id and any(
+                _names(r, ln) for r in refs - self._own[a] for ln in lines)]
+        return self._amenders[source_id]
+
+    def amendment(self, cited, conclusion):
+        """The earlier value and the value in force, when a cited passage changes the value the answer gives:
+        {"earlier", "in_force", "source"}; else None. First the record roles of the links on the cited passages (an
+        `earlier` link beside a link of the same definition), else a change a passage of an amending document states
+        ("由 A 变更为 B", "from A to B"). Only a change whose earlier or new value the conclusion states counts."""
+        said = _flat(conclusion)
+
+        def stated(*values):
+            return any(v not in (None, "") and _within(_flat(v), said) for v in values)
+        links = self.ctx.links() if self.ctx.links else []
+        for k in links:
+            pair = (k.get("source_id"), k.get("chunk_id"))
+            if pair not in cited or k.get("record_role") != "earlier" or k.get("stated_value") in (None, ""):
+                continue
+            now = next((x for x in links if x is not k and (x.get("source_id"), x.get("chunk_id")) == pair
+                        and x.get("definition_id") == k.get("definition_id") and x.get("record_role") != "earlier"
+                        and x.get("stated_value") not in (None, "")), None)
+            if now and stated(k["stated_value"], now["stated_value"]):
+                return {"earlier": str(k["stated_value"]), "in_force": str(now["stated_value"]), "source": self._title(pair[0])}
+        for source, chunk in cited:
+            self.amenders(source)       # reads which documents change another
+            if not any(source in self.amenders(o) for o in self._changing if o != source):
+                continue
+            row = ap._row(self.ctx, source, chunk)
+            for m in _CHANGE.finditer(row["text"] if row else ""):
+                old, new = m[1] or m[3], m[2] or m[4]
+                if stated(old, new):
+                    return {"earlier": old, "in_force": new, "source": self._title(source)}
+        return None
+
+    def passage_text(self, pid):
+        """The full text of a passage this session handed out and the account may read, else None."""
+        if pid not in self.passages or not self.visible(self.passages[pid][0]):
+            return None
+        row = ap._row(self.ctx, *self.passages[pid])
+        return row["text"] if row else None
+
+    def read_passage(self, passage_id, value=None):
+        args = {"passage_id": passage_id, "value": value}
+        text = self.passage_text(passage_id)
+        if text is None:
+            return self._log("read_passage", args, {"error": f"{passage_id!r} is not a passage id search_passages returned."})
+        self.read.append(text)
+        out = {"id": passage_id, "title": self._title(self.passages[passage_id][0]), "text": text[:PASSAGE_CHARS]}
+        if value is not None:
+            copied = self.copied(passage_id, value)
+            out.update({"copied": copied} if copied else {"error": f"{value!r} is not written word for word in {passage_id}."})
+        return self._log("read_passage", args, out)
+
+    def copied(self, pid, value):
+        """The value as the passage writes it (the read step's copy check), or None."""
+        text = self.passage_text(pid)
+        if text is None or value in (None, ""):
+            return None
+        value = ap._as_written("number" if re.search(r"\d", str(value)) else "text", str(value), ap._norm(text))
+        return value if ap._norm(value).casefold() in ap._norm(text).casefold() else None
+
+    # ------------------------------------------------------------ compare
+
+    def compare(self, a, b, op):
+        args = {"a": a, "b": b, "op": op}
+
+        def operand(x):
+            if x in self.facts:
+                return self.facts[x]["value"]
+            if x in self.comparisons:
+                return self.comparisons[x]["value"]
+            if self.stated(x):      # a quantity the passage writes ("40 units") compares as its one number
+                nums = re.findall(r"-?\d[\d,]*(?:\.\d+)?", str(x))
+                return nums[0].replace(",", "") if len(nums) == 1 else x
+            raise ValueError(f"{x!r} is not a fact id, a comparison id, or a value the user stated or a passage read.")
+        try:
+            left, right = operand(a), operand(b)
+            if op == "ratio":
+                value = round(ap._as_number(left) / ap._as_number(right), 6)
+            elif op in (">=", ">", "<=", "<", "==", "difference"):
+                value = ap.compute(op, left, right)
+            else:
+                raise ValueError(f"op {op!r} is not one of difference, ratio, >, >=, <, <=, ==.")
+        except (TypeError, ValueError, ZeroDivisionError) as e:
+            return self._log("compare", args, {"error": str(e)})
+        kid = f"K{len(self.comparisons) + 1}"
+        self.comparisons[kid] = {"op": op, "left": {"from": a, "value": left}, "right": {"from": b, "value": right}, "value": value}
+        return self._log("compare", args, {"id": kid, "value": value})

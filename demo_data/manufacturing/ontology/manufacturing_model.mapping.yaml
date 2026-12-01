@@ -1,0 +1,530 @@
+# Mapping document (OSSIE shape): Manufacturing semantic model -> manufacturing_ontology.
+# Every expression names a real Dataset.Field of semantics/manufacturing.ossie.yaml.
+# A join between datasets follows a relationship the model declares (for example
+# FK_Product_ProductSubcategory_ProductSubcategoryID, then
+# FK_ProductSubcategory_ProductCategory_ProductCategoryID for Product.in_category).
+# Contract and ContractLine have no mapping here: no table holds them.
+# Their facts come from manufacturing_evidence.mapping.yaml.
+version: 0.2.0.dev0
+name: manufacturing_model_mapping
+description: Maps products, parties, sales, purchasing and production of the Manufacturing model to the ontology.
+ontology_ref:
+  name: manufacturing_ontology
+  iri: manufacturing_ontology.yaml
+semantic_model_ref:
+  name: adventureworks_manufacturing_demo
+  iri: ../semantics/manufacturing.ossie.yaml
+concept_mappings:
+  - concept: Product
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Production_Product.ProductID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Production_Product.ProductID
+        children:
+          - relationship: number
+            object_mapping:
+              concept: ProductNumber
+              expression: Production_Product.ProductNumber
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Production_Product.Name
+          - relationship: color
+            object_mapping:
+              concept: Color
+              expression: Production_Product.Color
+          - relationship: list_price
+            object_mapping:
+              concept: Price
+              expression: Production_Product.ListPrice
+          - relationship: standard_cost
+            object_mapping:
+              concept: Price
+              expression: Production_Product.StandardCost
+          - relationship: days_to_manufacture
+            object_mapping:
+              concept: DayCount
+              expression: Production_Product.DaysToManufacture
+          - relationship: of_model
+            object_mapping:
+              concept: ProductModel
+              referent_mappings:
+                - relationship: nr
+                  expression: Production_Product.ProductModelID
+          - relationship: in_category
+            object_mapping:
+              concept: Category
+              expression: Production_ProductCategory.Name
+  - concept: ProductModel
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Production_ProductModel.ProductModelID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Production_ProductModel.ProductModelID
+        children:
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Production_ProductModel.Name
+  - concept: Customer
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Sales_Customer.CustomerID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Sales_Customer.CustomerID
+        children:
+          - relationship: account_number
+            object_mapping:
+              concept: AccountNumber
+              expression: Sales_Customer.AccountNumber
+          - relationship: via_store
+            object_mapping:
+              concept: ResellerStore
+              referent_mappings:
+                - relationship: nr
+                  expression: Sales_Customer.StoreID
+  - concept: ResellerStore
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Sales_Store.BusinessEntityID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Sales_Store.BusinessEntityID
+        children:
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Sales_Store.Name
+  - concept: Vendor
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Purchasing_Vendor.BusinessEntityID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Purchasing_Vendor.BusinessEntityID
+        children:
+          - relationship: account_number
+            object_mapping:
+              concept: AccountNumber
+              expression: Purchasing_Vendor.AccountNumber
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Purchasing_Vendor.Name
+          - relationship: credit_rating
+            object_mapping:
+              concept: CreditRating
+              expression: Purchasing_Vendor.CreditRating
+  - concept: VendorProduct
+    # Composite identity: vendor and product, as the dataset's primary key.
+    object_mappings:
+      - referent_mappings:
+          - relationship: vendor
+            expression: Purchasing_ProductVendor.BusinessEntityID
+          - relationship: product
+            expression: Purchasing_ProductVendor.ProductID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: vendor
+              expression: Purchasing_ProductVendor.BusinessEntityID
+            - relationship: product
+              expression: Purchasing_ProductVendor.ProductID
+        children:
+          - relationship: average_lead_time
+            object_mapping:
+              concept: DayCount
+              expression: Purchasing_ProductVendor.AverageLeadTime
+          - relationship: standard_price
+            object_mapping:
+              concept: Price
+              expression: Purchasing_ProductVendor.StandardPrice
+          - relationship: min_order_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_ProductVendor.MinOrderQty
+          - relationship: last_receipt_cost
+            object_mapping:
+              concept: Price
+              expression: Purchasing_ProductVendor.LastReceiptCost
+          - relationship: maximum_order_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_ProductVendor.MaxOrderQty
+  - concept: SalesOrder
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Sales_SalesOrderHeader.SalesOrderID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Sales_SalesOrderHeader.SalesOrderID
+        children:
+          - relationship: number
+            object_mapping:
+              concept: SalesOrderNumber
+              expression: Sales_SalesOrderHeader.SalesOrderNumber
+          - relationship: placed_by
+            object_mapping:
+              concept: Customer
+              referent_mappings:
+                - relationship: nr
+                  expression: Sales_SalesOrderHeader.CustomerID
+          - relationship: order_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Sales_SalesOrderHeader.OrderDate AS DATE)
+          - relationship: in_year
+            object_mapping:
+              concept: Year
+              expression: EXTRACT(YEAR FROM Sales_SalesOrderHeader.OrderDate)
+          - relationship: due_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Sales_SalesOrderHeader.DueDate AS DATE)
+          - relationship: ship_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Sales_SalesOrderHeader.ShipDate AS DATE)
+          - relationship: subtotal
+            object_mapping:
+              concept: Amount
+              expression: Sales_SalesOrderHeader.SubTotal
+          - relationship: total_due
+            object_mapping:
+              concept: Amount
+              expression: Sales_SalesOrderHeader.TotalDue
+          - relationship: customer_po_reference
+            object_mapping:
+              concept: String
+              expression: Sales_SalesOrderHeader.PurchaseOrderNumber
+          - relationship: through
+            object_mapping:
+              concept: SalesChannel
+              # The model field SalesChannel (added 26 November 2026) holds CASE WHEN OnlineOrderFlag THEN 'online' ELSE 'reseller' END.
+              expression: Sales_SalesOrderHeader.SalesChannel
+          - relationship: tax
+            object_mapping:
+              concept: Amount
+              expression: Sales_SalesOrderHeader.TaxAmt
+          - relationship: freight
+            object_mapping:
+              concept: Amount
+              expression: Sales_SalesOrderHeader.Freight
+          - relationship: ship_method
+            object_mapping:
+              concept: ShipMethod
+              referent_mappings:
+                - relationship: nr
+                  expression: Sales_SalesOrderHeader.ShipMethodID
+          - relationship: account_number
+            object_mapping:
+              concept: AccountNumber
+              expression: Sales_SalesOrderHeader.AccountNumber
+  - concept: SalesOrderLine
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Sales_SalesOrderDetail.SalesOrderDetailID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Sales_SalesOrderDetail.SalesOrderDetailID
+        children:
+          - relationship: in_order
+            object_mapping:
+              concept: SalesOrder
+              referent_mappings:
+                - relationship: nr
+                  expression: Sales_SalesOrderDetail.SalesOrderID
+          - relationship: of_product
+            object_mapping:
+              concept: Product
+              referent_mappings:
+                - relationship: nr
+                  expression: Sales_SalesOrderDetail.ProductID
+          - relationship: quantity
+            object_mapping:
+              concept: Quantity
+              expression: Sales_SalesOrderDetail.OrderQty
+          - relationship: unit_price
+            object_mapping:
+              concept: Price
+              expression: Sales_SalesOrderDetail.UnitPrice
+          - relationship: discount
+            object_mapping:
+              concept: DiscountRate
+              expression: Sales_SalesOrderDetail.UnitPriceDiscount
+          - relationship: line_total
+            object_mapping:
+              concept: Amount
+              expression: Sales_SalesOrderDetail.LineTotal
+  - concept: PurchaseOrder
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Purchasing_PurchaseOrderHeader.PurchaseOrderID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Purchasing_PurchaseOrderHeader.PurchaseOrderID
+        children:
+          - relationship: from_vendor
+            object_mapping:
+              concept: Vendor
+              referent_mappings:
+                - relationship: nr
+                  expression: Purchasing_PurchaseOrderHeader.VendorID
+          - relationship: order_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Purchasing_PurchaseOrderHeader.OrderDate AS DATE)
+          - relationship: in_year
+            object_mapping:
+              concept: Year
+              expression: EXTRACT(YEAR FROM Purchasing_PurchaseOrderHeader.OrderDate)
+          - relationship: total_due
+            object_mapping:
+              concept: Amount
+              expression: Purchasing_PurchaseOrderHeader.TotalDue
+          - relationship: subtotal
+            object_mapping:
+              concept: Amount
+              expression: Purchasing_PurchaseOrderHeader.SubTotal
+          - relationship: tax
+            object_mapping:
+              concept: Amount
+              expression: Purchasing_PurchaseOrderHeader.TaxAmt
+          - relationship: freight
+            object_mapping:
+              concept: Amount
+              expression: Purchasing_PurchaseOrderHeader.Freight
+          - relationship: ship_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Purchasing_PurchaseOrderHeader.ShipDate AS DATE)
+          - relationship: ship_method
+            object_mapping:
+              concept: ShipMethod
+              referent_mappings:
+                - relationship: nr
+                  expression: Purchasing_PurchaseOrderHeader.ShipMethodID
+  - concept: PurchaseOrderLine
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID
+        children:
+          - relationship: in_order
+            object_mapping:
+              concept: PurchaseOrder
+              referent_mappings:
+                - relationship: nr
+                  expression: Purchasing_PurchaseOrderDetail.PurchaseOrderID
+          - relationship: of_product
+            object_mapping:
+              concept: Product
+              referent_mappings:
+                - relationship: nr
+                  expression: Purchasing_PurchaseOrderDetail.ProductID
+          - relationship: quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_PurchaseOrderDetail.OrderQty
+          - relationship: unit_price
+            object_mapping:
+              concept: Price
+              expression: Purchasing_PurchaseOrderDetail.UnitPrice
+          - relationship: line_total
+            object_mapping:
+              concept: Amount
+              expression: Purchasing_PurchaseOrderDetail.LineTotal
+          - relationship: due_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Purchasing_PurchaseOrderDetail.DueDate AS DATE)
+          - relationship: received_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_PurchaseOrderDetail.ReceivedQty
+          - relationship: rejected_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_PurchaseOrderDetail.RejectedQty
+          - relationship: stocked_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Purchasing_PurchaseOrderDetail.StockedQty
+  - concept: WorkOrder
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Production_WorkOrder.WorkOrderID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Production_WorkOrder.WorkOrderID
+        children:
+          - relationship: builds
+            object_mapping:
+              concept: Product
+              referent_mappings:
+                - relationship: nr
+                  expression: Production_WorkOrder.ProductID
+          - relationship: requested_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Production_WorkOrder.OrderQty
+          - relationship: scrapped_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Production_WorkOrder.ScrappedQty
+          - relationship: start_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrder.StartDate AS DATE)
+          - relationship: end_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrder.EndDate AS DATE)
+          - relationship: stocked_quantity
+            object_mapping:
+              concept: Quantity
+              expression: Production_WorkOrder.StockedQty
+          - relationship: due_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrder.DueDate AS DATE)
+          - relationship: scrap_reason
+            object_mapping:
+              concept: ScrapReason
+              referent_mappings:
+                - relationship: nr
+                  expression: Production_WorkOrder.ScrapReasonID
+  - concept: ShipMethod
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Purchasing_ShipMethod.ShipMethodID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Purchasing_ShipMethod.ShipMethodID
+        children:
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Purchasing_ShipMethod.Name
+  - concept: WorkCentre
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Production_Location.LocationID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Production_Location.LocationID
+        children:
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Production_Location.Name
+  - concept: ScrapReason
+    object_mappings:
+      - referent_mappings:
+          - relationship: nr
+            expression: Production_ScrapReason.ScrapReasonID
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: nr
+              expression: Production_ScrapReason.ScrapReasonID
+        children:
+          - relationship: name
+            object_mapping:
+              concept: String
+              expression: Production_ScrapReason.Name
+  - concept: WorkOrderStep
+    object_mappings:
+      - referent_mappings:
+          - relationship: work_order
+            expression: Production_WorkOrderRouting.WorkOrderID
+          - relationship: product
+            expression: Production_WorkOrderRouting.ProductID
+          - relationship: sequence
+            expression: Production_WorkOrderRouting.OperationSequence
+    link_mappings:
+      - object_mapping:
+          referent_mappings:
+            - relationship: work_order
+              expression: Production_WorkOrderRouting.WorkOrderID
+            - relationship: product
+              expression: Production_WorkOrderRouting.ProductID
+            - relationship: sequence
+              expression: Production_WorkOrderRouting.OperationSequence
+        children:
+          - relationship: work_centre
+            object_mapping:
+              concept: WorkCentre
+              referent_mappings:
+                - relationship: nr
+                  expression: Production_WorkOrderRouting.LocationID
+          - relationship: scheduled_start_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrderRouting.ScheduledStartDate AS DATE)
+          - relationship: scheduled_end_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrderRouting.ScheduledEndDate AS DATE)
+          - relationship: actual_start_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrderRouting.ActualStartDate AS DATE)
+          - relationship: actual_end_date
+            object_mapping:
+              concept: BusinessDate
+              expression: CAST(Production_WorkOrderRouting.ActualEndDate AS DATE)
+          - relationship: actual_hours
+            object_mapping:
+              concept: HourCount
+              expression: Production_WorkOrderRouting.ActualResourceHrs
+          - relationship: planned_cost
+            object_mapping:
+              concept: Amount
+              expression: Production_WorkOrderRouting.PlannedCost
+          - relationship: actual_cost
+            object_mapping:
+              concept: Amount
+              expression: Production_WorkOrderRouting.ActualCost

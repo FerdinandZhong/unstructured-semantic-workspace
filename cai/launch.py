@@ -24,6 +24,14 @@ SUBDOMAIN = "semantic-workspace"       # must match `subdomain` in .project-meta
 DEFAULT_PORT = 8137
 COPY_SKIP = {".git", "__pycache__", ".pytest_cache", "node_modules", ".DS_Store"}
 PG_PROBE = "import pathlib, pgserver; print(pathlib.Path(pgserver.__file__).parent / 'pginstall' / 'bin')"
+# The v2.5 switches the demo runs with. One source of truth for the application, the prepare job and a Docker entrypoint.
+# Not here: V2_PG_BIN and V2_ALLOWED_HOSTS (set per start) and every Iceberg or Trino setting (opt-in through the manifest).
+V2_PROFILE = {
+    "V2_AMENDMENTS": "1", "V2_ASK_AGENT": "1", "V2_ASK_VERIFY": "1", "V2_CONCEPT_GATES": "1", "V2_DOC_CONCEPTS": "1",
+    "V2_FORM_FIELDS": "1", "V2_FOUNDATION": "1", "V2_LINK_VERIFY": "flag", "V2_ONTOLOGY": "1", "V2_PROSE_PASS": "1",
+    "V2_RECORD_KEYS": "1", "V2_TURN_PASSAGES": "1", "V2_ZH_LINKING": "1", "V2_ZH_SOURCES": "1",
+    "V2_DECISION_MODEL": "mistral-medium-latest", "V2_SHORTLIST_MODEL": "mistral-medium-latest",
+}
 IMPORT_CHECK = """
 import semantic_pipeline_v2.workspace_server, semantic_pipeline_v2.prepare_demo
 from multimedia_rag.chunking import ChunkConfig
@@ -38,6 +46,12 @@ def clean_env(environ, **extra):
     env = {k: v for k, v in environ.items() if k not in {"PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"}}
     env.update({k: str(v) for k, v in extra.items() if v is not None})
     return env
+
+
+def run_env(environ, **extra):
+    """clean_env plus the version profile; a non-empty value in `environ` (project settings) wins over the profile.
+    An empty value counts as unset (Cloudera AI may pass blank variables); set "0" to turn a switch off."""
+    return clean_env({**V2_PROFILE, **{k: v for k, v in environ.items() if v != "" or k not in V2_PROFILE}}, **extra)
 
 
 def app_port(environ):

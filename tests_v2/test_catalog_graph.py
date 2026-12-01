@@ -123,3 +123,29 @@ def test_catalog_correction_and_graph_routes(tmp_path):
         [saved] = [k for k in call("GET", "/api/evidence-links?" + urlencode({"dataset": DATASET, "sourceId": OPEN}))[1]["links"]]
         assert saved["relation"] == "is_about" and saved["stated_value"] == "12" and saved["status"] == "corrected"
         assert saved["actor"] == "admin" and EvidenceLinks(database).read(DATASET, OPEN)[0]["relation"] == "states_value_of"
+
+
+def test_a_correction_that_changes_nothing_records_nothing(tmp_path):
+    """Story 2026-11-27, finding 1: Edit then Save correction with no change left the link "Corrected". A patch whose
+    values all equal the shown values writes no row (no revision, no stamp, no status); a real change records only the
+    keys it really changed."""
+    from semantic_pipeline_v2.catalog_api import CatalogCorrections
+    query = {"dataset": DATASET, "sourceId": OPEN}
+    with review_database(tmp_path / "state", pg_bin()) as database, running_server(
+            database, evidence_dir=tmp_path / "evidence") as call:
+        definition = seed(database)
+        target = {"dataset": DATASET, "kind": "evidence_link", "chunkId": "c-open", "definitionId": definition}
+        same = {"relation": "states_value_of", "statedValue": "9", "unit": "days", "period": None}   # what Edit shows
+        assert call("POST", "/api/catalog-correction", {**target, "patch": same})[0] == 200
+        assert call("POST", "/api/catalog-correction", {"dataset": DATASET, "kind": "concept", "conceptId": "open",
+                                                        "patch": {"label": "Open concept"}})[0] == 200
+        assert CatalogCorrections(database).latest(DATASET) == {}
+        [shown] = call("GET", "/api/evidence-links?" + urlencode(query))[1]["links"]
+        assert shown["status"] == "proposed" and shown["actor"] == "pipeline" and "changed" not in shown
+        assert next(c for c in call("GET", "/api/catalog?" + urlencode({"dataset": DATASET}))[1]["concepts"]
+                    if c["id"] == "open")["status"] == "proposed"
+        status, out = call("POST", "/api/catalog-correction", {**target, "patch": {**same, "statedValue": "12"}})
+        assert status == 200 and out["revision"]
+        [shown] = call("GET", "/api/evidence-links?" + urlencode(query))[1]["links"]
+        assert shown["status"] == "corrected" and shown["changed"] == ["stated_value"] and shown["stated_value"] == "12"
+        assert shown["actor"] == "admin" and shown["revision"] == out["revision"]

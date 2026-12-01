@@ -228,3 +228,27 @@ def test_a_refused_preview_fails_the_preview_step_not_the_next_one():
     nothing.start("route")
     steps = {s["key"]: s for s in write_steps(nothing, "preview", False, {"error": "nothing to write"})}
     assert steps["route"]["state"] == "done" and steps["preview"]["state"] == "failed"
+
+
+def test_progress_of_a_just_submitted_ask_is_never_a_404_while_the_question_is_rewritten(tmp_path, monkeypatch):
+    """Story 2026-11-27, finding 3: a Chinese question is rewritten in English by a model call before it is routed, and
+    the UI polls from the start. During that call the request is already known to its owner: the poll gets no steps yet,
+    not a 404. An id the server never saw is still a 404."""
+    from types import SimpleNamespace
+    from semantic_pipeline_v2 import ui_lang
+    _, options = server(tmp_path, monkeypatch)
+    seen = []
+
+    class Rewrite:
+        def complete(self, system, user):
+            seen.append(call("GET", f"/api/ask/progress?id={ID}&dataset={DATASET}"))
+            raise RuntimeError("no model in this test")        # the rewrite fails: refused as not understood
+    options["interpreter"] = SimpleNamespace(chat=Rewrite())
+    with review_database(tmp_path / "pg", pg_bin()) as database, running_server(database, **options) as call:
+        status, out = call("POST", "/api/ask", {"dataset": DATASET, "text": "显示连接", "requestId": ID},
+                           headers={ui_lang.HEADER: ui_lang.ZH})
+        assert status == 200 and out["result"]["refusalReason"] == ui_lang.NOT_UNDERSTOOD
+        assert [s for s, _ in seen] == [200] and seen[0][1] == {"steps": [], "done": False}
+        status, live = call("GET", f"/api/ask/progress?id={ID}&dataset={DATASET}")
+        assert status == 200 and live["done"] is True and live["steps"][0]["key"] == "route"
+        assert call("GET", f"/api/ask/progress?id={'cd' * 16}&dataset={DATASET}")[0] == 404

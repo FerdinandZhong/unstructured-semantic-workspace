@@ -30,7 +30,7 @@ def main():
         print("WARNING: PostgreSQL tools missing; starting without state. Rerun the setup job.", flush=True)
         command = command[:command.index("--state-dir")]
         pg_bin = None
-    env = launch.clean_env(os.environ, V2_PG_BIN=pg_bin, V2_ALLOWED_HOSTS=launch.allowed_hosts(os.environ))
+    env = launch.run_env(os.environ, V2_PG_BIN=pg_bin, V2_ALLOWED_HOSTS=launch.allowed_hosts(os.environ))
     print("Allowed public hosts:", env["V2_ALLOWED_HOSTS"] or "(none)", flush=True)
     print("Running:", " ".join(command), flush=True)
     # subprocess.run, not os.execv: the Cloudera AI engine treats process replacement as a crash.

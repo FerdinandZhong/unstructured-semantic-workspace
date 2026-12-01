@@ -35,17 +35,20 @@ from urllib.parse import parse_qs, urlsplit
 
 import sqlglot.expressions as sge
 
-from . import answer_detail, ask_trace
+from . import ask_verify, answer_detail, ask_trace, ask_agent
 from ._pilot_postgres import PilotDatabaseError
-from .ask_router import _LAKE, _NOT_A_TABLE, _ONE_TABLE, WHY, clarification, route, routed
+from .ask_router import _LAKE, _NOT_A_TABLE, _ONE_TABLE, WHY, _document, _named, clarification, route, routed
 from .ask_trace import Progress, Trace
 from . import ui_lang
 from .chunk_index import visible as chunk_visible
 from .connections import ICEBERG, LABELS, POSTGRES, Connections, run_test
 from .trino_target import LABEL as TRINO_LABEL, from_env as trino_from_env
 from .extracted_fields import mask_extracted
+from .evidence_links import role_of
 from .iceberg_target import ALLOWED, IcebergTarget, load as load_iceberg, table_name as iceberg_table
-from .metric_sql import MetricQueryError, SourceWithheld, _dataset_schema, _list_metric_defs
+from . import periods
+from .metric_sql import (MetricQueryError, SourceWithheld, _dataset_schema, _helios, _list_metric_defs, column_range,
+                         table_date_field)
 from .physical_mapping import (_MONEY, SQL_TYPE, StalePreview, _first_date, build_rows, check_cell, declared,
                                fingerprint as rows_fingerprint, labelled_fields, row_values)
 from .semantic_store import _lit
@@ -174,7 +177,7 @@ def _call_plan(ctx, workspace, source):
         for k in approved:
             table, name = column(k)[-2:]
             key = (table, name, str(k["stated_value"]))
-            if name == "CustomerID" or key in seen:
+            if name == "CustomerID" or key in seen or role_of(k) != "subject":
                 continue
             seen.add(key)
             rows.append({"customer_id": customers[0], "field": " ".join(re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z0-9]+", name)).lower(),
@@ -1124,7 +1127,9 @@ def _connections(req, principal, store, target, action, body):
 
 
 def _ask(req, principal, writer, store, body):
-    if (not isinstance(body, dict) or not {"dataset", "text"} <= set(body) <= {"dataset", "text", "context", "requestId", "history", "hint", "definition"}
+    started = _clock()      # the question's limit (V2_ASK_FIRST) starts with the request: rewrite and routing calls count
+    if (not isinstance(body, dict) or not {"dataset", "text"} <= set(body) <= {"dataset", "text", "context", "requestId", "history", "hint", "definition", "conversation"}
+            or not isinstance(body.get("conversation") or "", str) or len(body.get("conversation") or "") > 100
             or not isinstance(body["dataset"], str) or not isinstance(body["text"], str) or len(body["text"]) > 2000
             or not isinstance(body.get("definition") or "", str) or len(body.get("definition") or "") > 300
             or not isinstance(body.get("context") or {}, dict) or not isinstance(body.get("history") or [], list)):
@@ -1133,6 +1138,9 @@ def _ask(req, principal, writer, store, body):
     raw = req.server.workspaces.get(dataset)
     if dataset not in principal["datasets"] or raw is None or not chunk_visible(raw, principal, ""):
         raise _Refusal(403, "Dataset access withheld for this account")
+    progress = getattr(req.server, "ask_progress", None)
+    if progress is not None and isinstance(body.get("requestId"), str):   # known before the rewrite and routing model calls
+        progress.add(body["requestId"], Progress.owner(principal, req.session_token(), dataset), Trace([]))
     context = body.get("context") or {}
     forms = [{"id": s["id"], "title": s.get("title"), "kind": s.get("kind")} for s in raw["sources"]
              if chunk_visible(raw, principal, s["id"])]
@@ -1140,6 +1148,8 @@ def _ask(req, principal, writer, store, body):
     chat, history = getattr(req.server.interpreter, "chat", None), _history(body.get("history"))
     english = standalone = note = None
     accepted = _all_of_these(req, principal, raw, body["text"], history, forms)
+    cited = None if accepted else _that_file(body["text"], history, forms, routing)
+    accepted = accepted or cited
     try:        # Z7: a Chinese text in Chinese mode is routed and answered in its checked English form
         # a clicked clarification hint is a standalone question built by code: read as sent, never rewritten
         if accepted is None and body.get("hint") is not True and ui_lang.follows(body["text"], history):
@@ -1164,7 +1174,7 @@ def _ask(req, principal, writer, store, body):
             routing["tables"] = [t["name"] for t in declared(raw)]
         except (KeyError, StopIteration, OSError):
             routing["tables"] = []
-    chosen, how = (accepted, "clarified") if accepted else routed(chat, standalone or english or body["text"], routing,
+    chosen, how = (accepted, "cited" if cited else "clarified") if accepted else routed(chat, standalone or english or body["text"], routing,
                                                                      lambda like: _one_table(raw, like))
     tool, args = chosen["tool"], chosen["args"]
     # an account without the write right gets the writer's refusal at once: never a clarification or hints to write
@@ -1208,7 +1218,8 @@ def _ask(req, principal, writer, store, body):
             # a clarification names what the semantic layer finds for the request's words, else every readable file
             found = _candidates(req, principal, raw, args["question"], forms) if "clarify" in args else None
             asked = clarification(found) if found else args.get("clarify")
-            result = _answer(req, principal, writer, dataset, args["question"], chosen_definition) if "clarify" not in args \
+            result = _engines(req, principal, writer, dataset, body, history, args["question"], chosen_definition,
+                              _verify_args(body["text"], standalone, history), started) if "clarify" not in args \
                 else {"status": "clarify", "reason": asked, "summary": asked, "question": args["question"],
                       "dataset": dataset, "definitions": [], "facts": [], "citations": [], "conclusion": None,
                       "entities": [], "notes": [],         # the answer path's clarification shape: an action to name
@@ -1219,6 +1230,112 @@ def _ask(req, principal, writer, store, body):
                 result = _shown_hints(req, result)
         trace_steps = mask_extracted(ask_trace.answer_steps(trace, result))
         req.send_json(200, {"tool": "answer", "result": {**result, **shown}, "trace": trace_steps, **shown})
+
+
+_clock = time.monotonic
+LOOP_MIN_SECONDS = 10   # ponytail: below this the loop only times out; a measured floor would replace it
+
+
+def _first():
+    """V2_ASK_FIRST with the agent on: "planner" (default) runs the older path first, "agent" the loop alone (as before)."""
+    return "agent" if os.environ.get("V2_ASK_FIRST", "").strip() == "agent" else "planner"
+
+
+def _fallback(reply):
+    """Why the loop takes over from the older path's reply; None when the reply is final. Final: answered (its own
+    verify step, V2_ASK_VERIFY, already accepted it); a refusal that is an access decision (answer_path.ACCESS_REASONS:
+    a source or data withheld for this account), which is never retried; or "No model is configured" (the loop would
+    have no usable model either). A dataset the account cannot read, and a write without the right, never reach here
+    (403 before, or the write branch)."""
+    from . import answer_path
+    status, why = reply.get("status"), reply.get("refusalReason")
+    if status == "answered" or status == "refused" and (why in answer_path.ACCESS_REASONS or reply.get("reason") == answer_path.NO_MODEL):
+        return None
+    if status == "clarify":
+        return "clarify"
+    if why in ("model unavailable", "not checked"):     # a planner, reader or verify call that failed
+        return "model_error"
+    return "verify_rejected" if reply.get("reason") == answer_path.PASSAGE_NO else "refused"
+
+
+def _routed(result, **usage):
+    """`usage` of the reply (agent.usage) with how it was routed; a key given here replaces the loop's (modelCalls)."""
+    agent = result.setdefault("agent", {})
+    agent["usage"] = {**(agent.get("usage") or {}), **usage}
+    return result
+
+
+def _engines(req, principal, writer, dataset, body, history, question, definition, verify, started):
+    """The answer branch. Agent off: the older path. V2_ASK_FIRST=agent: the loop, as before. Else (planner):
+    - the reply to the loop's own clarification (a `conversation`) resumes the loop, with no plan step;
+    - else the older path runs exactly as with the agent off; a final reply (`_fallback` None) is returned, and so is
+      the reply to a click that fixes a `definition` (a choice of the older path's clarification: only it keeps it);
+      any other hint click is a standalone question and follows this route;
+    - an internal error of the older path (its 500) runs the loop; if the loop raises too, the 500 is raised; a 403
+      and every other refusal of the older path are raised unchanged;
+    - else the loop runs with what is left of the question's limit (V2_ASK_AGENT_MAX_SECONDS, counted from `started`,
+      the start of the request), its plan step off unless V2_ASK_PLAN=1, and its reply is returned, except: after an
+      older clarification, a loop that raised or refused without finishing (ask_agent.NOT_FINISHED: time, budget, model,
+      not checked) returns that clarification, while a refusal with a finding (ask_agent.FINDINGS) is returned;
+      after any other older reply, a loop that raises returns the older reply. With less than LOOP_MIN_SECONDS left
+      the loop is not run (usage.fallback_skipped "time").
+    Both run in the request's one trace: when the loop takes over, its steps start again from waiting and the route
+    step records the fallback. usage: first, fallback when the loop ran, and the question's model calls: plannerCalls,
+    loopCalls (the loop's own count) and their sum modelCalls (the loop alone: its own counts, as before)."""
+    if not ask_agent.enabled():
+        return _answer(req, principal, writer, dataset, question, definition, verify=verify)
+    first, plan = _first(), os.environ.get("V2_ASK_PLAN", "").strip() == "1"
+
+    def run_loop(**limits):
+        token = ask_agent.LIMITS.set(limits or None)
+        try:
+            return ask_agent.answer(req, principal, writer, dataset, body["text"], history, body.get("conversation"))
+        finally:
+            ask_agent.LIMITS.reset(token)
+    if first == "agent":
+        return _routed(run_loop(), first="agent")
+    if body.get("conversation"):
+        return _routed(run_loop(plan=plan), first="planner")
+    try:
+        older, error = _answer(req, principal, writer, dataset, question, definition, verify=verify), None
+        why = _fallback(older)
+    except _Refusal as e:
+        if e.status != 500:
+            raise
+        older, error, why = None, e, "error"
+    # R-M1: the older path's model calls, as it counted them in the trace (before `again` clears the steps). usage then
+    # holds the question's true total: modelCalls = plannerCalls (+ loopCalls, the loop's own modelCalls, when it ran).
+    planner = ask_trace.total("modelCalls")
+
+    def calls(loop_usage=None):
+        if loop_usage is None:       # the loop did not run, or raised: no loop call is counted (none is guessed)
+            return {"plannerCalls": planner, "modelCalls": planner}
+        loop_calls = loop_usage.get("modelCalls") or 0
+        return {"plannerCalls": planner, "loopCalls": loop_calls, "modelCalls": planner + loop_calls}
+    from .ask_agent.loop import budget
+    left = budget()[1] - (_clock() - started)
+    if error is not None and (definition or left < LOOP_MIN_SECONDS):
+        raise error
+    if why is None or definition:
+        return _routed(older, first="planner", **calls())
+    if left < LOOP_MIN_SECONDS:
+        return _routed(older, first="planner", fallback_skipped="time", **calls())
+    ask_trace.again(fallback=why)
+    try:
+        out = run_loop(seconds=left, plan=plan)
+    except _Refusal:
+        raise
+    except Exception:  # noqa: BLE001 - the older reply stands when the loop breaks
+        if error is not None:
+            raise error from None
+        return _routed(older, first="planner", fallback=why, returned="planner", **calls())
+    loop_usage = (out.get("agent") or {}).get("usage") or {}
+    if why == "clarify" and out.get("status") == "refused" and (out.get("agent") or {}).get("refusal") not in ask_agent.FINDINGS:
+        # a loop that did not finish (ask_agent.NOT_FINISHED, or no code): the older path's question stands; a loop that
+        # finished with a finding (no supported answer, not held, withheld) is returned. The loop's counts stay.
+        return _routed(older, **{**loop_usage, "first": "planner", "fallback": why, "returned": "planner",
+                                 **calls(loop_usage)})
+    return _routed(out, first="planner", fallback=why, **calls(loop_usage))
 
 
 def _clarify_hints(req, principal, raw, found, forms, question):
@@ -1250,7 +1367,38 @@ def _history(items):
     for item in items or []:
         if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"].strip():
             turns.append({k: item[k][:HISTORY_FIELD] for k in ("text", "status", "said", "source", "understood") if isinstance(item.get(k), str)})
+            if isinstance(item.get("cited"), list):      # ids of the sources the turn's answer cited
+                cited = [c[:HISTORY_FIELD] for c in item["cited"] if isinstance(c, str) and c][:4]
+                if cited:
+                    turns[-1]["cited"] = cited
     return turns[-HISTORY_TURNS:]
+
+
+_THAT = re.compile(r"\b(?:that|this|the\s+same)\s+(call|recording|file|document|pdf|form|report)\b", re.I)
+_IT = re.compile(r"\b(?:it|the\s+call|the\s+recording)\b", re.I)
+
+
+def _that_file(text, history, forms, routing):
+    """The write route of "save that call to Iceberg": the one readable file the earlier turns cited. A bare "it" only
+    fills a missing source (the last answer stays the source of "write it"). None when the text names a file itself,
+    is no write, or the cited files are not exactly one (the clarification then lists the choices)."""
+    chosen = route(text, routing)
+    ref, source = _THAT.search(text), chosen["args"].get("source")
+    if chosen["tool"] != "write" or not (ref or (source is None and _IT.search(text))) or _named(text, forms):
+        return None
+    readable = {f["id"]: f for f in forms}
+    cited = list(dict.fromkeys(c for t in history for c in t.get("cited", ()) if c in readable))
+    if len(cited) > 1 and ref and ref.group(1).lower() in ("call", "recording"):
+        # "that call" among several cited files: the one recording among them
+        cited = [c for c in cited if readable[c].get("kind") == "audio"]
+    if len(cited) > 1:      # else the files the latest citing turn cited
+        latest = next((t["cited"] for t in reversed(history) if t.get("cited")), [])
+        cited = [c for c in dict.fromkeys(latest) if c in readable]
+    if len(cited) != 1:
+        return None
+    form = readable[cited[0]]
+    return {"tool": "write", "args": {"source": {"kind": "call" if form.get("kind") == "audio" else _document(text), "sourceId": form["id"]},
+                                      "target": chosen["args"]["target"]}}
 
 
 def _follow_up(chat, text, history, routing):
@@ -1275,7 +1423,55 @@ def _follow_up(chat, text, history, routing):
     return english, (None if found == (english or text) else found), None
 
 
-def _answer(req, principal, writer, dataset, question, definition=None):
+def _latest_date(pg, dataset, measures):
+    """The latest day in the date column of the first measure that names one (a metric's time field, else its table's
+    one time field), as a date; None when there is none."""
+    import datetime
+    defs = _list_metric_defs(pg, dataset)
+    for d in (d for d in defs if d["id"] in (measures or ())):
+        if d.get("kind") == "metric":
+            h = _helios(d.get("source_metadata") or {})
+            # "Table.Column", or a column of the metric's own table ("OrderDate"); a business-date metric is dated by it
+            table, _, column = (h.get("time_field") or ("BusinessDate" if (h.get("required_filters") or {}).get("BusinessDate")
+                                                        else "")).rpartition(".")
+            table = table or h.get("dataset") or ""
+        else:
+            table = d["source_id"].split("/")[-2]
+            column = table_date_field(defs, table)[0] or ""
+        if table and column and column != "none recorded":
+            high = column_range(pg, dataset, table, column)[1]
+            if high:
+                return datetime.date.fromisoformat(high)
+    return None
+
+
+def _relative_retry(server, dataset, question, reply, ask):
+    """A question with "last year" and the like could not be read as a date. The plan named a measure, so its own latest
+    date is the anchor (the data ends in the past, not today): the words are written out as an explicit period, the
+    question is answered once more, and the reply says which period was used. `reply` stays when nothing applies."""
+    try:
+        anchor = _latest_date(server.review_store, dataset, reply.get("definitions")) if server.review_store is not None else None
+    except (MetricQueryError, ValueError):
+        anchor = None
+    again, said = periods.relative(question, anchor) if anchor else (question, [])
+    if not said:
+        return reply
+    out = ask(again)
+    out["question"] = question
+    # the anchor is the system's choice, not the person's words: said under "assumed" (T1.5), never as asked
+    out["assumed"] = [*(out.get("assumed") or []), f"{'; '.join(said)}, counted from the latest date the data holds for this measure ({anchor})."]
+    return out
+
+
+def _verify_args(text, standalone, history):
+    """What the check of an answer reads (V2_ASK_VERIFY): what the person typed, and the request a follow-up follows."""
+    if not ask_verify.enabled():
+        return {}
+    last = next((t.get("understood") or t.get("text") for t in reversed(history or []) if t.get("understood") or t.get("text")), None)
+    return {"original": text, **({"earlier": last} if standalone and last else {})}
+
+
+def _answer(req, principal, writer, dataset, question, definition=None, verify=None):
     """The `/api/answer` logic for one question; each fact handle remembers the question for a later write."""
     from . import answer_path                      # looked up at call time, so the route and its tests share one name
     from .workspace_server import entity_keys_of
@@ -1286,14 +1482,18 @@ def _answer(req, principal, writer, dataset, question, definition=None):
     workspace = next((w for w in req.workspace_payload(principal, include_corrections=False)["datasets"] if w["id"] == dataset), None)
     if workspace is None:
         raise _Refusal(403, "Dataset access withheld for this account")
-    try:
-        reply = answer_path.answer(question, workspace, principal, database=server.review_store, chunks=server.chunk_index,
+    def ask(text):
+        return answer_path.answer(text, workspace, principal, database=server.review_store, chunks=server.chunk_index,
                        links=(lambda: req.visible_links(workspace, principal)) if server.evidence_links is not None else None,
                        entity_keys=entity_keys_of(server, workspace), chat=getattr(server.interpreter, "chat", None),
-                       embedder=server.chunk_embedder, definition=definition,
+                       embedder=server.chunk_embedder, definition=definition, **({"original": text} if verify and text != question else verify or {}),
                        # C1/D3, as in `/api/answer`: approved concepts of the latest release, scoped to this reader
                        catalog=answer_path.published_catalog(getattr(server, "releases", None), workspace["id"],
                                                              lambda source: chunk_visible(workspace, principal, source)))
+    try:
+        reply = ask(question)
+        if reply.get("status") == "clarify" and periods.parse_periods(question)[1]:
+            reply = _relative_retry(server, dataset, question, reply, ask)
     except (OSError, ValueError, KeyError):
         raise _Refusal(500, "Internal server error") from None
     held = server.answer_details.register(reply, dataset, principal)

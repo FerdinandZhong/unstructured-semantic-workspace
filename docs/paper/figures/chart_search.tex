@@ -1,0 +1,29 @@
+% E2. Unseen generated packs, each run once with frozen settings. Source: Table tab:search-unseen.
+\begin{tikzpicture}
+\begin{axis}[evchart, name=prec, width=0.505\textwidth, height=3.9cm, bar width=8pt,
+  ymin=0, ymax=1.12, ytick={0,0.25,0.5,0.75,1}, ylabel={Precision},
+  title={Precision (higher is better)}, title style={font=\scriptsize\bfseries},
+  symbolic x coords={Finance pack,Manufacturing pack}, xtick=data,
+  enlarge x limits=0.42,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny},
+  legend to name=searchlegend, legend columns=4]
+\addplot[barBase] coordinates {(Finance pack,0.72) (Manufacturing pack,0.76)};
+\addplot[barAlt]  coordinates {(Finance pack,0.63) (Manufacturing pack,0.84)};
+\addplot[barAcc]  coordinates {(Finance pack,0.74) (Manufacturing pack,0.74)};
+\addplot[barMeth] coordinates {(Finance pack,0.73) (Manufacturing pack,0.90)};
+\legend{Hybrid-12, Hybrid-30, Expanded query, Two-step}
+\end{axis}
+\begin{axis}[evchart, at={(prec.east)}, anchor=west, xshift=1.2cm, width=0.505\textwidth, height=3.9cm, bar width=8pt,
+  ymin=0, ymax=0.16, ytick={0,0.05,0.10,0.15}, 
+  ylabel={False-link rate}, scaled y ticks=false,
+  title={False-link rate (lower is better)}, title style={font=\scriptsize\bfseries},
+  symbolic x coords={Finance pack,Manufacturing pack}, xtick=data,
+  enlarge x limits=0.42,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny}]
+\addplot[barBase] coordinates {(Finance pack,0.08) (Manufacturing pack,0.07)};
+\addplot[barAlt]  coordinates {(Finance pack,0.10) (Manufacturing pack,0.06)};
+\addplot[barAcc]  coordinates {(Finance pack,0.07) (Manufacturing pack,0.12)};
+\addplot[barMeth] coordinates {(Finance pack,0.03) (Manufacturing pack,0.01)};
+\end{axis}
+\node[anchor=south] at ([yshift=0.1cm]current bounding box.north) {\pgfplotslegendfromname{searchlegend}};
+\end{tikzpicture}

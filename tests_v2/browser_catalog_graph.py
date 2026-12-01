@@ -10,7 +10,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-PG = os.environ.get("V2_PG_BIN", "")
+PG = os.environ.get("V2_PG_BIN")
+assert PG, "set V2_PG_BIN to the PostgreSQL bin folder"
 SCOPE = "manufacturing"
 WIDTHS = (1440, 980, 390)
 ANSWERED = {"status": "answered", "reason": None, "question": "q", "dataset": SCOPE, "definitions": [], "conclusion": True,

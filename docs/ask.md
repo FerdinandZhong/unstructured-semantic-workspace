@@ -1,9 +1,10 @@
 # Ask
 
 Ask is a small harness around the answer path.
-Code rules route each text to one of four fixed tools. A model helps only when a request to act is worded in a way the rules do not complete.
+Code rules route each text to one of four tools. A model helps only when a request to act is worded in a way the rules do not complete.
+The answer tool runs the single-plan path first. When that path gives no final answer, an agent loop runs as a fallback, with a cap of 30 steps.
 The answer path joins SQL facts with cited document clauses.
-It makes one or two model calls. Code computes every number and decides the status, the arithmetic and the citations.
+The single-plan path makes one or two model calls. Code computes every number and decides the status, the arithmetic and the citations.
 
 ## The router
 
@@ -49,6 +50,16 @@ A click sends a complete request as the next turn. The person can always type in
 A choice never shows a value the account may not read, and an account without the write right is refused at once.
 
 The published concepts (Output B) are used when a release exists. Without a release, the choices come from the given semantic model only.
+
+## The agent loop
+
+The loop runs only when the single-plan path gives no final answer and time is left (`V2_ASK_AGENT`, on in the AMP profile).
+It uses typed, read-only tools over the same governed answer path. It never writes.
+
+- Every tool call is a step. A question has at most 30 steps (`V2_ASK_AGENT_MAX_STEPS`) and a time limit (`V2_ASK_AGENT_MAX_SECONDS`, 180 s).
+- Code checks every answer: values come from tool results, citations are word for word, and a number no tool returned is refused.
+- A separate model call reviews a passing answer. A gap it names goes back to the loop at most twice.
+- An answer that cannot be supported ends in a clarification with real choices, or in a refusal that says why.
 
 ## Chat sessions
 
@@ -164,6 +175,7 @@ No SQL comes from the browser.
 ## Progress trace
 
 The server records each stage of a request when it starts: route, understand, plan, query, read, decide.
+When the loop runs, each tool call is added as an action with its step number out of 30. This is the live action log.
 The reply returns the trace. The client can poll it while the request runs.
 Recording adds no model call and no query.
 A restricted principal's trace names no source beyond what the reply itself says.

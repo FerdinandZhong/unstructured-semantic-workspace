@@ -5,7 +5,14 @@ ai_context:
   instructions: Use only authorized accepted rows and join on the workbook batch and business date. Never
     sum repeated snapshots, combine native currencies, derive balances or rank across unreviewed populations.
     Require a separately reviewed identity decision for document or external-company links. Preserve recorded
-    risk separately from allegations.
+    risk separately from allegations. Customers are identified by Customer ID only; the data holds no
+    customer name. Answer a question about a customer's name with "not held" and never filter Customer
+    ID by a name. If a question names no business date, use the latest one and show it under "Assumed",
+    not in the restated question. No workbook table holds an account balance; the only balance is the
+    one a report form states. A suspicious transaction report holds no Customer ID; it names a workbook
+    customer or account only through an approved identity link. "Corporate customers" means CustomerType
+    Corporate; the segment value Corporate also occurs on individual customers. 回答中文问题时，先用 ai_context
+    中登记的中文说法。"客户数" 指 customers_on_business_date； 未指明日期时使用最新业务日期，并在"假设"中说明，不写入复述的问题。不同币种的金额不得相加。
 datasets:
 - name: Customers
   source: finance_workbook.Customers
@@ -57,6 +64,9 @@ datasets:
       - reporting date
       - position date
       - as at date
+      - 业务日期
+      - 截至日期
+      - 快照日期
   - name: CustomerID
     expression:
       dialects:
@@ -81,6 +91,8 @@ datasets:
       - client number
       - CIF number
       - customer reference
+      - 客户编号
+      - 客户号
       examples:
       - How many customers were on book on 6 November 2026?
   - name: CustomerType
@@ -104,9 +116,10 @@ datasets:
       - client type
       - corporate or individual
       - entity type
-      - legal form
       - party type
       - company or person
+      - 客户类型
+      - 对公或对私
   - name: IndustryCode
     expression:
       dialects:
@@ -137,6 +150,8 @@ datasets:
       - line of business
       - business activity
       - industry classification
+      - 行业
+      - 行业代码
   - name: RiskRating
     expression:
       dialects:
@@ -163,6 +178,8 @@ datasets:
       - risk category
       - risk level
       - risk profile
+      - 风险评级
+      - 风险等级
       examples:
       - How many customers have a recorded risk rating of Medium?
   - name: CustomerSegment
@@ -194,6 +211,9 @@ datasets:
       - service tier
       - customer tier
       - coverage segment
+      - 客户分层
+      - 客群
+      - 客户细分
   - name: CountryOfOperation
     expression:
       dialects:
@@ -218,6 +238,7 @@ datasets:
       - place of business
       - where the customer operates
       - jurisdiction
+      - 经营国家
   - name: BranchCode
     expression:
       dialects:
@@ -240,6 +261,8 @@ datasets:
       - servicing branch
       - branch code
       - branch number
+      - 所属分行
+      - 分行
   custom_extensions:
   - vendor_name: HELIOS
     data: '{"excluded_headers": ["CustomerName", "ID", "DOBOrIncorpDate", "CountryOfResidence", "MaritalStatus",
@@ -253,6 +276,9 @@ datasets:
     - customer profile
     - client base
     - customer static data
+    - 客户
+    - 客户主数据
+    - 客户名单
 - name: Accounts
   source: finance_workbook.Accounts
   description: One accepted account per workbook business snapshot. Each account belongs to one customer
@@ -323,6 +349,8 @@ datasets:
       - account no
       - account ID
       - account reference
+      - 账号
+      - 账户号码
   - name: CustomerID
     expression:
       dialects:
@@ -370,6 +398,8 @@ datasets:
       - account CCY
       - denomination
       - native currency
+      - 账户币种
+      - 币种
   - name: ProductType
     expression:
       dialects:
@@ -398,6 +428,8 @@ datasets:
       - account type
       - facility type
       - type of account
+      - 产品类型
+      - 产品
   - name: ProductSubType
     expression:
       dialects:
@@ -422,6 +454,7 @@ datasets:
       - product variant
       - account subtype
       - current or savings
+      - 产品子类型
   - name: ProductCode
     expression:
       dialects:
@@ -465,6 +498,7 @@ datasets:
       - date opened
       - account start date
       - opened on
+      - 开户日期
   - name: BookingCountry
     expression:
       dialects:
@@ -487,6 +521,7 @@ datasets:
       - booking entity country
       - country of booking
       - booked in
+      - 记账国家
   - name: BranchCode
     expression:
       dialects:
@@ -509,6 +544,7 @@ datasets:
       - booking branch
       - branch code
       - branch number
+      - 开户分行
   - name: Status
     expression:
       dialects:
@@ -534,6 +570,7 @@ datasets:
       - active account
       - inactive account
       - account standing
+      - 账户状态
       examples:
       - How many accounts were active on 6 November 2026?
   custom_extensions:
@@ -548,6 +585,9 @@ datasets:
     - customer accounts
     - facilities
     - account static data
+    - 账户
+    - 账户主数据
+    - 客户账户
 - name: RelationshipManagers
   source: finance_workbook.RelationshipManagers
   description: One accepted relationship manager per workbook business snapshot. Holds the manager's title,
@@ -619,6 +659,7 @@ datasets:
       - banker ID
       - relationship manager number
       - account officer code
+      - 客户经理编号
   - name: Title
     expression:
       dialects:
@@ -664,6 +705,7 @@ datasets:
       - home branch
       - branch code
       - office
+      - 客户经理所在分行
   - name: Region
     expression:
       dialects:
@@ -722,6 +764,8 @@ datasets:
     - relationship manager master
     - account officers
     - coverage team
+    - 客户经理
+    - 客户经理名单
 - name: Customer_RM_Relationship
   source: finance_workbook.Customer_RM_Relationship
   description: One accepted customer and relationship manager link of a given type per workbook business
@@ -844,6 +888,8 @@ datasets:
       - assignment type
       - primary RM
       - coverage type
+      - 负责类型
+      - 主办客户经理
   - name: StartDate
     expression:
       dialects:
@@ -898,6 +944,8 @@ datasets:
     - book of clients
     - coverage mapping
     - customer to RM mapping
+    - 客户经理分配
+    - 客户覆盖关系
 - name: RMHierarchy
   source: finance_workbook.RMHierarchy
   description: One accepted hierarchy record per workbook business snapshot. It places a relationship
@@ -1110,6 +1158,8 @@ datasets:
     - coverage team structure
     - org chart
     - reporting structure
+    - 客户经理层级
+    - 组织层级
 - name: CASA_Txn
   source: finance_workbook.CASA_Txn
   description: One accepted CASA event row per workbook business snapshot. CASA means current account
@@ -1247,6 +1297,7 @@ datasets:
       - event date
       - date of transaction
       - txn date
+      - 交易日期
   - name: Currency
     expression:
       dialects:
@@ -1269,6 +1320,7 @@ datasets:
       - transaction CCY
       - denomination
       - native currency
+      - 交易币种
   - name: Amount
     expression:
       dialects:
@@ -1278,8 +1330,6 @@ datasets:
       an account balance or a deposit balance. Do not add amounts across currencies or across business
       dates.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -1293,6 +1343,8 @@ datasets:
       - deposit amount
       - withdrawal amount
       - remittance amount
+      - 交易金额
+      - 金额
       examples:
       - What was the total CASA transaction value in SGD on 6 November 2026?
   - name: DebitCredit
@@ -1300,17 +1352,16 @@ datasets:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -1320,6 +1371,7 @@ datasets:
       - debit or credit
       - transaction direction
       - money in or money out
+      - 借贷标志
   - name: Channel
     expression:
       dialects:
@@ -1345,6 +1397,8 @@ datasets:
       - origination channel
       - how the transaction was made
       - banking channel
+      - 交易渠道
+      - 渠道
   - name: Status
     expression:
       dialects:
@@ -1402,6 +1456,9 @@ datasets:
     - account statement lines
     - payments and transfers
     - CASA movements
+    - 活期储蓄交易
+    - CASA交易
+    - 存款账户交易
 - name: CreditCard_Txn
   source: finance_workbook.CreditCard_Txn
   description: One accepted credit card event row per workbook business snapshot. An event can recur across
@@ -1561,6 +1618,7 @@ datasets:
       - transaction CCY
       - denomination
       - native currency
+      - 交易币种
   - name: Amount
     expression:
       dialects:
@@ -1569,8 +1627,6 @@ datasets:
     description: Unsigned exact amount of one credit card transaction in the row currency. This amount
       is not an account balance, an outstanding card balance or a fee.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -1583,22 +1639,23 @@ datasets:
       - charge amount
       - billed amount
       - card payment amount
+      - 信用卡交易金额
+      - 刷卡金额
   - name: DebitCredit
     expression:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -1689,6 +1746,8 @@ datasets:
     - credit card activity
     - card purchases
     - card statement lines
+    - 信用卡交易
+    - 刷卡交易
 - name: Treasury_LC_Txn
   source: finance_workbook.Treasury_LC_Txn
   description: One accepted treasury LC event row per workbook business snapshot. LC means letter of credit.
@@ -1855,8 +1914,6 @@ datasets:
     description: Unsigned exact amount of one letter of credit transaction in the row currency. This amount
       is not an account balance, an LC limit or an outstanding exposure.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -1869,22 +1926,22 @@ datasets:
       - documentary credit amount
       - trade finance amount
       - LC value
+      - 信用证金额
   - name: DebitCredit
     expression:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -1977,6 +2034,8 @@ datasets:
     - trade finance transactions
     - import LC
     - export LC
+    - 信用证交易
+    - 贸易融资交易
 - name: Treasury_FX_Txn
   source: finance_workbook.Treasury_FX_Txn
   description: One accepted treasury FX event row per workbook business snapshot. FX means foreign exchange.
@@ -2143,8 +2202,6 @@ datasets:
     description: Unsigned exact amount of one foreign exchange transaction in the row currency. This amount
       is not an account balance. The other currency leg and the exchange rate are not recorded.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -2157,22 +2214,22 @@ datasets:
       - notional
       - amount exchanged
       - FX deal size
+      - 外汇交易金额
   - name: DebitCredit
     expression:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -2264,6 +2321,8 @@ datasets:
     - currency exchange
     - treasury FX
     - foreign currency conversions
+    - 外汇交易
+    - 外汇买卖
 - name: Loan_Txn
   source: finance_workbook.Loan_Txn
   description: One accepted loan event row per workbook business snapshot. An event can recur across snapshots.
@@ -2431,8 +2490,6 @@ datasets:
     description: Unsigned exact amount of one loan transaction in the row currency. This amount is not
       an account balance, the outstanding principal or the facility limit.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -2445,22 +2502,22 @@ datasets:
       - loan payment amount
       - drawdown amount
       - repayment amount
+      - 贷款交易金额
   - name: DebitCredit
     expression:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -2551,6 +2608,8 @@ datasets:
     - lending transactions
     - mortgage transactions
     - loan movements
+    - 贷款交易
+    - 贷款入账
 - name: Investment_Txn
   source: finance_workbook.Investment_Txn
   description: One accepted investment event row per workbook business snapshot. An event can recur across
@@ -2718,8 +2777,6 @@ datasets:
     description: Unsigned exact amount of one investment transaction in the row currency. This amount
       is not an account balance, a holding value or assets under management.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_amount", "provenance": "worksheet
@@ -2732,22 +2789,22 @@ datasets:
       - subscription amount
       - redemption amount
       - settlement amount
+      - 投资交易金额
   - name: DebitCredit
     expression:
       dialects:
       - dialect: ANSI_SQL
         expression: DebitCredit
-    description: Direction code of the transaction as supplied. Observed codes are CR and DR. The model
-      does not infer a signed amount, an inflow or an outflow from this code.
+    description: Direction code of the transaction as supplied. Observed codes are CR and DR. CR means
+      credit and DR means debit in this source (confirmed by the user on 26 November 2026). Amounts stay
+      unsigned; the model does not net credits against debits.
     datatype: String
     dimension:
       is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"access": "source-scoped metadata", "concept": "transaction_direction", "provenance": "worksheet
-        header", "role": "dimension", "values": {"CR": "Observed code. CR is the usual abbreviation for
-        credit. Meaning not recorded in the source.", "DR": "Observed code. DR is the usual abbreviation
-        for debit. Meaning not recorded in the source."}}'
+        header", "role": "dimension", "values": {"CR": "Credit.", "DR": "Debit."}}'
     label: Debit or credit indicator
     ai_context:
       synonyms:
@@ -2838,6 +2895,8 @@ datasets:
     - securities transactions
     - wealth transactions
     - portfolio activity
+    - 投资交易
+    - 托管交易
 - name: STR_Transaction
   source: str_form.STR_Transaction
   description: One transaction per row, read from a suspicious transaction report form. Form field names
@@ -2961,6 +3020,7 @@ datasets:
       - STR currency
       - original currency
       - currency of the reported amount
+      - 原币种
   - name: AmountOriginal
     expression:
       dialects:
@@ -2970,8 +3030,6 @@ datasets:
       form states. It is not a booked amount, a balance, or a converted amount. Do not add amounts across
       currencies.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"concept": "suspicious_transaction_amount", "currency_column": "AmountOriginalCurrency",
@@ -2983,6 +3041,8 @@ datasets:
       - suspicious amount
       - amount reported
       - value of reported transaction
+      - 可疑交易金额
+      - 报告金额
       examples:
       - What is the total reported suspicious transaction value in SGD?
   - name: OverPeriodTime
@@ -3013,6 +3073,12 @@ datasets:
     - vendor_name: HELIOS
       data: '{"concept": "suspicious_transaction", "provenance": "form field name", "role": "time"}'
     label: Reported start date
+    ai_context:
+      synonyms:
+      - 可疑交易日期
+      - 交易开始日期
+      - reported transaction date
+      - date of suspicious transaction
   - name: SourceCountry
     expression:
       dialects:
@@ -3031,6 +3097,7 @@ datasets:
       - country of origin
       - originating country
       - country funds came from
+      - source country
   - name: DestinationCountry
     expression:
       dialects:
@@ -3063,6 +3130,11 @@ datasets:
     - vendor_name: HELIOS
       data: '{"concept": "suspicious_transaction", "provenance": "form field name", "role": "attribute"}'
     label: Counterparty name
+    ai_context:
+      synonyms:
+      - 交易对手名称
+      - counterparty name
+      - counterparty
   - name: CounterpartyBankName
     expression:
       dialects:
@@ -3076,6 +3148,9 @@ datasets:
     - vendor_name: HELIOS
       data: '{"concept": "suspicious_transaction", "provenance": "form field name", "role": "attribute"}'
     label: Counterparty bank name
+    ai_context:
+      synonyms:
+      - counterparty bank
   - name: CounterpartyAccountNo
     expression:
       dialects:
@@ -3128,6 +3203,8 @@ datasets:
     - reported suspicious transactions
     - STR transactions
     - suspicious activity report lines
+    - 可疑交易报告
+    - 可疑交易
 - name: STR_AccountEntity
   source: str_form.STR_AccountEntity
   description: 'One row per group position, read from the Account group of AccountInformation and the
@@ -3222,6 +3299,9 @@ datasets:
     - vendor_name: HELIOS
       data: '{"concept": "reported_account", "provenance": "form field name", "role": "attribute"}'
     label: Account bank name
+    ai_context:
+      synonyms:
+      - institution holding the reported account
   - name: AccNum
     expression:
       dialects:
@@ -3293,8 +3373,6 @@ datasets:
     description: Balance the form states for the reported account, in the balance currency the form states.
       It is a form statement, not a workbook balance. Do not add balances across currencies.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"concept": "reported_account", "currency_column": "AccBalCurr", "provenance": "form field
@@ -3305,6 +3383,7 @@ datasets:
       - reported balance
       - account balance on the form
       - balance of the reported account
+      - 报告账户余额
   - name: AccOwnership
     expression:
       dialects:
@@ -3523,8 +3602,6 @@ datasets:
     description: Total assets under management the form states for the entity, in the currency the form
       states. It is a form statement, not a workbook balance.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"concept": "reported_entity", "currency_column": "TotalAssetsUnderMgtCurrency", "provenance":
@@ -3560,8 +3637,6 @@ datasets:
     description: Outstanding loans the form states for the entity, in the currency the form states. It
       is a form statement, not a workbook loan balance.
     datatype: Decimal
-    dimension:
-      is_time: false
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"concept": "reported_entity", "currency_column": "OutstandingLoansCurrency", "provenance":
@@ -3585,6 +3660,9 @@ datasets:
     - suspicious transaction report account
     - reported entities
     - account and entity profile
+    - 可疑交易报告账户
+    - 被报告账户
+    - 被报告主体
 relationships:
 - name: Accounts_to_Customers
   from: Accounts
@@ -3834,10 +3912,11 @@ metrics:
       expression: COUNT(DISTINCT Customers.CustomerID)
   custom_extensions:
   - vendor_name: HELIOS
-    data: '{"additive_across_dates": false, "allowed_dimensions": ["CustomerType", "IndustryCode"], "concept":
-      "customer_count", "dataset": "Customers", "grain": "customer snapshot", "label": "Customers on business
-      date", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state":
-      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+    data: '{"additive_across_dates": false, "allowed_dimensions": ["CustomerType", "IndustryCode", "CustomerSegment",
+      "RiskRating", "BranchCode", "CountryOfOperation"], "concept": "customer_count", "dataset": "Customers",
+      "grain": "customer snapshot", "label": "Customers on business date", "required_filters": {"BusinessDate":
+      "single_value", "SourceBatch": "single_value"}, "review_state": "authored_demo_candidate", "time_field":
+      "BusinessDate", "unit": "count"}'
   ai_context:
     synonyms:
     - number of customers
@@ -3846,6 +3925,9 @@ metrics:
     - total customers
     - clients on book
     - customer headcount
+    - 客户数
+    - 客户数量
+    - 客户总数
     examples:
     - How many customers were there on 6 November 2026?
     - How many corporate customers were on book on 6 November 2026?
@@ -3859,16 +3941,19 @@ metrics:
       expression: COUNT(DISTINCT Customers.CustomerID)
   custom_extensions:
   - vendor_name: HELIOS
-    data: '{"additive_across_dates": false, "allowed_dimensions": ["CustomerType", "IndustryCode"], "concept":
-      "customer_count", "dataset": "Customers", "grain": "customer snapshot", "label": "Distinct customers
-      in period", "required_filters": {"BusinessDate": "inclusive_range", "SourceBatch": "single_value"},
-      "review_state": "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+    data: '{"additive_across_dates": false, "allowed_dimensions": ["CustomerType", "IndustryCode", "CustomerSegment",
+      "RiskRating", "BranchCode", "CountryOfOperation"], "concept": "customer_count", "dataset": "Customers",
+      "grain": "customer snapshot", "label": "Distinct customers in period", "required_filters": {"BusinessDate":
+      "inclusive_range", "SourceBatch": "single_value"}, "review_state": "authored_demo_candidate", "time_field":
+      "BusinessDate", "unit": "count"}'
   ai_context:
     synonyms:
     - unique customers
     - unique clients over a period
     - customers seen in period
     - distinct client count
+    - 期间客户数
+    - 期间去重客户数
     examples:
     - How many distinct customers appeared between 4 and 6 November 2026?
 - name: active_accounts
@@ -3893,6 +3978,8 @@ metrics:
     - live accounts
     - active account count
     - accounts in use
+    - 活跃账户数
+    - 活跃账户
     examples:
     - How many active accounts were there on 6 November 2026?
     - How many active accounts does each product type have on 6 November 2026?
@@ -3918,6 +4005,8 @@ metrics:
     - current and savings account transaction value
     - deposit account flows
     - total CASA transaction amount
+    - 活期储蓄交易金额
+    - CASA交易金额
     examples:
     - What was the total CASA transaction value in SGD on 6 November 2026?
     - What was the CASA transaction value by branch for USD transactions on 6 November 2026?
@@ -3938,9 +4027,9 @@ metrics:
     synonyms:
     - number of CASA transactions
     - CASA transaction volume
-    - transaction frequency
-    - number of transactions
     - account activity count
+    - 活期储蓄交易笔数
+    - CASA交易笔数
     examples:
     - How many CASA transactions were recorded on 6 November 2026?
     - How many CASA transactions went through each channel on 5 November 2026?
@@ -3966,12 +4055,14 @@ metrics:
     - card turnover
     - total card transaction amount
     - card billings
+    - 信用卡交易金额
+    - 信用卡消费额
     examples:
     - What was the total credit card transaction value in SGD on 6 November 2026?
 - name: large_casa_transaction_count
-  description: Count of CASA transaction events with Amount above 50000 in one source batch. Threshold
-    is 50000 in the transaction currency. This workbook has no dedicated STR flag; this count must not
-    be labelled a Suspicious Transaction Report.
+  description: Count of CASA transaction events with Amount above 50000 in one source batch, on one business
+    date, in one currency. The threshold is 50000 in that currency. This workbook has no dedicated STR
+    flag; this count must not be labelled a Suspicious Transaction Report.
   datatype: Integer
   expression:
     dialects:
@@ -3981,8 +4072,8 @@ metrics:
   - vendor_name: HELIOS
     data: '{"allowed_dimensions": ["BranchCode", "Currency"], "concept": "large_transaction", "dataset":
       "CASA_Txn", "grain": "CASA transaction", "label": "Large CASA transaction count", "required_filters":
-      {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state": "authored_demo_candidate",
-      "time_field": "BusinessDate", "unit": "count"}'
+      {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
   ai_context:
     synonyms:
     - large transactions
@@ -3990,6 +4081,8 @@ metrics:
     - transactions above 50000
     - big-ticket transactions
     - large-value payments
+    - 大额活期交易笔数
+    - 大额交易笔数
     examples:
     - How many CASA transactions above 50000 were recorded on 6 November 2026?
 - name: high_risk_customers
@@ -4000,7 +4093,7 @@ metrics:
   expression:
     dialects:
     - dialect: ANSI_SQL
-      expression: COUNT(CASE WHEN Customers.RiskRating = 'High' THEN 1 END)
+      expression: COUNT(DISTINCT CASE WHEN Customers.RiskRating = 'High' THEN Customers.CustomerID END)
   custom_extensions:
   - vendor_name: HELIOS
     data: '{"allowed_dimensions": ["IndustryCode", "CustomerType", "BranchCode"], "concept": "risk_rating",
@@ -4015,11 +4108,14 @@ metrics:
     - customers rated High
     - high-risk customer count
     - number of high-risk customers
+    - 高风险客户数
+    - 高风险客户
     examples:
     - How many customers had a recorded risk rating of High on 6 November 2026?
     - How many high-risk customers are there in each industry on 6 November 2026?
 - name: reported_suspicious_transactions
-  description: Metric reported_suspicious_transactions.
+  description: Count of transactions stated on suspicious transaction report forms. A report states a
+    suspicion, not a finding. Rows are not workbook transactions and hold no Customer ID.
   datatype: Integer
   expression:
     dialects:
@@ -4036,10 +4132,13 @@ metrics:
     - number of suspicious transactions
     - STR lines
     - reported suspicious transactions
+    - 可疑交易笔数
     examples:
     - Count the reported suspicious transactions.
 - name: reported_suspicious_transaction_value
-  description: Metric reported_suspicious_transaction_value.
+  description: Sum, in one original currency, of the amounts of transactions stated on suspicious transaction
+    report forms. A report states a suspicion, not a finding. Rows are not workbook transactions and hold
+    no Customer ID.
   datatype: Decimal
   expression:
     dialects:
@@ -4057,8 +4156,235 @@ metrics:
     - reported suspicious amount
     - STR amount total
     - total reported suspicious transaction value
+    - 可疑交易金额合计
+    - 可疑交易总额
     examples:
     - What is the total reported suspicious transaction value in SGD?
+- name: loan_transaction_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Loan_Txn.Amount)
+  description: Sum of loan transaction amounts in one source batch, on one business date, in one currency.
+    Not a loan balance.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "BranchCode"], "concept": "transaction_amount",
+      "dataset": "Loan_Txn", "grain": "loan transaction", "label": "Loan transaction value", "required_filters":
+      {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "source currency"}'
+  ai_context:
+    synonyms:
+    - loan posting value
+    - total loan transaction amount
+    - 贷款交易金额
+    examples:
+    - What was the total loan transaction value in SGD on 6 November 2026?
+- name: investment_transaction_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Investment_Txn.Amount)
+  description: Sum of investment transaction amounts in one source batch, on one business date, in one
+    currency. Not a holding value.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "BranchCode"], "concept": "transaction_amount",
+      "dataset": "Investment_Txn", "grain": "investment transaction", "label": "Investment transaction
+      value", "required_filters": {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch":
+      "single_value"}, "review_state": "authored_demo_candidate", "time_field": "BusinessDate", "unit":
+      "source currency"}'
+  ai_context:
+    synonyms:
+    - investment flow value
+    - total investment transaction amount
+    - 投资交易金额
+    examples:
+    - What was the total investment transaction value in SGD on 6 November 2026?
+- name: fx_transaction_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Treasury_FX_Txn.Amount)
+  description: Sum of treasury FX amounts in one source batch, on one business date, in one currency.
+    No currency pair is held.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "BranchCode"], "concept": "transaction_amount",
+      "dataset": "Treasury_FX_Txn", "grain": "FX transaction", "label": "FX transaction value", "required_filters":
+      {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "source currency"}'
+  ai_context:
+    synonyms:
+    - FX deal value
+    - total FX amount
+    - 外汇交易金额
+    examples:
+    - What was the total FX transaction value in SGD on 6 November 2026?
+- name: lc_transaction_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Treasury_LC_Txn.Amount)
+  description: Sum of letter of credit amounts in one source batch, on one business date, in one currency.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "BranchCode"], "concept": "transaction_amount",
+      "dataset": "Treasury_LC_Txn", "grain": "LC transaction", "label": "LC transaction value", "required_filters":
+      {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "source currency"}'
+  ai_context:
+    synonyms:
+    - letter of credit value
+    - total LC amount
+    - 信用证交易金额
+    examples:
+    - What was the total LC transaction value in SGD on 6 November 2026?
+- name: credit_card_transaction_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT CreditCard_Txn.TransactionID)
+  description: Count of distinct credit card transaction IDs in one source batch on one business date.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "Channel", "BranchCode"], "concept":
+      "transaction_volume", "dataset": "CreditCard_Txn", "grain": "transaction", "label": "Credit card
+      transaction count", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"},
+      "review_state": "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of card transactions
+    - 信用卡交易笔数
+    examples:
+    - How many credit card transactions were recorded on 6 November 2026?
+- name: loan_transaction_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Loan_Txn.TransactionID)
+  description: Count of distinct loan transaction IDs in one source batch on one business date.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "Channel", "BranchCode"], "concept":
+      "transaction_volume", "dataset": "Loan_Txn", "grain": "transaction", "label": "Loan transaction
+      count", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of loan postings
+    - 贷款交易笔数
+    examples:
+    - How many loan transactions were recorded on 6 November 2026?
+- name: investment_transaction_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Investment_Txn.TransactionID)
+  description: Count of distinct investment transaction IDs in one source batch on one business date.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "Channel", "BranchCode"], "concept":
+      "transaction_volume", "dataset": "Investment_Txn", "grain": "transaction", "label": "Investment
+      transaction count", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"},
+      "review_state": "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of investment transactions
+    - 投资交易笔数
+    examples:
+    - How many investment transactions were recorded on 6 November 2026?
+- name: fx_transaction_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Treasury_FX_Txn.TransactionID)
+  description: Count of distinct treasury FX transaction IDs in one source batch on one business date.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "Channel", "BranchCode"], "concept":
+      "transaction_volume", "dataset": "Treasury_FX_Txn", "grain": "transaction", "label": "FX transaction
+      count", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of FX deals
+    - 外汇交易笔数
+    examples:
+    - How many FX transactions were recorded on 6 November 2026?
+- name: lc_transaction_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Treasury_LC_Txn.TransactionID)
+  description: Count of distinct letter of credit transaction IDs in one source batch on one business
+    date.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "Channel", "BranchCode"], "concept":
+      "transaction_volume", "dataset": "Treasury_LC_Txn", "grain": "transaction", "label": "LC transaction
+      count", "required_filters": {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of LC transactions
+    - 信用证交易笔数
+    examples:
+    - How many LC transactions were recorded on 6 November 2026?
+- name: accounts_on_business_date
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Accounts.AccountNumber)
+  description: Count of distinct accounts in one source batch on one business date, any status.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["ProductType", "BranchCode", "Currency", "Status"], "concept": "account",
+      "dataset": "Accounts", "grain": "account", "label": "Accounts on business date", "required_filters":
+      {"BusinessDate": "single_value", "SourceBatch": "single_value"}, "review_state": "authored_demo_candidate",
+      "time_field": "BusinessDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of accounts
+    - account count
+    - 账户数
+    - 账户数量
+    examples:
+    - How many accounts were there on 6 November 2026?
+- name: casa_credit_turnover
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(CASE WHEN CASA_Txn.DebitCredit = 'CR' THEN CASA_Txn.Amount END)
+  description: Sum of CASA transaction amounts with direction code CR (credit) in one source batch, on
+    one business date, in one currency. Debits are not subtracted. Not an account balance.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["AccountNumber", "CustomerID", "BranchCode"], "concept": "transaction_amount",
+      "dataset": "CASA_Txn", "grain": "CASA transaction", "label": "CASA credit turnover", "required_filters":
+      {"BusinessDate": "single_value", "Currency": "single_value", "SourceBatch": "single_value"}, "review_state":
+      "authored_demo_candidate", "time_field": "BusinessDate", "unit": "source currency"}'
+  ai_context:
+    synonyms:
+    - credit turnover
+    - CASA credits
+    - total credits
+    - credit transaction value
+    - 贷记流水
+    - 贷记金额
+    examples:
+    - What was the CASA credit turnover in USD on 6 November 2026?
 custom_extensions:
 - vendor_name: HELIOS
   data: '{"attributions": [{"fetched": "2026-11-21", "id": "fibo", "licence": "MIT", "licence_line": "Copyright
@@ -4121,21 +4447,20 @@ custom_extensions:
     "fetched": "2026-11-21", "iri": "https://spec.edmcouncil.org/fibo/ontology/FND/ProductsAndServices/ProductsAndServices/Customer",
     "label": "customer", "licence": "MIT", "licence_url": "https://github.com/edmcouncil/fibo/blob/master/LICENSE",
     "source_file": "FND/ProductsAndServices/ProductsAndServices.rdf"}, "id": "customer", "label": "Customer",
-    "synonyms": ["client", "account holder", "borrower", "counterparty", "the company", "the customer"]},
-    {"broader": "customer", "definition": "Whether the customer is recorded as a corporate or an individual
-    customer.", "id": "customer_type", "label": "Customer type", "synonyms": ["corporate or individual",
-    "legal entity type", "client type", "party type"]}, {"broader": "customer", "definition": "The line
-    of business recorded for a customer as a source industry code. A governed industry classification
-    has not been established.", "id": "industry", "label": "Industry", "synonyms": ["sector", "industry
-    sector", "line of business", "business activity", "industry classification"]}, {"broader": "customer",
-    "definition": "The bank''s own grouping of a customer for service and coverage, as recorded in the
-    workbook. Tiers in other systems require a crosswalk.", "id": "customer_segment", "label": "Customer
-    segment", "synonyms": ["segment", "client segment", "banking segment", "service tier", "coverage segment"]},
-    {"broader": null, "definition": "A product holding of one customer, identified by a workbook-local
-    account number. No balance is recorded for an account.", "fibo": {"attribution": "Enterprise Data
-    Management Council, Financial Industry Business Ontology (FIBO)", "definition": "container for records
-    associated with a business arrangement for regular transactions and services", "fetched": "2026-11-21",
-    "iri": "https://spec.edmcouncil.org/fibo/ontology/FBC/ProductsAndServices/ClientsAndAccounts/Account",
+    "synonyms": ["client", "account holder", "borrower", "the company", "the customer"]}, {"broader":
+    "customer", "definition": "Whether the customer is recorded as a corporate or an individual customer.",
+    "id": "customer_type", "label": "Customer type", "synonyms": ["corporate or individual", "legal entity
+    type", "client type", "party type"]}, {"broader": "customer", "definition": "The line of business
+    recorded for a customer as a source industry code. A governed industry classification has not been
+    established.", "id": "industry", "label": "Industry", "synonyms": ["sector", "industry sector", "line
+    of business", "business activity", "industry classification"]}, {"broader": "customer", "definition":
+    "The bank''s own grouping of a customer for service and coverage, as recorded in the workbook. Tiers
+    in other systems require a crosswalk.", "id": "customer_segment", "label": "Customer segment", "synonyms":
+    ["segment", "client segment", "banking segment", "service tier", "coverage segment"]}, {"broader":
+    null, "definition": "A product holding of one customer, identified by a workbook-local account number.
+    No balance is recorded for an account.", "fibo": {"attribution": "Enterprise Data Management Council,
+    Financial Industry Business Ontology (FIBO)", "definition": "container for records associated with
+    a business arrangement for regular transactions and services", "fetched": "2026-11-21", "iri": "https://spec.edmcouncil.org/fibo/ontology/FBC/ProductsAndServices/ClientsAndAccounts/Account",
     "label": "account", "licence": "MIT", "licence_url": "https://github.com/edmcouncil/fibo/blob/master/LICENSE",
     "source_file": "FBC/ProductsAndServices/ClientsAndAccounts.rdf"}, "id": "account", "label": "Account",
     "synonyms": ["bank account", "facility", "product holding", "account relationship"]}, {"broader":

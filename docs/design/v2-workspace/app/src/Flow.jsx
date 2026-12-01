@@ -33,13 +33,13 @@ function RoutedEdge({id, sourceX, sourceY, targetX, targetY, data, markerEnd, st
 }
 const edgeTypes = {routed: RoutedEdge};
 
-function Canvas({nodes, edges, nodeTypes, onSelect, onSelectEdge, routed = false, direction, nodesep, label, className = ''}) {
+function Canvas({nodes, edges, nodeTypes, onSelect, onSelectEdge, routed = false, direction, nodesep, ranksep, label, className = '', fitMinZoom, focus}) {
   // Nodes that arrive with a position keep it (a clustered layout); otherwise dagre places them.
   const [laid, routes] = useMemo(() => {
     const routes = routed ? {} : null;
     return [nodes.every(node => node.position) ? nodes.map(node => ({...node, style: {width: node.width, height: node.height}}))
-      : layout(nodes, edges, {direction, nodesep}, routes), routes];
-  }, [nodes, edges, direction, nodesep, routed]);
+      : layout(nodes, edges, {direction, nodesep, ranksep}, routes), routes];
+  }, [nodes, edges, direction, nodesep, ranksep, routed]);
   const styled = useMemo(() => edges.map(edge => ({
     ...edge, markerEnd: {type: MarkerType.ArrowClosed, width: 16, height: 16},
     labelBgPadding: [4, 2], labelBgBorderRadius: 3, interactionWidth: 14,
@@ -55,10 +55,52 @@ function Canvas({nodes, edges, nodeTypes, onSelect, onSelectEdge, routed = false
     label('.react-flow__controls-zoomin', t('zoom in')); label('.react-flow__controls-zoomout', t('zoom out')); label('.react-flow__controls-fitview', t('fit view'));
     box.current?.querySelector('.react-flow__controls')?.setAttribute('aria-label', t('React Flow controls'));
   }, []);
-  useEffect(() => { setNodes(laid); setEdges(styled); const timer = setTimeout(() => flow.fitView({padding: 0.12, maxZoom: 1}), 60); return () => clearTimeout(timer); }, [laid, styled]);
-  return <div className={'pf-canvas ' + className} role="region" aria-label={label} ref={box}>
+  // A graph too wide for the readable zoom (fitMinZoom) shows a window of whole columns (left to right ranks), so no
+  // card is cut by the edge; the lines leaving the view say there is more to pan to. `win` keeps that window.
+  // ponytail: assumes a left-to-right layout whose height fits at that zoom; a taller graph is still cut at the bottom.
+  const win = useRef(null);
+  const still = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const showColumns = (first, duration = 0) => {
+    const {zoom, starts, y, pad} = win.current;
+    flow.setViewport({x: pad - starts[first] * zoom, y, zoom}, {duration});
+  };
+  useEffect(() => { setNodes(laid); setEdges(styled); const timer = setTimeout(() => {
+    win.current = null;
+    flow.fitView({padding: 0.12, maxZoom: 1, minZoom: fitMinZoom});
+    if (fitMinZoom && flow.getViewport().zoom <= fitMinZoom + 1e-3 && box.current) {
+      const {width: W, height: H} = box.current.getBoundingClientRect(), pad = 16;
+      const top = Math.min(...laid.map(n => n.position.y)), height = Math.max(...laid.map(n => n.position.y + n.height)) - top;
+      const starts = [...new Set(laid.map(n => n.position.x))].sort((a, b) => a - b);
+      const right = k => Math.max(...laid.filter(n => n.position.x < starts[k]).map(n => n.position.x + n.width));
+      let zoom = fitMinZoom, count = 1;
+      for (let k = starts.length - 1; k > 0; k--) {   // the most columns that still fit at or above the readable zoom
+        const z = Math.min(1, (W - 2 * pad) / (right(k) - starts[0]));
+        if (z >= fitMinZoom) { zoom = z; count = k; break; }
+      }
+      win.current = {zoom, starts, count, pad, first: 0, y: Math.max(pad, (H - height * zoom) / 2) - top * zoom};
+      showColumns(0);
+    }
+  }, 60); return () => clearTimeout(timer); }, [laid, styled]);
+  // Node ids to bring into view (a selection, then what it links to): the column window moves by whole columns.
+  // No animation when the reader asks for reduced motion.
+  const focusKey = (focus || []).join('|');
+  useEffect(() => {
+    if (!focus?.length) return;
+    const w = win.current;
+    if (!w) return;   // the whole graph is in view already
+    const cols = laid.filter(n => focus.includes(n.id)).map(n => w.starts.indexOf(n.position.x));
+    const lo = Math.min(...cols), hi = Math.max(...cols);
+    // They fit in the window: the smallest move that shows them all. Else the window starts at the first node's column.
+    const own = w.starts.indexOf(laid.find(n => n.id === focus[0])?.position.x);
+    w.first = hi - lo + 1 <= w.count ? Math.min(Math.max(w.first, hi - w.count + 1), lo) : Math.min(own, w.starts.length - w.count);
+    showColumns(w.first, still() ? 0 : 300);
+  }, [focusKey]);
+  // Focusing a node (Tab) makes the browser scroll the clipped canvas box itself, which shifts every card off its place;
+  // the library pans the view instead, so the box always stays at its origin.
+  return <div className={'pf-canvas ' + className} role="region" aria-label={label} ref={box}
+    onScrollCapture={event => { if (event.target.scrollLeft || event.target.scrollTop) event.target.scrollTo(0, 0); }}>
     <ReactFlow nodes={rfNodes} edges={rfEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-      onNodeClick={(_, node) => onSelect?.(node)} onEdgeClick={onSelectEdge ? (_, edge) => onSelectEdge(edge) : undefined} fitView fitViewOptions={{padding: 0.12, maxZoom: 1}} minZoom={0.15} maxZoom={2} nodesConnectable={false}
+      onNodeClick={(_, node) => onSelect?.(node)} onEdgeClick={onSelectEdge ? (_, edge) => onSelectEdge(edge) : undefined} fitView fitViewOptions={{padding: 0.12, maxZoom: 1, minZoom: fitMinZoom}} minZoom={0.15} maxZoom={2} nodesConnectable={false}
       proOptions={{hideAttribution: true}}>
       <Background gap={20} size={1} color="#e3e7ef" />
       <Controls showInteractive={false} position="bottom-right" />

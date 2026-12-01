@@ -1,0 +1,185 @@
+# Evidence mapping: document passages -> manufacturing_ontology relationships.
+# OUR EXTENSION. NOT PART OF THE OSSIE SPECIFICATION. The official validator will not accept this file;
+# export (task T3.2) leaves it out of the OSSIE bundle.
+#
+# Purpose: say how a document passage states a relationship, so that an approved passage link can be checked.
+# An approved passage link has five parts:
+#   relationship  Concept.relationship of the ontology, e.g. ContractLine.unit_price
+#   value         the value as stated, e.g. "1430.442" or "12"
+#   unit          the unit as stated, e.g. 美元 or 个月 (empty when the value has none)
+#   entity_key    the entity the value belongs to, e.g. {in_contract: MFG-ZH-01, line_nr: 1}
+#   passage       the chunk id that states it
+# A link passes when all five checks hold:
+#   1. relationship is listed under evidence_mappings below.
+#   2. value parses as the base type of value_type (Decimal, Integer or Date; Chinese dates 2024年10月11日 count as Date).
+#   3. unit normalises (see units) to the mapping's unit. A value with a different unit is flagged, never converted silently.
+#   4. entity_key holds every key the entity rule of the relationship's concept asks for, and each resolves.
+#   5. the passage contains one of the labels, or is a clause of the listed form.
+# The keys of this file:
+#   units            canonical unit -> spellings found in documents.
+#   entities         per document-only concept: how a passage names the entity (key) and how a stated
+#                    value is resolved to another entity (resolve). from: document = the document that holds the passage;
+#                    from: row = a column of the same table row; from: label = a labelled field anywhere in the document.
+#   evidence_mappings one entry per relationship that documents state:
+#     relationship   Concept.relationship in the ontology.
+#     value_type     must equal the role concept of that relationship in the ontology.
+#     unit           canonical unit from units, or null.
+#     forms          table_cell (a cell of an item table), labelled_field (label: value), clause (a sentence in a numbered clause).
+#     labels         words that mark the value in the passage, Chinese and English.
+#     compare_with   optional. A relationship backed by the model mapping that a table holds for the same fact.
+#                    A passage link to that model field is a comparison (closeMatch), not proof that the values agree.
+version: 0.2.0.dev0
+name: manufacturing_evidence_mapping
+description: How the Manufacturing documents state contract terms. Our extension, not OSSIE.
+ontology_ref:
+  name: manufacturing_ontology
+  iri: manufacturing_ontology.yaml
+model_mapping_ref:
+  name: manufacturing_model_mapping
+  iri: manufacturing_model.mapping.yaml
+units:
+  USD: [美元, USD, US$, 美元（不含税）]
+  month: [月, 个月, months, month]
+  day: [日, 天, days, calendar days]
+  unit: [台, 件, units, unit]
+entities:
+  Contract:
+    key:
+      - relationship: document
+        from: document
+    # An amendment is its own Contract. A clause that changes another contract states values for that
+    # contract's entities: the key names the amended contract (via Contract.amends) and the link keeps the
+    # amending document as its source. The value with the latest effective_date wins.
+    amendment_target: amends
+    # A party is resolved by its account number, never by its name (store names are not unique).
+    resolve:
+      - relationship: with_customer
+        via: Customer.account_number
+        from: label
+        columns: [客户编号, customer number]
+      - relationship: with_vendor
+        via: Vendor.account_number
+        from: label
+        columns: [供应商编号, vendor number]
+      - relationship: covers_order
+        via: SalesOrder.customer_po_reference
+        from: label
+        columns: [买受人采购单号, 定作人采购单号, 采购单号]
+  ContractLine:
+    key:
+      - relationship: in_contract
+        from: document
+      - relationship: line_nr
+        from: row
+        columns: [序号, 第N项, item]
+    resolve:
+      # The product of a contract line is the one whose product number sits in the same table row.
+      - relationship: of_product
+        via: Product.number
+        from: row
+        columns: [规格型号, ProductNumber]
+evidence_mappings:
+  # ----- contract level -----
+  - relationship: Contract.contract_number
+    value_type: ContractNumber
+    unit: null
+    forms: [labelled_field]
+    labels: [合同编号, 协议编号, 补充协议编号, contract number]
+  - relationship: Contract.signing_date
+    value_type: BusinessDate
+    unit: null
+    forms: [labelled_field]
+    labels: [签订日期, 签订时间, date signed]
+    compare_with: SalesOrder.order_date
+  - relationship: Contract.effective_date
+    value_type: BusinessDate
+    unit: null
+    forms: [clause, labelled_field]
+    labels: [生效, 生效日期, effective date]
+  - relationship: Contract.total_amount
+    value_type: Amount
+    unit: USD
+    forms: [labelled_field, clause]
+    labels: [合同总额, 合计金额, 合计美元, 变更后合同总额, contract total]
+    compare_with: SalesOrder.subtotal
+  - relationship: Contract.warranty_period
+    value_type: MonthCount
+    unit: month
+    forms: [clause, labelled_field]
+    labels: [质量保证期, 质量负责期限, 质保期, warranty]
+  - relationship: Contract.inspection_period
+    value_type: DayCount
+    unit: day
+    forms: [clause]
+    labels: [检验期限, 到货检验期限, inspect]
+  - relationship: Contract.payment_term
+    value_type: DayCount
+    unit: day
+    forms: [clause]
+    labels: [付款期限, 验收合格后, payment]
+  - relationship: Contract.amends
+    value_type: Contract
+    unit: null
+    forms: [labelled_field]
+    labels: [原合同, amendment to]
+  # ----- line level (one row of the item table) -----
+  - relationship: ContractLine.quantity
+    value_type: Quantity
+    unit: unit
+    forms: [table_cell, clause]
+    labels: [数量, 变更后数量, quantity]
+    compare_with: SalesOrderLine.quantity
+  - relationship: ContractLine.unit_price
+    value_type: Price
+    unit: USD
+    forms: [table_cell, clause]
+    labels: [单价, 单价（美元）, 协议单价（美元，不含税）, unit price]
+    compare_with: SalesOrderLine.unit_price
+  - relationship: ContractLine.line_amount
+    value_type: Amount
+    unit: USD
+    forms: [table_cell, clause]
+    labels: [金额, 金额（美元）, 该项总额, line amount]
+    compare_with: SalesOrderLine.line_total
+  - relationship: ContractLine.delivery_deadline
+    value_type: BusinessDate
+    unit: null
+    forms: [table_cell, clause]
+    labels: [交货期限, 交货时间, 变更后交货期限, promised delivery date]
+    compare_with: SalesOrder.due_date
+  - relationship: ContractLine.minimum_annual_quantity
+    value_type: Quantity
+    unit: unit
+    forms: [table_cell, clause]
+    labels: [年度最低采购量, 最低采购量, commits to order at least]
+    compare_with: SalesOrderLine.quantity
+  - relationship: ContractLine.lead_time
+    value_type: DayCount
+    unit: day
+    forms: [table_cell, clause]
+    labels: [标准交货周期, 交货周期, promises receipt within]
+    compare_with: VendorProduct.average_lead_time
+# Worked examples: links that must pass the five checks. Values are as the documents state them
+# (documents_zh/questions.md). They are test inputs for check_reference.py, not a gold set.
+examples:
+  - relationship: Contract.warranty_period
+    value: "12"
+    unit: 个月
+    entity_key: {document: MFG-ZH-01}
+    label: 质量保证期
+  - relationship: Contract.total_amount
+    value: "5872.614"
+    unit: 美元
+    entity_key: {document: MFG-ZH-01}
+    label: 合同总额
+  - relationship: ContractLine.unit_price
+    value: "1430.442"
+    unit: 美元
+    entity_key: {in_contract: MFG-ZH-01, line_nr: 1}
+    label: 单价（美元）
+  - relationship: ContractLine.delivery_deadline
+    value: 2024年10月25日
+    unit: null
+    entity_key: {in_contract: MFG-ZH-01, line_nr: 3}
+    label: 变更后交货期限
+    source_document: MFG-ZH-05

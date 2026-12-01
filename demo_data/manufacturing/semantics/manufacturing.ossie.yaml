@@ -3,9 +3,17 @@ name: adventureworks_manufacturing_demo
 description: Authored demonstration semantic model from pinned Microsoft AdventureWorks metadata. This
   is not Helios AI-generated or human-certified.
 ai_context:
-  instructions: Use source namespace and verified keys for identity. Separate obligations, observations
+  instructions: 'Use source namespace and verified keys for identity. Separate obligations, observations
     and SQL facts. Do not use unresolved metadata conflicts as certified definitions. SQL dialect portability
-    beyond the local preparation fixture is unverified.
+    beyond the local preparation fixture is unverified. Group products by Production_Product.Name unless
+    the question asks for a number or ID. Customers are identified by CustomerID or AccountNumber. Only
+    reseller customers have a name: Sales_Store.Name, reached through Sales_Customer.StoreID. Store names
+    are not unique. Individual customers'' names are personal data and are not used. Sales periods filter
+    on Sales_SalesOrderHeader.OrderDate; production periods on Production_WorkOrder.StartDate; purchasing
+    periods on Purchasing_PurchaseOrderHeader.OrderDate. ModifiedDate is an audit timestamp and never
+    a business period. Contract terms (warranty, inspection, payment, delivery deadline, agreed price)
+    are not in any table; answer them from approved document passages only. 回答中文问题时，先用 ai_context 中登记的中文说法；"销量"
+    指 sales_ordered_units，"销售额" 指 sales_line_revenue。 "今年/去年" 按最新业务日期换算为具体年份，并在回答中写明所用年份。'
 datasets:
 - name: Person_Address
   source: Person_Address
@@ -203,6 +211,8 @@ datasets:
     - ship-to address
     - bill-to address
     - site address
+    - 地址
+    - 收货地址
 - name: Production_BillOfMaterials
   source: Production_BillOfMaterials
   primary_key:
@@ -416,6 +426,7 @@ datasets:
     - parts list
     - components list
     - material list
+    - 物料清单
 - name: Person_BusinessEntity
   source: Person_BusinessEntity
   primary_key:
@@ -602,6 +613,7 @@ datasets:
       - account no.
       - customer account
       - customer code
+      - 客户编号
   - name: rowguid
     expression:
       dialects:
@@ -646,6 +658,10 @@ datasets:
     - buyer
     - client
     - sold-to party
+    - 客户
+    - 客户账户
+  unique_keys:
+  - - AccountNumber
 - name: Production_Document
   source: Production_Document
   primary_key:
@@ -1071,6 +1087,8 @@ datasets:
     - production area
     - shop-floor location
     - station
+    - 库位
+    - 工作中心
 - name: Person_Person
   source: Person_Person
   primary_key:
@@ -1130,7 +1148,7 @@ datasets:
         expression: NameStyle
     label: Name order style
     description: Order in which the first and last name are stored. Only 0 occurs in this data.
-    datatype: String
+    datatype: Boolean
     custom_extensions:
     - vendor_name: HELIOS
       data: '{"normalized_type": "NameStyle", "review_state": "authored_demo_candidate", "role": "attribute",
@@ -1399,6 +1417,8 @@ datasets:
       - part name
       - material description
       - product description
+      - 产品名称
+      - 名称
   - name: ProductNumber
     expression:
       dialects:
@@ -1423,6 +1443,8 @@ datasets:
       - item code
       - P/N
       - article number
+      - 规格型号
+      - 产品编号
   - name: MakeFlag
     expression:
       dialects:
@@ -1487,6 +1509,7 @@ datasets:
       synonyms:
       - colour
       - finish
+      - 颜色
   - name: SafetyStockLevel
     expression:
       dialects:
@@ -1556,6 +1579,7 @@ datasets:
       - standard unit cost
       - cost price
       - unit cost
+      - 标准成本
   - name: ListPrice
     expression:
       dialects:
@@ -1580,6 +1604,8 @@ datasets:
       - price list price
       - base price
       - selling price
+      - 目录价
+      - 标价
   - name: Size
     expression:
       dialects:
@@ -1601,6 +1627,8 @@ datasets:
       - frame size
       - dimension
       - product size
+      - 尺寸
+      - 车架尺寸
   - name: SizeUnitMeasureCode
     expression:
       dialects:
@@ -1662,6 +1690,8 @@ datasets:
       - unit weight
       - net weight
       - mass
+      - 重量
+      - 整车重量
   - name: DaysToManufacture
     expression:
       dialects:
@@ -1685,6 +1715,8 @@ datasets:
       - production lead time
       - build time
       - make time
+      - 制造天数
+      - 生产周期
   - name: ProductLine
     expression:
       dialects:
@@ -1895,6 +1927,11 @@ datasets:
     - article
     - product master
     - item master
+    - 产品
+    - 产品主数据
+  unique_keys:
+  - - ProductNumber
+  - - Name
 - name: Production_ProductCategory
   source: Production_ProductCategory
   primary_key:
@@ -1941,6 +1978,7 @@ datasets:
       - category
       - product group
       - product family
+      - 类别名称
   - name: rowguid
     expression:
       dialects:
@@ -1983,6 +2021,8 @@ datasets:
     - category
     - product group
     - product family
+    - 产品类别
+    - 品类
 - name: Production_ProductDocument
   source: Production_ProductDocument
   primary_key:
@@ -2178,6 +2218,7 @@ datasets:
       - stock quantity
       - QOH
       - stock balance
+      - 库位库存数量
       examples:
       - How many units of this product are in finished goods storage?
   - name: rowguid
@@ -2225,6 +2266,8 @@ datasets:
     - stock on hand
     - stock balance
     - on-hand inventory
+    - 库存
+    - 产品库存
 - name: Production_ProductModel
   source: Production_ProductModel
   primary_key:
@@ -2359,6 +2402,8 @@ datasets:
     - model
     - product family
     - model range
+    - 产品型号系列
+    - 车型
 - name: Production_ProductSubcategory
   source: Production_ProductSubcategory
   primary_key:
@@ -2468,6 +2513,7 @@ datasets:
     - subcategory
     - product type
     - sub-group
+    - 产品子类别
 - name: Purchasing_ProductVendor
   source: Purchasing_ProductVendor
   primary_key:
@@ -2542,6 +2588,7 @@ datasets:
       - vendor lead time
       - average lead time
       - delivery lead time
+      - 平均交货周期
       examples:
       - What is the average lead time for this product from this vendor?
   - name: StandardPrice
@@ -2632,6 +2679,7 @@ datasets:
       - minimum order
       - min order qty
       - minimum order size
+      - 最小订购量
   - name: MaxOrderQty
     expression:
       dialects:
@@ -2669,8 +2717,6 @@ datasets:
         "role": "measure", "source_column": "OnOrderQty", "source_description": "The quantity currently
         on order.", "source_table": "Purchasing.ProductVendor", "source_type": "int", "unit": "vendor
         unit of measure (see UnitMeasureCode)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - on order
@@ -2728,6 +2774,8 @@ datasets:
     - vendor item
     - sourcing record
     - purchasing info record
+    - 供货条件
+    - 供应商产品条款
 - name: Purchasing_PurchaseOrderDetail
   source: Purchasing_PurchaseOrderDetail
   primary_key:
@@ -2817,14 +2865,13 @@ datasets:
         "role": "measure", "source_column": "OrderQty", "source_description": "Quantity ordered.", "source_table":
         "Purchasing.PurchaseOrderDetail", "source_type": "smallint", "unit": "units (unit of measure is
         not recorded on the purchase-order line)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - ordered quantity
       - PO quantity
       - quantity ordered
       - order qty
+      - 采购数量
       examples:
       - How many units did we order from each vendor last quarter?
   - name: ProductID
@@ -2864,14 +2911,13 @@ datasets:
         "role": "measure", "source_column": "UnitPrice", "source_description": "Vendor''s selling price
         of a single product.", "source_table": "Purchasing.PurchaseOrderDetail", "source_type": "money",
         "unit": "currency amount per unit (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - purchase price
       - PO price
       - unit cost
       - price per unit
+      - 采购单价
   - name: LineTotal
     expression:
       dialects:
@@ -2888,8 +2934,6 @@ datasets:
         "source_column": "LineTotal", "source_description": "Per product subtotal. Computed as OrderQty
         * UnitPrice.", "source_table": "Purchasing.PurchaseOrderDetail", "source_type": "decimal", "unit":
         "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - line amount
@@ -2912,8 +2956,6 @@ datasets:
         "role": "measure", "source_column": "ReceivedQty", "source_description": "Quantity actually received
         from the vendor.", "source_table": "Purchasing.PurchaseOrderDetail", "source_type": "decimal(8,
         2)", "unit": "units (unit of measure is not recorded on the purchase-order line)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - goods received
@@ -2921,6 +2963,8 @@ datasets:
       - delivered quantity
       - receipt quantity
       - GR quantity
+      - 到货数量
+      - 收货数量
       examples:
       - Which vendors delivered less than we ordered?
   - name: RejectedQty
@@ -2938,8 +2982,6 @@ datasets:
         "role": "measure", "source_column": "RejectedQty", "source_description": "Quantity rejected during
         inspection.", "source_table": "Purchasing.PurchaseOrderDetail", "source_type": "decimal(8, 2)",
         "unit": "units (unit of measure is not recorded on the purchase-order line)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - rejects
@@ -2947,6 +2989,8 @@ datasets:
       - quantity rejected
       - non-conforming quantity
       - failed inspection
+      - 不合格数量
+      - 拒收数量
   - name: StockedQty
     expression:
       dialects:
@@ -2963,14 +3007,13 @@ datasets:
         inventory. Computed as ReceivedQty - RejectedQty.", "source_table": "Purchasing.PurchaseOrderDetail",
         "source_type": "decimal", "unit": "units (unit of measure is not recorded on the purchase-order
         line)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - accepted quantity
       - quantity accepted into stock
       - quantity put away
       - quantity stocked
+      - 入库数量
   - name: ModifiedDate
     expression:
       dialects:
@@ -2997,6 +3040,9 @@ datasets:
     - PO line item
     - purchase order item
     - goods receipt line
+    - 采购订单明细
+  unique_keys:
+  - - PurchaseOrderDetailID
 - name: Purchasing_PurchaseOrderHeader
   source: Purchasing_PurchaseOrderHeader
   primary_key:
@@ -3156,6 +3202,7 @@ datasets:
       - PO date
       - date ordered
       - order placement date
+      - 采购日期
   - name: ShipDate
     expression:
       dialects:
@@ -3191,8 +3238,6 @@ datasets:
         "source_column": "SubTotal", "source_description": "Purchase order subtotal. Computed as SUM(PurchaseOrderDetail.LineTotal)for
         the appropriate PurchaseOrderID.", "source_table": "Purchasing.PurchaseOrderHeader", "source_type":
         "money", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - subtotal
@@ -3212,8 +3257,6 @@ datasets:
         "role": "measure", "source_column": "TaxAmt", "source_description": "Tax amount.", "source_table":
         "Purchasing.PurchaseOrderHeader", "source_type": "money", "unit": "currency amount (currency not
         recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - tax
@@ -3234,8 +3277,6 @@ datasets:
         "role": "measure", "source_column": "Freight", "source_description": "Shipping cost.", "source_table":
         "Purchasing.PurchaseOrderHeader", "source_type": "money", "unit": "currency amount (currency not
         recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - freight
@@ -3258,14 +3299,12 @@ datasets:
         "role": "measure", "source_column": "TotalDue", "source_description": "Total due to vendor. Computed
         as Subtotal + TaxAmt + Freight.", "source_table": "Purchasing.PurchaseOrderHeader", "source_type":
         "decimal", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - PO total
       - total due
       - amount due to vendor
-      - order value
+      - 采购订单总额
   - name: ModifiedDate
     expression:
       dialects:
@@ -3292,6 +3331,7 @@ datasets:
     - purchase order
     - supplier order
     - procurement order
+    - 采购订单
 - name: Sales_SalesOrderDetail
   source: Sales_SalesOrderDetail
   primary_key:
@@ -3390,6 +3430,8 @@ datasets:
       - order qty
       - units ordered
       - sales quantity
+      - 订购数量
+      - 订单行数量
       examples:
       - How many units of this product did the customer order in 2024?
   - name: ProductID
@@ -3452,14 +3494,14 @@ datasets:
         "role": "measure", "source_column": "UnitPrice", "source_description": "Selling price of a single
         product.", "source_table": "Sales.SalesOrderDetail", "source_type": "money", "unit": "currency
         amount per unit (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - selling price
       - price per unit
       - sales price
       - unit selling price
+      - 成交单价
+      - 销售单价
   - name: UnitPriceDiscount
     expression:
       dialects:
@@ -3481,6 +3523,7 @@ datasets:
       synonyms:
       - discount
       - price reduction
+      - 折扣
   - name: LineTotal
     expression:
       dialects:
@@ -3497,8 +3540,6 @@ datasets:
         "role": "measure", "source_column": "LineTotal", "source_description": "Per product subtotal.
         Computed as UnitPrice * (1 - UnitPriceDiscount) * OrderQty.", "source_table": "Sales.SalesOrderDetail",
         "source_type": "decimal", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - line amount
@@ -3506,6 +3547,8 @@ datasets:
       - net line amount
       - sales amount
       - line value
+      - 订单行金额
+      - 明细金额
   - name: rowguid
     expression:
       dialects:
@@ -3550,6 +3593,10 @@ datasets:
     - line item
     - order item
     - order position
+    - 销售订单明细
+    - 订单行
+  unique_keys:
+  - - SalesOrderDetailID
 - name: Sales_SalesOrderHeader
   source: Sales_SalesOrderHeader
   primary_key:
@@ -3622,6 +3669,8 @@ datasets:
       - order placement date
       - booking date
       - order entry date
+      - 订单日期
+      - 下单日期
   - name: DueDate
     expression:
       dialects:
@@ -3647,6 +3696,8 @@ datasets:
       - requested delivery date
       - delivery due date
       - required-by date
+      - 应交货日期
+      - 订单到期日
       examples:
       - Which orders shipped after their due date?
   - name: ShipDate
@@ -3672,6 +3723,7 @@ datasets:
       - despatch date
       - shipped date
       - date of dispatch
+      - 发货日期
   - name: Status
     expression:
       dialects:
@@ -3740,6 +3792,7 @@ datasets:
       - SO number
       - order reference
       - order no.
+      - 销售订单号
   - name: PurchaseOrderNumber
     expression:
       dialects:
@@ -3763,6 +3816,8 @@ datasets:
       - customer PO number
       - buyer's order number
       - customer reference
+      - 买受人采购单号
+      - 客户采购单号
   - name: AccountNumber
     expression:
       dialects:
@@ -3991,14 +4046,14 @@ datasets:
         "source_column": "SubTotal", "source_description": "Sales subtotal. Computed as SUM(SalesOrderDetail.LineTotal)for
         the appropriate SalesOrderID.", "source_table": "Sales.SalesOrderHeader", "source_type": "money",
         "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - subtotal
       - net order value
       - goods value
       - order value before tax
+      - 订单小计
+      - 订单不含税金额
   - name: TaxAmt
     expression:
       dialects:
@@ -4013,8 +4068,6 @@ datasets:
         "role": "measure", "source_column": "TaxAmt", "source_description": "Tax amount.", "source_table":
         "Sales.SalesOrderHeader", "source_type": "money", "unit": "currency amount (currency not recorded
         in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - tax
@@ -4035,8 +4088,6 @@ datasets:
         "role": "measure", "source_column": "Freight", "source_description": "Shipping cost.", "source_table":
         "Sales.SalesOrderHeader", "source_type": "money", "unit": "currency amount (currency not recorded
         in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - freight
@@ -4059,8 +4110,6 @@ datasets:
         "role": "measure", "source_column": "TotalDue", "source_description": "Total due from customer.
         Computed as Subtotal + TaxAmt + Freight.", "source_table": "Sales.SalesOrderHeader", "source_type":
         "decimal", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - order total
@@ -4068,6 +4117,8 @@ datasets:
       - amount due
       - grand total
       - invoice total
+      - 订单总额
+      - 应收总额
   - name: Comment
     expression:
       dialects:
@@ -4121,6 +4172,28 @@ datasets:
         "source_table": "Sales.SalesOrderHeader", "source_type": "datetime"}'
     dimension:
       is_time: true
+  - name: SalesChannel
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: CASE WHEN OnlineOrderFlag THEN 'online' ELSE 'reseller' END
+    label: Sales channel
+    description: Channel of the order. online when OnlineOrderFlag is set, otherwise reseller (placed
+      by a sales person). Derived from OnlineOrderFlag; not a stored column.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"concept": "sales_channel", "review_state": "authored_demo_candidate", "role": "dimension",
+        "values": {"online": "Order placed online by the customer", "reseller": "Order placed by a sales
+        person"}}'
+    ai_context:
+      synonyms:
+      - channel
+      - sales channel
+      - 渠道
+      - 销售渠道
   custom_extensions:
   - vendor_name: HELIOS
     data: '{"kind": "fact", "label": "Sales order", "source_table": "Sales.SalesOrderHeader", "subject_area":
@@ -4131,6 +4204,9 @@ datasets:
     - SO
     - order
     - sales order header
+    - 销售订单
+  unique_keys:
+  - - SalesOrderNumber
 - name: Production_ScrapReason
   source: Production_ScrapReason
   primary_key:
@@ -4210,6 +4286,7 @@ datasets:
     - reject reason
     - non-conformance reason
     - scrap code
+    - 报废原因
 - name: Purchasing_ShipMethod
   source: Purchasing_ShipMethod
   primary_key:
@@ -4346,6 +4423,7 @@ datasets:
     - freight carrier
     - delivery service
     - mode of transport
+    - 运输方式
 - name: Sales_Store
   source: Sales_Store
   primary_key:
@@ -4397,6 +4475,9 @@ datasets:
       - retailer
       - account name
       - buyer
+      - 客户名称
+      - 经销商名称
+      - 门店名称
   - name: SalesPersonID
     expression:
       dialects:
@@ -4486,6 +4567,8 @@ datasets:
     - store
     - business customer
     - distributor
+    - 经销商
+    - 门店客户
 - name: Production_UnitMeasure
   source: Production_UnitMeasure
   primary_key:
@@ -4609,6 +4692,7 @@ datasets:
       - vendor account
       - supplier account number
       - vendor code
+      - 供应商编号
   - name: Name
     expression:
       dialects:
@@ -4631,6 +4715,7 @@ datasets:
       - vendor
       - seller
       - provider
+      - 供应商名称
   - name: CreditRating
     expression:
       dialects:
@@ -4655,6 +4740,7 @@ datasets:
       - creditworthiness
       - credit standing
       - credit score
+      - 信用等级
   - name: PreferredVendorStatus
     expression:
       dialects:
@@ -4748,6 +4834,9 @@ datasets:
     - seller
     - provider
     - source of supply
+    - 供应商
+  unique_keys:
+  - - AccountNumber
 - name: Production_WorkOrder
   source: Production_WorkOrder
   primary_key:
@@ -4821,6 +4910,7 @@ datasets:
       - build quantity
       - work order quantity
       - lot size
+      - 工单计划数量
   - name: StockedQty
     expression:
       dialects:
@@ -4836,8 +4926,6 @@ datasets:
       data: '{"concept": "production_stocked_quantity", "normalized_type": "int", "review_state": "authored_demo_candidate",
         "role": "measure", "source_column": "StockedQty", "source_description": "", "source_table": "Production.WorkOrder",
         "source_type": "int", "unit": "units (unit of measure not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - good quantity
@@ -4867,6 +4955,7 @@ datasets:
       - rejects
       - defective units
       - waste
+      - 工单报废数量
       examples:
       - How many units were scrapped for this product last year?
   - name: StartDate
@@ -4889,6 +4978,7 @@ datasets:
       - production start date
       - start of production
       - start date
+      - 开工日期
   - name: EndDate
     expression:
       dialects:
@@ -4982,6 +5072,8 @@ datasets:
     - manufacturing order
     - job
     - shop order
+    - 生产工单
+    - 工单
 - name: Production_WorkOrderRouting
   source: Production_WorkOrderRouting
   primary_key:
@@ -5175,8 +5267,6 @@ datasets:
       data: '{"concept": "resource_hours", "normalized_type": "decimal(9, 4)", "review_state": "authored_demo_candidate",
         "role": "measure", "source_column": "ActualResourceHrs", "source_description": "", "source_table":
         "Production.WorkOrderRouting", "source_type": "decimal(9, 4)", "unit": "hours"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - actual hours
@@ -5198,8 +5288,6 @@ datasets:
       data: '{"concept": "planned_cost", "normalized_type": "money", "review_state": "authored_demo_candidate",
         "role": "measure", "source_column": "PlannedCost", "source_description": "", "source_table": "Production.WorkOrderRouting",
         "source_type": "money", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - estimated cost
@@ -5220,8 +5308,6 @@ datasets:
       data: '{"concept": "actual_cost", "normalized_type": "money", "review_state": "authored_demo_candidate",
         "role": "measure", "source_column": "ActualCost", "source_description": "", "source_table": "Production.WorkOrderRouting",
         "source_type": "money", "unit": "currency amount (currency not recorded in the source)"}'
-    dimension:
-      is_time: false
     ai_context:
       synonyms:
       - actual manufacturing cost
@@ -5607,11 +5693,13 @@ metrics:
     dialects:
     - dialect: ANSI_SQL
       expression: SUM(Sales_SalesOrderDetail.OrderQty)
-  description: Sum of ordered units on sales-order lines. Not shipments, revenue or contract compliance.
-    The order date and the customer are on the order header. The metric is computed on the line table.
-    A filter on the order date or on a product attribute reaches the header or the product table through
-    the declared joins from the line. A customer filter is two joins away, through the order header, and
-    the compiler follows one declared join.
+  description: 'Sum of ordered units on sales-order lines. Not shipments, revenue or contract compliance.
+    The metric is computed on the line table. A product attribute filter reaches the product table through
+    the declared join from the line. The order date and the customer are on the order header, one declared
+    join from the line. A filter on the order date or on the header''s CustomerID reaches the header through
+    that one declared join (measured on 26 November 2026). A filter on the customer table (Sales_Customer)
+    is two joins away: the metric query follows one declared join and asks instead; the answer path follows
+    the one declared path.'
   datatype: Integer
   custom_extensions:
   - vendor_name: HELIOS
@@ -5626,6 +5714,9 @@ metrics:
     - order volume
     - quantity ordered
     - sales volume
+    - 销量
+    - 销售数量
+    - 卖了多少件
     examples:
     - How many units of product 954 did customer 29641 order in 2024?
     - What is the ordered quantity by customer this year?
@@ -5635,7 +5726,7 @@ metrics:
     - dialect: ANSI_SQL
       expression: SUM(Production_WorkOrder.OrderQty)
   description: Sum requested units for a selected product and period using StartDate. Keep separate from
-    sales quantities.
+    sales quantities. Requires a ProductID filter or grouping.
   datatype: Integer
   custom_extensions:
   - vendor_name: HELIOS
@@ -5649,6 +5740,8 @@ metrics:
     - quantity to build
     - planned production quantity
     - build quantity
+    - 计划生产数量
+    - 生产数量
     examples:
     - How many units were requested on work orders for this product in 2024?
 - name: production_scrapped_units
@@ -5657,6 +5750,7 @@ metrics:
     - dialect: ANSI_SQL
       expression: SUM(Production_WorkOrder.ScrappedQty)
   description: Sum scrapped units for a selected product and period using StartDate. Not a defect percentage.
+    Requires a ProductID filter or grouping.
   datatype: Integer
   custom_extensions:
   - vendor_name: HELIOS
@@ -5669,7 +5763,8 @@ metrics:
     - scrap quantity
     - scrapped units
     - scrap volume
-    - rejects
+    - 报废数量
+    - 报废件数
     examples:
     - How many units were scrapped for this product in 2024?
 - name: inventory_units
@@ -5679,7 +5774,7 @@ metrics:
       expression: SUM(Production_ProductInventory.Quantity)
   description: Sum of inventory units for a selected product across selected locations. The source records
     no business date for inventory (ModifiedDate is an audit timestamp), so the metric takes no date filter
-    and is not a stock trend.
+    and is not a stock trend. Requires a ProductID filter or grouping.
   datatype: Integer
   custom_extensions:
   - vendor_name: HELIOS
@@ -5695,6 +5790,8 @@ metrics:
     - inventory level
     - stock quantity
     - QOH
+    - 库存数量
+    - 现有库存
     examples:
     - How many units of this product are in stock at each location?
 - name: sales_order_count
@@ -5715,7 +5812,8 @@ metrics:
     - number of orders
     - order count
     - orders placed
-    - order volume
+    - 订单数
+    - 销售订单数
     examples:
     - How many sales orders did this customer place in 2024?
 - name: sales_line_revenue
@@ -5723,10 +5821,12 @@ metrics:
     dialects:
     - dialect: ANSI_SQL
       expression: SUM(Sales_SalesOrderDetail.LineTotal)
-  description: Total sales revenue across order lines, as recorded in LineTotal. Not a margin or profit
-    figure. The source records no currency. The order date and the customer are on the order header. This
-    metric is computed on the line table only, so a date or customer filter needs a join that the metric
-    compiler does not support.
+  description: 'Total sales revenue across order lines, as recorded in LineTotal. Not a margin or profit
+    figure. The source records no currency. The metric is computed on the line table. The order date and
+    the customer are on the order header, one declared join from the line. A filter on the order date
+    or on the header''s CustomerID reaches the header through that one declared join (measured on 26 November
+    2026). A filter on the customer table (Sales_Customer) is two joins away: the metric query follows
+    one declared join and asks instead; the answer path follows the one declared path.'
   datatype: Decimal
   custom_extensions:
   - vendor_name: HELIOS
@@ -5741,6 +5841,9 @@ metrics:
     - sales amount
     - order value
     - turnover
+    - 销售额
+    - 销售收入
+    - 营业额
     examples:
     - What was the sales value of this product in 2024?
     - What is revenue by sales territory?
@@ -5749,10 +5852,12 @@ metrics:
     dialects:
     - dialect: ANSI_SQL
       expression: AVG(Sales_SalesOrderDetail.UnitPrice)
-  description: Average unit price across all sales order lines before discount. Not a list price. The
-    source records no currency. The order date and the customer are on the order header. This metric is
-    computed on the line table only, so a date or customer filter needs a join that the metric compiler
-    does not support.
+  description: 'Average unit price across all sales order lines before discount. Not a list price. The
+    source records no currency. The metric is computed on the line table. The order date and the customer
+    are on the order header, one declared join from the line. A filter on the order date or on the header''s
+    CustomerID reaches the header through that one declared join (measured on 26 November 2026). A filter
+    on the customer table (Sales_Customer) is two joins away: the metric query follows one declared join
+    and asks instead; the answer path follows the one declared path.'
   datatype: Decimal
   custom_extensions:
   - vendor_name: HELIOS
@@ -5766,13 +5871,15 @@ metrics:
     - ASP
     - average price
     - mean unit price
+    - 平均单价
+    - 平均售价
     examples:
     - What was the average selling price of this product in 2024?
 - name: production_scrap_rate
   expression:
     dialects:
     - dialect: ANSI_SQL
-      expression: production_scrapped_units / production_requested_units
+      expression: SUM(Production_WorkOrder.ScrappedQty) / NULLIF(SUM(Production_WorkOrder.OrderQty), 0)
   description: Ratio of scrapped units to requested units across work orders. Use StartDate for period
     filtering. Zero denominator returns NULL. Not a contract-quality determination.
   datatype: Decimal
@@ -5787,6 +5894,7 @@ metrics:
     - scrap percentage
     - reject rate
     - scrap ratio
+    - 报废率
     examples:
     - What was the scrap rate for this product in 2024?
 - name: late_dispatch_orders
@@ -5809,6 +5917,8 @@ metrics:
     - orders shipped late
     - overdue shipments
     - shipped after due date
+    - 逾期发货订单数
+    - 延迟发货订单数
     examples:
     - How many orders shipped after their due date for this customer?
 - name: open_work_orders
@@ -5830,8 +5940,79 @@ metrics:
     - WIP orders
     - unfinished work orders
     - outstanding work orders
+    - 未完工工单数
+    - 在制工单数
     examples:
     - How many work orders are still open for this product?
+- name: purchase_rejection_rate
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Purchasing_PurchaseOrderDetail.RejectedQty) / NULLIF(SUM(Purchasing_PurchaseOrderDetail.ReceivedQty),
+        0)
+  description: Rejected units divided by received units on purchase-order lines. Filter the vendor and
+    the period through the purchase order header (VendorID, OrderDate). Zero received returns NULL. A
+    ratio, not a percentage.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["ProductID"], "concept": "rejected_quantity", "dataset": "Purchasing_PurchaseOrderDetail",
+      "grain": "purchase-order line", "label": "Purchase rejection rate", "required_filters": {}, "review_state":
+      "authored_demo_candidate", "time_field": "Purchasing_PurchaseOrderHeader.OrderDate", "unit": "ratio"}'
+  ai_context:
+    synonyms:
+    - rejection rate
+    - reject rate on receipt
+    - vendor defect rate
+    - 不合格率
+    - 拒收率
+    examples:
+    - What was the rejection rate of this vendor in 2013?
+- name: ordering_customer_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT Sales_SalesOrderHeader.CustomerID)
+  description: Number of distinct customer accounts with at least one sales order in the selected period
+    (OrderDate). Not the number of accounts in the customer table.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["TerritoryID"], "concept": "customer_identifier", "dataset": "Sales_SalesOrderHeader",
+      "grain": "sales order", "label": "Ordering customer count", "required_filters": {}, "review_state":
+      "authored_demo_candidate", "time_field": "OrderDate", "unit": "count"}'
+  ai_context:
+    synonyms:
+    - number of customers
+    - customer count
+    - ordering customers
+    - 客户数
+    - 下单客户数
+    examples:
+    - How many customers placed an order in 2013?
+- name: purchase_line_spend
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(Purchasing_PurchaseOrderDetail.LineTotal)
+  description: Sum of purchase-order line totals (ordered quantity times unit price). Excludes tax and
+    freight. Filter vendor and period through the purchase order header. The source records no currency.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"allowed_dimensions": ["ProductID"], "concept": "purchase_order", "dataset": "Purchasing_PurchaseOrderDetail",
+      "grain": "purchase-order line", "label": "Purchase line spend", "required_filters": {}, "review_state":
+      "authored_demo_candidate", "time_field": "Purchasing_PurchaseOrderHeader.OrderDate", "unit": "currency
+      amount (currency not recorded in the source)"}'
+  ai_context:
+    synonyms:
+    - purchase spend
+    - procurement spend
+    - spend with vendor
+    - 采购金额
+    - 采购支出
+    examples:
+    - What was the purchase spend with this vendor in 2013?
 custom_extensions:
 - vendor_name: HELIOS
   data: '{"competency_questions": [{"definitions": ["Purchasing_Vendor.Name", "Purchasing_PurchaseOrderDetail.OrderQty",

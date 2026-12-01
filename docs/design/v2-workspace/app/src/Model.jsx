@@ -3,7 +3,8 @@ import {useMemo, useState} from 'react';
 import {Handle, Position} from '@xyflow/react';
 import {buildModel, isSystemField, useLoad, loadedRows, counted, t} from './lib.js';
 import Flow from './Flow.jsx';
-import {Empty, Tag} from './ui.jsx';
+import {Empty, Tag, Seg} from './ui.jsx';
+import Ontology from './Ontology.jsx';
 
 const ROW = 22;
 const visibleFields = (table, system) => table.fields.filter(field => system || !field.system);
@@ -42,7 +43,7 @@ function Relationship({model, id, onOpen}) {
   </div>;
 }
 
-export default function Model({ctx}) {
+function SemanticModel({ctx}) {
   const model = useMemo(() => buildModel(ctx.workspace), [ctx.workspace]);
   const [open, setOpen] = useState(() => new Set(ctx.detail ? [ctx.detail] : []));   // a link may name a table (Ask's path view)
   const [system, setSystem] = useState(false);
@@ -104,5 +105,14 @@ export default function Model({ctx}) {
         </>}
       </aside>
     </div>
+  </div>;
+}
+
+// Step 2 has two tabs: the semantic model (above) and the given ontology of the structured data (Ontology.jsx).
+export default function Model({ctx}) {
+  const [tab, setTab] = useState(ctx.detail === 'ontology' ? 'ontology' : 'model');   // the Concepts step links to the Ontology tab
+  return <div className="pf-page">
+    <div className="pf-toolbar"><Seg value={tab} onChange={setTab} options={[['model', t('Semantic model')], ['ontology', t('Ontology')]]} label={t('Model view')} /></div>
+    {tab === 'model' ? <SemanticModel ctx={ctx} /> : <Ontology ctx={ctx} />}
   </div>;
 }

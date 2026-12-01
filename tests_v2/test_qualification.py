@@ -147,7 +147,7 @@ def test_runtime_catalog_reads_denied(monkeypatch,tmp_path):
         return original(path,*args,**kwargs)
     monkeypatch.setattr(Path,'open',guarded)
     raw=(PACK/'semantics/manufacturing.ossie.yaml').read_bytes()
-    assert len(normalize(raw,digest(raw))['records'])==299
+    assert len(normalize(raw,digest(raw))['records'])==303  # T3.1c: +SalesChannel field, +3 metrics
     store=Evidence(state(tmp_path),EmbeddingSpace('test-only','fixture-v1',4,'offline-qualification'))
     document=b'Synthetic kiln rest stabilization requires twelve minutes.'
     store.put('a',document,0,document.decode(),[1,0,0,0],store.space)

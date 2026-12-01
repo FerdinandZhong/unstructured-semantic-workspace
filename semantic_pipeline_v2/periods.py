@@ -144,3 +144,63 @@ def blank(text, periods):
     for p in periods:
         out[p["start"]:p["end"]] = " " * (p["end"] - p["start"])
     return "".join(out)
+
+
+_RELATIVE = re.compile(
+    r"\b(?:year[- ]to[- ]date|ytd)\b|(?:\b(?:in|during|for|over|throughout)\s+)?(?:\bthe\s+)?"
+    r"\b(?P<which>last|previous|prior|this|current)\s+(?P<unit>year|month|quarter)\b", re.I)
+
+
+def relative(text, anchor):
+    """(text, [what was read]). "last year", "this month", "last quarter", "year to date" and the like are written out
+    as the explicit period of the one parser, counted from `anchor` (a date: the latest day the data holds, not today).
+    Wording that is not relative is left as it is."""
+    said = []
+
+    def swap(m):
+        if m["which"] is None:
+            out = f"from 1 January {anchor.year} to {anchor.day} {calendar.month_name[anchor.month]} {anchor.year}"
+        else:
+            back = m["which"].lower() in ("last", "previous", "prior")
+            year, month, quarter = anchor.year, anchor.month, (anchor.month - 1) // 3
+            if m["unit"].lower() == "year":
+                out = f"in {year - back}"
+            elif m["unit"].lower() == "month":
+                index = year * 12 + month - 1 - back
+                out = f"in {calendar.month_name[index % 12 + 1]} {index // 12}"
+            else:
+                index = year * 4 + quarter - back
+                out = f"in Q{index % 4 + 1} {index // 4}"
+        said.append(f"{' '.join(m.group().split())} = {out.removeprefix('in ')}")
+        return out
+    return _RELATIVE.sub(swap, text), said
+
+
+_BEFORE = re.compile(
+    r"\b(?:the\s+)?(?:(?P<u1>year|quarter|month)\s+before(?!\s+(?:the|that|this|\d))|(?:previous|prior|preceding)\s+(?P<u2>year|quarter|month)"
+    r"|a\s+(?P<u3>year|quarter|month)\s+(?:before|earlier)(?!\s+(?:the|that|this|\d)))\b", re.I)
+_GRAIN = {"year": 12, "quarter": 3, "month": 1}
+
+
+def preceding(text):
+    """(text, [what was read]). "the year before", "the previous quarter", "the prior month" beside exactly one stated year,
+    quarter or month is written out as the period that many months earlier ("revenue in 2023 versus the year before"
+    reads 2022). The period is counted from the stated one, never from today. Anything else is left as it is."""
+    found = [p for p in parse_periods(text)[0] if p["kind"] in ("year", "quarter", "month")]
+    m = _BEFORE.search(text)
+    if len(found) != 1 or not m:
+        return text, []
+    period, unit = found[0], next(u for u in m.groups() if u).lower()
+    if _GRAIN[unit] < _GRAIN[period["kind"]]:
+        return text, []          # "2023 versus the month before" names no one month
+    out = shifted(period, -_GRAIN[unit])
+    return text[:m.start()] + out + text[m.end():], [f"{' '.join(m.group().split())} = {out}"]
+
+
+def shifted(period, months):
+    """The text of a year, quarter or month period moved by `months` ("2022" for 2023 and -12), in the parser's wording."""
+    start = datetime.date.fromisoformat(period["from"])
+    index = start.year * 12 + start.month - 1 + months
+    year, month = index // 12, index % 12 + 1
+    return {"year": str(year), "quarter": f"Q{(month - 1) // 3 + 1} {year}",
+            "month": f"{calendar.month_name[month]} {year}"}[period["kind"]]

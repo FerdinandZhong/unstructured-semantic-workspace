@@ -1,0 +1,238 @@
+# Proposed additions and changes to the Manufacturing semantic model. PROPOSAL; APPROVED ITEMS APPLIED 2026-11-26.
+# On 26 November 2026 task T3.1c applied the approved items through the overlay (each item has a status). The live model (semantics/manufacturing.ossie.yaml, built from
+# semantics/semantics_overlay.yaml by demo_data/enrich_ossie.py) feeds releases and tests.
+#
+# Shape: the pack's zh_overlay.yaml shape (model / datasets / fields / metrics as lists of synonyms
+# to APPEND, plus extra_fields), extended with unique_keys, new_metrics and an approval section.
+# Reason: our semantics_overlay.yaml cannot express these. enrich_ossie.py replaces synonym lists
+# instead of appending, rejects unknown metric names (so it cannot add a metric), cannot add a field,
+# a unique key or model instructions, and cannot remove a dimension or change an expression.
+# Each item states reason and risk. See model_review.md for the comparison behind each item.
+#
+# Part A: additive. No existing SQL and no existing definition id changes.
+# Part B: needs the user's approval. It changes an existing definition (SQL, text, synonyms or flags).
+
+# ============================ Part A: additive ============================
+# Status: applied 2026-11-26 (task T3.1c), all of Part A. Built through semantics_overlay.yaml sections
+# model_instructions, append_synonyms, unique_keys, extra_fields and new_metrics.
+
+model:
+  # reason: the pack states grouping defaults, period wording and Chinese handling in the model instructions; ours states only identity hygiene.
+  # risk: text read by the planner; no SQL change.
+  instructions_append: >-
+    Group products by Production_Product.Name unless the question asks for a number or ID.
+    Customers are identified by CustomerID or AccountNumber. Only reseller customers have a name:
+    Sales_Store.Name, reached through Sales_Customer.StoreID. Store names are not unique.
+    Individual customers' names are personal data and are not used.
+    Sales periods filter on Sales_SalesOrderHeader.OrderDate; production periods on
+    Production_WorkOrder.StartDate; purchasing periods on Purchasing_PurchaseOrderHeader.OrderDate.
+    ModifiedDate is an audit timestamp and never a business period.
+    Contract terms (warranty, inspection, payment, delivery deadline, agreed price) are not in any table;
+    answer them from approved document passages only.
+    回答中文问题时，先用 ai_context 中登记的中文说法；"销量" 指 sales_ordered_units，"销售额" 指 sales_line_revenue。
+    "今年/去年" 按最新业务日期换算为具体年份，并在回答中写明所用年份。
+
+# reason: the pack registers the user's language on datasets, fields and metrics; we register English only, so Chinese questions depend on a model rewrite (case E3).
+# risk: additive synonyms; no SQL change. Terms chosen not to collide with another definition.
+datasets:
+  Production_Product: [产品, 产品主数据]
+  Production_ProductModel: [产品型号系列, 车型]
+  Production_ProductCategory: [产品类别, 品类]
+  Production_ProductSubcategory: [产品子类别]
+  Production_ProductInventory: [库存, 产品库存]
+  Production_BillOfMaterials: [物料清单, BOM]
+  Production_WorkOrder: [生产工单, 工单]
+  Production_ScrapReason: [报废原因]
+  Production_Location: [库位, 工作中心]
+  Sales_Customer: [客户, 客户账户]
+  Sales_Store: [经销商, 门店客户]
+  Sales_SalesOrderHeader: [销售订单]
+  Sales_SalesOrderDetail: [销售订单明细, 订单行]
+  Purchasing_Vendor: [供应商]
+  Purchasing_ProductVendor: [供货条件, 供应商产品条款]
+  Purchasing_PurchaseOrderHeader: [采购订单]
+  Purchasing_PurchaseOrderDetail: [采购订单明细]
+  Purchasing_ShipMethod: [运输方式]
+  Person_Address: [地址, 收货地址]
+
+fields:
+  Production_Product.Name: [产品名称, 名称]
+  Production_Product.ProductNumber: [规格型号, 产品编号]
+  Production_Product.Color: [颜色]
+  Production_Product.Size: [尺寸, 车架尺寸]
+  Production_Product.Weight: [重量, 整车重量]
+  Production_Product.ListPrice: [目录价, 标价]
+  Production_Product.StandardCost: [标准成本]
+  Production_Product.DaysToManufacture: [制造天数, 生产周期]
+  Production_ProductCategory.Name: [类别名称]
+  Sales_Customer.AccountNumber: [客户编号]
+  Sales_Store.Name: [客户名称, 经销商名称, 门店名称]
+  Purchasing_Vendor.Name: [供应商名称]
+  Purchasing_Vendor.AccountNumber: [供应商编号]
+  Purchasing_Vendor.CreditRating: [信用等级]
+  Sales_SalesOrderHeader.SalesOrderNumber: [销售订单号]
+  Sales_SalesOrderHeader.OrderDate: [订单日期, 下单日期]
+  Sales_SalesOrderHeader.DueDate: [应交货日期, 订单到期日]
+  Sales_SalesOrderHeader.ShipDate: [发货日期]
+  Sales_SalesOrderHeader.SubTotal: [订单小计, 订单不含税金额]
+  Sales_SalesOrderHeader.TotalDue: [订单总额, 应收总额]
+  Sales_SalesOrderHeader.PurchaseOrderNumber: [买受人采购单号, 客户采购单号]
+  Sales_SalesOrderDetail.OrderQty: [订购数量, 订单行数量]
+  Sales_SalesOrderDetail.UnitPrice: [成交单价, 销售单价]
+  Sales_SalesOrderDetail.UnitPriceDiscount: [折扣]
+  Sales_SalesOrderDetail.LineTotal: [订单行金额, 明细金额]
+  Purchasing_PurchaseOrderHeader.OrderDate: [采购日期]
+  Purchasing_PurchaseOrderHeader.TotalDue: [采购订单总额]
+  Purchasing_PurchaseOrderDetail.OrderQty: [采购数量]
+  Purchasing_PurchaseOrderDetail.UnitPrice: [采购单价]
+  Purchasing_PurchaseOrderDetail.ReceivedQty: [到货数量, 收货数量]
+  Purchasing_PurchaseOrderDetail.RejectedQty: [不合格数量, 拒收数量]
+  Purchasing_PurchaseOrderDetail.StockedQty: [入库数量]
+  Purchasing_ProductVendor.AverageLeadTime: [平均交货周期]
+  Purchasing_ProductVendor.MinOrderQty: [最小订购量]
+  Production_WorkOrder.OrderQty: [工单计划数量]
+  Production_WorkOrder.ScrappedQty: [工单报废数量]
+  Production_WorkOrder.StartDate: [开工日期]
+  Production_ProductInventory.Quantity: [库位库存数量]
+
+metrics:
+  sales_ordered_units: [销量, 销售数量, 卖了多少件]
+  production_requested_units: [计划生产数量, 生产数量]
+  production_scrapped_units: [报废数量, 报废件数]
+  inventory_units: [库存数量, 现有库存]
+  sales_order_count: [订单数, 销售订单数]
+  sales_line_revenue: [销售额, 销售收入, 营业额]
+  average_unit_price: [平均单价, 平均售价]
+  production_scrap_rate: [报废率]
+  late_dispatch_orders: [逾期发货订单数, 延迟发货订单数]
+  open_work_orders: [未完工工单数, 在制工单数]
+
+# reason: the pack declares unique_keys beside the primary key; alternate keys let documents (规格型号, 客户编号, 供应商编号) resolve to rows.
+# risk: metadata only; no SQL change. Verified unique on the local projection on 25 November 2026.
+unique_keys:
+  Production_Product: [[ProductNumber], [Name]]
+  Sales_Customer: [[AccountNumber]]
+  Purchasing_Vendor: [[AccountNumber]]
+  Sales_SalesOrderHeader: [[SalesOrderNumber]]
+  Sales_SalesOrderDetail: [[SalesOrderDetailID]]
+  Purchasing_PurchaseOrderDetail: [[PurchaseOrderDetailID]]
+
+# reason: the ontology value type SalesChannel needs a field its value synonyms (线上 / 经销商) can attach to; the flag alone reads as 0/1.
+# risk: new definition id; no existing SQL changes.
+extra_fields:
+  Sales_SalesOrderHeader:
+    - name: SalesChannel
+      label: Sales channel
+      description: Channel of the order. online when OnlineOrderFlag is set, otherwise reseller (placed by a sales person).
+      datatype: String
+      dimension: {is_time: false}
+      expression:
+        dialects:
+          - {dialect: ANSI_SQL, expression: "CASE WHEN OnlineOrderFlag THEN 'online' ELSE 'reseller' END"}
+      ai_context:
+        synonyms: [channel, sales channel, 渠道, 销售渠道]
+
+new_metrics:
+  # reason: MFG-ZH-06 第四条 defines the vendor quality threshold as rejected / received in a calendar year; no metric computes it (questions.md item 7 does it by hand).
+  # risk: new definition id; no existing SQL changes.
+  - name: purchase_rejection_rate
+    label: Purchase rejection rate
+    expression:
+      dialects:
+        - dialect: ANSI_SQL
+          expression: SUM(Purchasing_PurchaseOrderDetail.RejectedQty) / NULLIF(SUM(Purchasing_PurchaseOrderDetail.ReceivedQty), 0)
+    datatype: Decimal
+    description: >-
+      Rejected units divided by received units on purchase-order lines. Filter the vendor and the period
+      through the purchase order header (VendorID, OrderDate). Zero received returns NULL. A ratio, not a percentage.
+    ai_context:
+      synonyms: [rejection rate, reject rate on receipt, vendor defect rate, 不合格率, 拒收率]
+  # reason: "How many customers" has no metric; the planner counts IDs ad hoc (case E5). Counting customers that ordered is the usual meaning.
+  # risk: new definition id; no existing SQL changes. The user must confirm "customers" means ordering customers, not all accounts.
+  - name: ordering_customer_count
+    label: Ordering customer count
+    expression:
+      dialects:
+        - dialect: ANSI_SQL
+          expression: COUNT(DISTINCT Sales_SalesOrderHeader.CustomerID)
+    datatype: Integer
+    description: >-
+      Number of distinct customer accounts with at least one sales order in the selected period (OrderDate).
+      Not the number of accounts in the customer table.
+    ai_context:
+      synonyms: [number of customers, customer count, ordering customers, 客户数, 下单客户数]
+  # reason: procurement has quantity facts but no spend metric; vendor comparisons need one.
+  # risk: new definition id; no existing SQL changes.
+  - name: purchase_line_spend
+    label: Purchase line spend
+    expression:
+      dialects:
+        - dialect: ANSI_SQL
+          expression: SUM(Purchasing_PurchaseOrderDetail.LineTotal)
+    datatype: Decimal
+    description: >-
+      Sum of purchase-order line totals (ordered quantity times unit price). Excludes tax and freight.
+      Filter vendor and period through the purchase order header. The source records no currency.
+    ai_context:
+      synonyms: [purchase spend, procurement spend, spend with vendor, 采购金额, 采购支出]
+
+# ============================ Part B: needs approval ============================
+# Each item changes an existing definition. None is applied without the user's word.
+approval_required:
+  - id: B1
+    status: applied 2026-11-26 (task T3.1c)
+    target: metric production_scrap_rate
+    change: expression
+    from: production_scrapped_units / production_requested_units
+    to: SUM(Production_WorkOrder.ScrappedQty) / NULLIF(SUM(Production_WorkOrder.OrderQty), 0)
+    reason: An OSSIE metric cannot reference another metric (pack README, lineage section). The description promises NULL on a zero denominator; the expression does not guarantee it.
+    risk: Changes the SQL of an existing metric. Results are equal except on a zero denominator.
+  - id: B2
+    status: applied 2026-11-26 (task T3.1c)
+    target: metric sales_order_count
+    change: remove synonym "order volume"
+    reason: The same synonym is on sales_ordered_units. One word, two metrics.
+    risk: Changes matching of an existing definition. No SQL change.
+  - id: B3
+    status: applied 2026-11-26 (task T3.1c)
+    target: field Purchasing_PurchaseOrderHeader.TotalDue
+    change: remove synonym "order value"
+    reason: The synonym "order value" is also on the sales metric sales_line_revenue. A sales question could resolve to a purchase field.
+    risk: Changes matching of an existing definition. No SQL change.
+  - id: B4
+    status: applied 2026-11-26 (task T3.1c)
+    target: metric production_scrapped_units
+    change: remove synonym "rejects"
+    reason: The synonym "rejects" is also on Purchasing_PurchaseOrderDetail.RejectedQty (inspection rejects). Scrap and rejection are different facts.
+    risk: Changes matching of an existing definition. No SQL change.
+  - id: B5
+    status: applied 2026-11-26 (task T3.1c)
+    target: 21 measure fields that carry dimension {is_time false}
+    fields: [Purchasing_ProductVendor.OnOrderQty, Purchasing_PurchaseOrderDetail.OrderQty, Purchasing_PurchaseOrderDetail.UnitPrice,
+             Purchasing_PurchaseOrderDetail.LineTotal, Purchasing_PurchaseOrderDetail.ReceivedQty, Purchasing_PurchaseOrderDetail.RejectedQty,
+             Purchasing_PurchaseOrderDetail.StockedQty, Purchasing_PurchaseOrderHeader.SubTotal, Purchasing_PurchaseOrderHeader.TaxAmt,
+             Purchasing_PurchaseOrderHeader.Freight, Purchasing_PurchaseOrderHeader.TotalDue, Sales_SalesOrderDetail.UnitPrice,
+             Sales_SalesOrderDetail.LineTotal, Sales_SalesOrderHeader.SubTotal, Sales_SalesOrderHeader.TaxAmt, Sales_SalesOrderHeader.Freight,
+             Sales_SalesOrderHeader.TotalDue, Production_WorkOrder.StockedQty, Production_WorkOrderRouting.ActualResourceHrs,
+             Production_WorkOrderRouting.PlannedCost, Production_WorkOrderRouting.ActualCost]
+    change: remove the dimension block
+    reason: In OSSIE a dimension block marks a field as groupable. Eight measure fields already have none; these 21 have one. Grouping by a money amount is never meant.
+    risk: Changes which fields the planner may group by. No metric SQL changes.
+  - id: B6
+    status: applied 2026-11-26 (task T3.1c)
+    target: metrics sales_line_revenue and average_unit_price
+    change: description
+    reason: Their descriptions say a date or customer filter needs a join the compiler does not support. The sales_ordered_units description, on the same line table, says a date filter reaches the header through the declared join. One of the two texts is stale.
+    risk: Description text feeds the planner. Confirm the compiler behaviour with a test first, then align both texts.
+  - id: B7
+    status: applied 2026-11-26 (task T3.1c)
+    target: metrics production_requested_units, production_scrapped_units, inventory_units
+    change: 'description gains "Requires a ProductID filter or grouping."' 
+    reason: The pack states required grouping in the metric description (sales_by_brand). Ours keeps it only in the HELIOS extension scope_required, which an exported model loses.
+    risk: Description text only. No SQL change.
+  - id: B8
+    status: applied 2026-11-26 (task T3.1c)
+    target: field Person_Person.NameStyle
+    change: datatype String -> Boolean
+    reason: The source column is a bit flag. Only the value 0 occurs.
+    risk: Changes an existing field definition. No metric uses it.

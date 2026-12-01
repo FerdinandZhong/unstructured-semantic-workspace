@@ -23,7 +23,8 @@ from pathlib import Path
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
-PG = os.environ.get("V2_PG_BIN", "")
+PG = os.environ.get("V2_PG_BIN")
+assert PG, "set V2_PG_BIN to the PostgreSQL bin folder"
 STEPS = ["Sources", "Model", "Evidence", "Concepts", "Publish", "Ask"]
 WIDTHS = (1440, 1280, 980)
 SLOW = 60000   # the dataset-wide evidence export takes several seconds on the full corpus

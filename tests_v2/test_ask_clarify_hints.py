@@ -60,12 +60,13 @@ def test_a_clicked_date_and_currency_hint_is_answered(answer_pg):
 
 
 def test_a_metric_that_needs_only_a_business_date_offers_the_dates(answer_pg):
+    # Changed in round 4 (24 November 2026): with no date in the question, the latest snapshot date the data holds is
+    # used and said in a caveat (was: a clarification offering the three dates). Several dates still offer the dates
+    # (tests_v2/test_answer_snapshot_date.py).
     asked = "How many customers were there?"
     result = run(answer_pg, FIN, asked, Script([plan(measure="metric/customers_on_business_date")]))
-    shape_ok(result, "question")
-    assert [h["text"] for h in result["hints"]] == [f"How many customers were there on {d}?" for d in reversed(DATES)]
-    again = run(answer_pg, FIN, result["hints"][0]["text"], Script([plan(measure="metric/customers_on_business_date", time=["D1"])]))
-    assert again["status"] == "answered"
+    assert result["status"] == "answered" and result["facts"][0]["filters"]["BusinessDate"] == "2026-11-06"
+    assert any("6 November 2026" in c for c in result.get("assumed") or [])   # T1.5: assumed, not a caveat
 
 
 def test_a_missing_period_offers_the_years_the_data_holds(answer_pg):
@@ -139,18 +140,19 @@ def test_records_with_one_name_are_offered_one_by_one_by_their_key(answer_pg):
 
 
 def test_a_value_per_group_offers_one_total_and_the_values_of_a_short_group(answer_pg):
+    # Changed on 24 November 2026 (plan 2026-11-24-v2-ask-grouping, T1): a value per group with every slot given is
+    # answered per group by the guarded compiler. It was: a clarification offering "One total, not per group" and one
+    # chip per channel. The rows add up to the one total.
     asked = "What was the CASA transaction value on 5 November 2026 per channel?"
     result = run(answer_pg, FIN, asked, Script([plan(measure=CASA, time=["D1"], group_by="field/CASA_Txn/Channel",
                                                      filters=[{"field": "field/CASA_Txn/Currency", "value": "SGD"}])]))
-    shape_ok(result, "question")
-    total = result["hints"][0]
-    assert total["label"] == ap.ONE_TOTAL
-    assert total["text"] == "What was the CASA transaction value on 5 November 2026 for currency SGD?"
-    assert all(h["text"].startswith(total["text"][:-1] + " for channel ") for h in result["hints"][1:])
-    assert len(result["hints"]) >= 2
-    again = run(answer_pg, FIN, total["text"], Script([plan(measure=CASA, time=["D1"],
-                                                           filters=[{"field": "field/CASA_Txn/Currency", "value": "SGD"}])]))
-    assert again["status"] == "answered"
+    assert result["status"] == "answered", result.get("reason")
+    rows = result["groups"]["rows"]
+    assert len(rows) >= 2 and result["groups"]["by"]
+    total = run(answer_pg, FIN, "What was the CASA transaction value on 5 November 2026 for currency SGD?",
+                Script([plan(measure=CASA, time=["D1"], filters=[{"field": "field/CASA_Txn/Currency", "value": "SGD"}])]))
+    assert total["status"] == "answered"
+    assert abs(sum(r["value"] for r in rows) - total["conclusion"]) < 0.05
 
 
 def test_recorded_and_document_figures_offer_the_two_questions():

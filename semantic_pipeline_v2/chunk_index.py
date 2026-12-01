@@ -25,6 +25,7 @@ from pathlib import Path
 from multimedia_rag.chunking import ChunkConfig, assemble, chunks_for
 
 from .core import EmbeddingSpace, atomic_json
+from . import zh_text
 
 # ponytail: IVF_FLAT needs no codebook training and trained fine on 10 rows in lancedb 0.41.0, but an
 # index only pays off on larger tables. Below this row count search is exact (brute force).
@@ -32,6 +33,13 @@ VECTOR_INDEX_MIN_ROWS = 256
 BATCH = 16
 EMBED_MODEL, EMBED_DIMENSION = "mistral-embed", 1024
 TABLE = "chunks"
+# A copy of `text` under a second full-text index that segments Chinese (ICU word segmentation). `text` keeps the
+# English index (stemming), which ICU lowers; a query with CJK characters uses this column. Measured on 26 November
+# 2026: scratchpad index1, plan 2026-11-26-v2-indexing.
+CJK_TEXT = "text_cjk"
+# Concept search L2 (c), plan 2026-11-26-v2-5-concept-search: the names (both languages) of the approved concepts and
+# definitions a passage is labelled with, under its own full-text index. Filled by `set_labels`; never returned.
+LABEL_TEXT = "label_text"
 _TABLE_LINE = re.compile(r"^\s*\|.*\|\s*$")
 
 
@@ -56,18 +64,35 @@ def field_passages_enabled():
     return os.environ.get("V2_FIELD_PASSAGES", "").strip() != "0"
 
 
+def form_fields_enabled():
+    """V2_FORM_FIELDS (round 3b), off by default: the label-and-value cut of `_zh_units` applies to a form in any
+    language, not only to a Chinese one."""
+    return os.environ.get("V2_FORM_FIELDS", "").strip().lower() in ("1", "on", "true", "yes")
+
+
 def units_from_pages(pages, *, fields=None):
     """OCR pages, local text and XFA field listings: pages of markdown.
 
     With `fields` (default `V2_FIELD_PASSAGES`) a detached OCR table is read in place of its `[tbl-N.md](tbl-N.md)`
     reference, and a label-and-value layout becomes one `field` unit per pair (see `_field_units`)."""
     fields = field_passages_enabled() if fields is None else fields
+    zh, section, forms = zh_text.enabled("rows"), "", form_fields_enabled()
+    amendments = os.environ.get("V2_AMENDMENTS", "").strip().lower() in ("1", "on", "true", "yes")
     units = []
     for page in pages:
         markdown = _inline_tables(page) if fields else page.get("markdown") or ""
+        least = MIN_PAIRS   # V2_FORM_FIELDS: on a page of a form, a short block of fields under its line table is cut too
+        if forms and sum(bool(_pair(x) or _ZH_PAIR.match(x.strip())) for x in markdown.split("\n")) >= MIN_PAIRS:
+            least = 1
         for is_table, text in _split_tables(markdown):
             if text.strip():
-                found = _field_units(text, is_table) if fields else None
+                found = _change_rows(text) if amendments and is_table else None
+                found = found or (_zh_units(text, is_table, section, forms, amendments, least) if zh or forms else None)
+                found = found or (_zh_clauses(text) if zh and not is_table else None)
+                found = found or (_numbered_clauses(text) if amendments and not is_table else None)
+                if not is_table:   # the last heading seen names the section of a table that follows
+                    section = ([m[1] for m in re.finditer(r"(?m)^#{1,6}\s+(.+?)\s*$", text)] or [section])[-1]
+                found = found or (_field_units(text, is_table) if fields else None)
                 units += [{**u, "page": page["index"]} for u in found] if found else [
                     {"text": text, "page": page["index"], "element": "table" if is_table else "text"}]
     return units
@@ -123,7 +148,7 @@ def _field_units(text, is_table):
 
     def flush():
         if "\n".join(prose).strip():
-            units.append({"text": "\n".join(prose).strip(), "element": "text"})
+            units.extend(_zh_clauses("\n".join(prose)) or [{"text": "\n".join(prose).strip(), "element": "text"}])
         prose.clear()
     for n, (line, match) in enumerate(zip(lines, matches)):
         alone = not lines[n - 1].strip() if n else True
@@ -140,6 +165,185 @@ def _field_units(text, is_table):
     return units
 
 
+# ---------------------------------------------------------------- Chinese layouts (V2_ZH_LINKING)
+
+_ZH_PAIR = re.compile(r"^[☑☐■□√\s]*([㐀-鿿][㐀-鿿A-Za-z0-9（）()、/ ]{0,14})[：:]\s*(\S.{0,200})$")
+_BLANK = re.compile(r"^[\sxX×／/\-—_。.无]*$")   # an unfilled cell or blank of a form
+# V2_FORM_FIELDS: a Latin label, then a colon or a gap of two or more spaces, then the value (OCR of a printed form)
+_PAIR = re.compile(rf"^(?:[-*]\s+)?({_LABEL}?)(?:\s*:| {{2,}})\s*(\S.{{0,200}})$")
+
+
+def _pair(line):
+    """A Latin "label: value" or "label  value" line of a form, else None. The label has one to six words; after a
+    gap without a colon the label and the value are one span each and the value ends no sentence."""
+    m = _PAIR.match(re.sub(r"\*\*|__", "", line).strip())
+    if not m or not 0 < len(m[1].split()) <= 6 or re.search(r"[;!?]", m[1]) or _BLANK.match(m[2]):
+        return None
+    gap = not m[0][m.end(1):m.start(2)].strip()
+    if gap and (not _label_like(m[1]) or "  " in m[2] or re.search(r"[.;:!?]$", m[2])):
+        return None
+    return m
+
+
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_NUMBER = re.compile(r"[$€£¥￥]?\s*[-+]?[\d.,]*\d[\d.,]*\s*(?:%|[A-Za-z]{1,3}|[万亿千百元]{1,2})?")   # a quantity: 12, $4.50, 1.2m, 120万
+_YEAR = re.compile(r"(?:19|20)\d\d")
+
+
+def _plain_pairs(rows):
+    """True when table rows read label, value, label, value without bold labels:
+    - shape: 2 to 6 rows of one even width of 4 or more;
+    - labels: in every pair that is not wholly empty the label cell (even position) is filled, has no digit, has at
+      most six words and differs from every other label of the block;
+    - values in row 1: a real table's first row is its headings, so row 1 must hold a value: an odd cell with a digit,
+      no space, and more than a lone year ("81", "SO45312", "2024年9月29日"; not "Q1 2025", "2024年金额", "Value 2024");
+      and no two odd cells of row 1 with a letter share one shape once digits are masked ("Q1", "Q2");
+    - columns: no value column is all quantities (12, $4.50, 1.2m, 120万) under a row-1 cell that is not one.
+    ponytail: shape cues, so the safe side wins: a pair block with no such value in row 1 (only "Jane Doe", a lone
+    "2024", "Line 2 address" as a label), more than 6 rows, or one value column of only quantities below row 1 stays
+    a table. A real table of 2 to 6 rows with distinct short digit-free text in its even columns, a one-token heading
+    with a digit that is no lone year and unlike the other headings ("Test1 | Final") over mixed values is misread
+    as pairs; so is a headless two-up list ("Widget | $4.50 | Gadget | $7.00")."""
+    width = len(rows[0]) if rows else 0
+    if not 2 <= len(rows) <= 6 or width < 4 or width % 2 or any(len(r) != width for r in rows):
+        return False
+    labels = [r[i].strip() for r in rows for i in range(0, width, 2) if r[i].strip() or r[i + 1].strip()]
+    if len(set(labels)) != len(labels) or not all(x and not re.search(r"\d", x) and len(x.split()) <= 6 for x in labels):
+        return False
+    first = [rows[0][i].strip() for i in range(1, width, 2)]
+    if not any(re.search(r"\d", c) and not re.search(r"\s", c) and not _YEAR.fullmatch("".join(re.findall(r"\d+", c)))
+               for c in first):
+        return False
+    shapes = [re.sub(r"\d+", "#", c) for c in first if re.search(r"\d", c) and re.search(r"[^\W\d_]", c)]
+    if len(set(shapes)) != len(shapes):
+        return False
+    return not any((body := [r[i].strip() for r in rows[1:] if r[i].strip()])
+                   and all(_NUMBER.fullmatch(c) for c in body) and not _NUMBER.fullmatch(rows[0][i].strip())
+                   for i in range(1, width, 2))
+
+
+def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN_PAIRS):
+    """For a Chinese block, else None. A table with a Chinese header row becomes, per data row, a `## 第N行: ...`
+    heading (its first two filled cells) and one `field` unit per filled cell, "header: cell": one stated value per
+    passage, so a row of six values is not cut to the three links of one passage. A text block with at least
+    MIN_PAIRS `label：value` lines (a short Chinese label) gives one `field` unit per such line; other lines stay text.
+    With `forms` (V2_FORM_FIELDS) the same cut applies in any language: a header row of any script (`## Row N: ...`),
+    and Latin `label: value` or `label  value` lines (`_pair`); with `numbered` (V2_AMENDMENTS) the other lines are
+    still cut at numbered clauses, as a block without fields is; `least` pairs make a block a form."""
+    from .ocr_tables import _SEPARATOR, _pipe_cells
+    if is_table:
+        rows = [_pipe_cells(line) for line in text.split("\n") if line.strip()]
+        rows = [r for r in rows if r and not all(_SEPARATOR.match(c) for c in r)]
+        cjk = zh_text.has_cjk(" ".join(rows[0])) if rows else False
+        bold = [[_BOLD.fullmatch(c.strip()) for c in r] for r in rows]
+        if forms and rows and all(len(r) >= 2 and len(r) % 2 == 0 and all(b[0::2]) and not any(b[1::2])
+                                  for r, b in zip(rows, bold)):
+            # round 3e: a header printed as label, value, label, value with bold labels gives one field per pair
+            # the cue is the bold label of the OCR text; a header without bold labels is round 3h below
+            return [{"text": f"{b[i][1].strip()}: {r[i + 1].strip()}", "element": "field"}
+                    for r, b in zip(rows, bold) for i in range(0, len(r), 2) if not _BLANK.match(r[i + 1])] or None
+        if forms and _plain_pairs(rows):
+            # round 3h: the same header without bold labels, recognised by shape (see `_plain_pairs`)
+            return [{"text": f"{r[i].strip().rstrip(':：').strip()}: {r[i + 1].strip()}", "element": "field"}
+                    for r in rows for i in range(0, len(r), 2) if not _BLANK.match(r[i + 1])] or None
+        if forms and len(rows) >= 2 and all(len(r) == 2 for r in rows) and not any(re.search(r"\d", r[0]) for r in rows):
+            # round 3c: a header rendered as a two-column table of labels and values gives one field per row; a first
+            # row without a digit is the table's own header ("Field | Value"): a heading, never asked
+            head = [] if re.search(r"\d", rows[0][1]) else [{"text": f"## {rows[0][0].strip()} | {rows[0][1].strip()}",
+                                                               "element": "text"}]
+            return head + [{"text": f"{a.strip()}: {b.strip()}", "element": "field"}
+                           for a, b in rows[len(head):] if a.strip() and not _BLANK.match(b)] or None
+        if len(rows) < 2 or len(rows[0]) < 3 or not (cjk or forms):
+            return None
+        head = [" ".join(c.split()) for c in rows[0]]
+        data = [r for r in rows[1:] if len(r) == len(head)]
+        if not data:
+            return None
+        counter = [n for n in range(len(head)) if all(re.fullmatch(r"\d{1,3}", r[n].strip()) for r in data)][:1]
+        units = []
+        for n, row in enumerate(data, 1):
+            cells = [(head[i], row[i].strip()) for i in range(len(head))
+                     if i not in counter and head[i] and not _BLANK.match(row[i])]
+            if not cells:
+                continue
+            where = f"{section} · " if section else ""
+            row = f"第{n}行" if cjk else f"Row {n}"
+            units.append({"text": f"## {where}{row}: " + " | ".join(v for _, v in cells[:2]), "element": "text"})
+            units += [{"text": f"{h}: {v}", "element": "field", "cell": True} for h, v in cells]   # marked: a cell of a table row
+        return units or None
+    if not (forms or zh_text.has_cjk(text)):
+        return None
+    matches = [_ZH_PAIR.match(line.strip()) for line in text.split("\n")]
+    matches = [m if m and not re.search(r"[。，；,;]", m[1]) and not _BLANK.match(m[2]) else None for m in matches]
+    if forms:
+        matches = [m or _pair(line) for m, line in zip(matches, text.split("\n"))]
+    if sum(bool(m) for m in matches) < (least if forms else MIN_PAIRS):
+        return None
+    units, prose = [], []
+
+    def flush():
+        if "\n".join(prose).strip():
+            units.extend(_zh_clauses("\n".join(prose)) or (_numbered_clauses("\n".join(prose)) if forms and numbered
+                                                             else None) or [{"text": "\n".join(prose).strip(), "element": "text"}])
+        prose.clear()
+    for line, match in zip(text.split("\n"), matches):
+        if match:
+            flush()
+            units.append({"text": f"{match[1].strip()}: {match[2].strip()}", "element": "field"})
+        else:
+            prose.append(line)
+    flush()
+    return units
+
+
+_ZH_CLAUSE = re.compile(r"(?m)^(?=#{1,6}\s*[一二三四五六七八九十百零]+[、.．])")
+
+
+def _zh_clauses(text):
+    """V2_ZH_LINKING: a Chinese block with two or more numbered headings ("## 十、检验") gives one text unit per
+    clause, each starting a new passage (`clause`); the splitter keeps a clause whole when it is short, so six short
+    clauses are no longer one passage. Else None."""
+    parts = [p for p in _ZH_CLAUSE.split(text) if p.strip()]
+    if not zh_text.has_cjk(text) or sum(bool(_ZH_CLAUSE.match(p)) for p in parts) < 2:
+        return None
+    return [{"text": p.strip(), "element": "text", "clause": True} for p in parts]
+
+
+_NUMBERED = re.compile(r"(?m)^(?=#{0,6}\s*(?:第[一二三四五六七八九十百零\d]+条|(?:Clause|Section|Article)\s+\d+\b|\d{1,2}\.\s+[A-Z]))")
+
+
+def _numbered_clauses(text):
+    """V2_AMENDMENTS: a block with two or more numbered clauses at line starts ("第一条", "Clause 2", "3. Delivery") gives
+    one text unit per clause, each starting a new passage, so that each change of an amendment is its own passage."""
+    parts = [p for p in _NUMBERED.split(text) if p.strip()]
+    if sum(bool(_NUMBERED.match(p)) for p in parts) < 2:
+        return None
+    return [{"text": p.strip(), "element": "text", "clause": True} for p in parts]
+
+
+_BEFORE_HEAD = re.compile(r"(?i)^(?:变更前|修改前|调整前|更改前|原|before|original|old|previous|prior|current)")
+_AFTER_HEAD = re.compile(r"(?i)^(?:变更后|修改后|调整后|更改后|现|新|after|amended|new|revised|updated)")
+
+
+def _change_rows(text):
+    """V2_AMENDMENTS (F3): a table with one "before" and one "after" column gives one `field` unit per data row: its
+    other cells, then "<before header>: <cell> | <after header>: <cell>", so a change and both its values are one
+    passage. Else None."""
+    from .ocr_tables import _SEPARATOR, _pipe_cells
+    rows = [_pipe_cells(line) for line in text.split("\n") if line.strip()]
+    rows = [r for r in rows if r and not all(_SEPARATOR.match(c) for c in r)]
+    head = [c.strip() for c in rows[0]] if rows else []
+    before = [i for i, c in enumerate(head) if _BEFORE_HEAD.match(c)]
+    after = [i for i, c in enumerate(head) if _AFTER_HEAD.match(c)]
+    if len(rows) < 2 or len(before) != 1 or len(after) != 1 or before == after:
+        return None
+    (b,), (a,) = before, after
+    units = [{"text": " | ".join([c.strip() for i, c in enumerate(r) if i not in (a, b) and c.strip()]
+                                 + [f"{head[b]}: {r[b].strip()}", f"{head[a]}: {r[a].strip()}"]), "element": "field"}
+             for r in rows[1:] if len(r) == len(head) and r[a].strip() and r[b].strip()]
+    return units or None
+
+
 def units_from_observations(observations):
     """Transcript segments with speaker and time (citation fields of media_transcript)."""
     units = []
@@ -150,11 +354,42 @@ def units_from_observations(observations):
     return units
 
 
+def turn_passages_enabled():
+    """V2_TURN_PASSAGES (round 3g, OF-44), off by default: a transcript is cut at speaker turns, not by length."""
+    return os.environ.get("V2_TURN_PASSAGES", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+def _turn_starts(kept, spans, size):
+    """V2_TURN_PASSAGES: indices of `kept` where a passage starts. A turn is a run of units of one speaker; a turn
+    ending in "?" or "？" (before any closing quote or bracket) keeps the next turn (the answer) with it while both fit. Whole turns are packed up to `size`; a
+    longer turn is split by length in `chunk_units` as before. Empty (today's cut) unless every unit is a transcript
+    unit with a speaker."""
+    if not turn_passages_enabled() or not kept or any(u.get("element") != "transcript" or not u.get("speaker")
+                                                      for u in kept):
+        return set()
+    blocks = [[0, 0]]   # [first, last] unit of a turn, or of a question and its answer
+    for i in range(1, len(kept)):
+        asked = kept[i - 1]["text"].strip().rstrip("\"'”’)]）」』】》").endswith(("?", "？"))   # also "？" and ?" (review)
+        if kept[i]["speaker"] == kept[i - 1]["speaker"] or (
+                asked and spans[i]["end"] - spans[blocks[-1][0]]["start"] <= size
+                and kept[blocks[-1][0]]["speaker"] == kept[i - 1]["speaker"]):
+            blocks[-1][1] = i
+        else:
+            blocks.append([i, i])
+    starts, first = set(), 0
+    for lo, hi in blocks:
+        if lo and spans[hi]["end"] - spans[first]["start"] > size:
+            starts.add(lo)
+            first = lo
+    return starts
+
+
 def chunk_units(units, config, *, document_id, name, kind):
     """V1 chunks for the units. A table is never split. Adds order, page, speaker, seconds."""
     text, spans = assemble(units)
     kept = [u for u in units if u.get("text", "").strip()]
     chunks, run = [], []
+    turns = _turn_starts(kept, spans, config.size)
 
     def flush():
         if not run:
@@ -173,6 +408,8 @@ def chunk_units(units, config, *, document_id, name, kind):
         run.clear()
 
     for i, unit in enumerate(kept):
+        if run and (unit.get("segment") != kept[run[-1]].get("segment") or unit.get("clause") or i in turns):   # V2_CALL_SEGMENTS: cut at a topic change; V2_ZH_LINKING: a numbered clause starts a passage; V2_TURN_PASSAGES: a turn
+            flush()
         element = unit.get("element")
         if element not in ("table", "field"):   # a `field` unit exists only with V2_FIELD_PASSAGES
             run.append(i)
@@ -181,9 +418,16 @@ def chunk_units(units, config, *, document_id, name, kind):
         key = f"{document_id}:{config.model_dump_json()}:{element}:{i}:{unit['text'].strip()}"
         chunks.append({"id": sha256(key.encode()).hexdigest()[:20], "document_id": document_id,
                        "filename": name, "text": unit["text"].strip(), "start": spans[i]["start"],
-                       "end": spans[i]["end"], "strategy": f"whole_{element}", "references": [spans[i]]})
+                       "end": spans[i]["end"], "references": [spans[i]],
+                       # a cell of a cut table says so (the page shows a table from it); id and text stay as before
+                       "strategy": "table_cell" if unit.get("cell") else f"whole_{element}"})
     flush()
     chunks.sort(key=lambda c: c["start"])
+    seen = set()
+    for chunk in chunks:   # each run restarts the V1 piece counter: a text repeated later (a page header) got the same id
+        if chunk["id"] in seen:
+            chunk["id"] = sha256(f"{chunk['id']}:{chunk['start']}".encode()).hexdigest()[:20]   # the first keeps its id
+        seen.add(chunk["id"])
     for order, chunk in enumerate(chunks):
         refs = chunk["references"]
         pages = [r["page"] for r in refs if r.get("page") is not None]
@@ -269,6 +513,7 @@ def _schema(dimension):
         ("catalog_entry_id", s), ("catalog_version", s),
         ("embedding_space", s), ("vector", pa.list_(pa.float32(), dimension)),
         ("embed_status", s), ("embed_reason", s), ("created_at", pa.timestamp("us", tz="UTC")),
+        (CJK_TEXT, s), (LABEL_TEXT, s),
     ])
 
 
@@ -289,8 +534,13 @@ class ChunkIndex:
             raise ValueError("embedding space mismatch")
         self.db = lancedb.connect(str(self.root / "lance"))
         schema = _schema(space.dimension)
-        self.table = self.db.create_table(TABLE, schema=schema, exist_ok=True)
-        if not self.table.schema.equals(schema):
+        try:
+            self.table = self.db.open_table(TABLE)
+        except ValueError:   # no table yet
+            self.table = self.db.create_table(TABLE, schema=schema)
+        # a table written before CJK_TEXT or LABEL_TEXT existed opens unchanged; `build_indexes` adds the columns
+        have, want = ({(f.name, str(f.type)) for f in x} for x in (self.table.schema, schema))
+        if not have <= want or {name for name, _ in want - have} - {CJK_TEXT, LABEL_TEXT}:
             raise ValueError("persisted chunk schema mismatch")
         if self.table.count_rows(f"embedding_space IS NOT NULL AND embedding_space != {_q(space.identity)}"):
             raise ValueError("persisted row embedding space mismatch")
@@ -308,18 +558,22 @@ class ChunkIndex:
         return (self.root / "artifacts" / content_hash).read_text()
 
     # -- write
-    def ingest(self, *, scope, source_id, revision, units, kind, config=None, embedder=None,
-               labels=(), name=None):
+    def ingest(self, *, source_id, revision, **options):
+        text, rows, status = self.rows(source_id=source_id, revision=revision, **options)
+        return {**self.write(source_id, revision, text, rows), "embedding": status}
+
+    def rows(self, *, scope, source_id, revision, units, kind, config=None, embedder=None,
+             labels=(), name=None):
+        """(assembled text, rows, embedding status) of one source. Nothing is written."""
         if not scope or not source_id or not re.fullmatch("[a-f0-9]{64}", revision):
             raise ValueError("scope, source id and a sha256 revision are required")
         config = config or ChunkConfig()
         text, _ = assemble(units)
         content_hash = sha256(text.encode()).hexdigest()
-        (self.root / "artifacts" / content_hash).write_text(text)
         chunks = chunk_units(units, config, document_id=f"{source_id}@{revision}",
                              name=name or source_id, kind=kind)
         vectors, status = self._embed(embedder, [c["text"] for c in chunks])
-        now, revision_tag = datetime.now(timezone.utc), _chunker_revision()
+        revision_tag = _chunker_revision()
         rows = []
         for chunk, vector in zip(chunks, vectors):
             rows.append({
@@ -335,9 +589,17 @@ class ChunkIndex:
                 "catalog_entry_id": None, "catalog_version": None,
                 "embedding_space": self.space.identity if vector else None, "vector": vector,
                 "embed_status": "embedded" if vector else "not embedded",
-                "embed_reason": None if vector else status["reason"], "created_at": now,
+                "embed_reason": None if vector else status["reason"], "created_at": None, CJK_TEXT: chunk["text"],
+                LABEL_TEXT: None,
             })
+        return text, rows, status
+
+    def write(self, source_id, revision, text, rows):
+        """Store the rows of `rows` as the source's only rows."""
         import pyarrow as pa
+        now = datetime.now(timezone.utc)
+        (self.root / "artifacts" / sha256(text.encode()).hexdigest()).write_text(text)
+        rows = [{**row, "created_at": now} for row in rows]
         table = self.table
         # Add first, then drop every older row of the source (all revisions, all settings): a failed add leaves
         # the previous rows readable. ponytail: a crash between the two steps leaves old and new rows together
@@ -351,14 +613,39 @@ class ChunkIndex:
             table.tags.update(tag, table.version)
         else:
             table.tags.create(tag, table.version)
-        return {"status": "saved", "rows": len(rows), "embedding": status,
-                "version": table.version, "tag": tag}
+        return {"status": "saved", "rows": len(rows), "version": table.version, "tag": tag}
+
+    def remove(self, source_id):
+        """Delete the rows, the text and the tags of one source.
+        ponytail: older Lance versions keep the bytes on disk until compaction; nothing reads them."""
+        rows = self.table.search().where(f"source_id = {_q(source_id)}").select(["content_hash"]).limit(100000).to_list()
+        self.table.delete(f"source_id = {_q(source_id)}")
+        for content in {r["content_hash"] for r in rows}:
+            if not self.table.count_rows(f"content_hash = {_q(content)}"):
+                (self.root / "artifacts" / content).unlink(missing_ok=True)
+        prefix = self._tag(source_id, "")
+        for tag in [t for t in self.table.tags.list() if t.startswith(prefix)]:
+            self.table.tags.delete(tag)
 
     def add_labels(self, chunk_id, definition_ids):
         """Union more definition ids into one chunk's labels (the interpreter's selections)."""
         rows = self.table.search().where(f"chunk_id = {_q(chunk_id)}").limit(1).to_list()
         if rows and (new := sorted(set(rows[0]["labels"] or []) | set(definition_ids))) != list(rows[0]["labels"] or []):
             self.table.update(where=f"chunk_id = {_q(chunk_id)}", values={"labels": new})
+
+    def set_labels(self, labels, label_text=None):
+        """Replace the labels of every row with `labels` ({chunk id: definition and concept ids}; a row not named gets
+        none) and, with `label_text` ({chunk id: names}), the LABEL_TEXT column (else it is emptied). Stored rows only:
+        no OCR, link or embedding. The indexes are rebuilt."""
+        import pyarrow as pa
+        self.build_indexes()          # adds LABEL_TEXT to an older table
+        ids = [r["chunk_id"] for r in self.table.search().select(["chunk_id"]).limit(10_000_000).to_list()]
+        update = pa.Table.from_pylist(
+            [{"chunk_id": i, "labels": sorted(labels.get(i) or ()), LABEL_TEXT: (label_text or {}).get(i)} for i in ids],
+            schema=pa.schema([("chunk_id", pa.string()), ("labels", pa.list_(pa.string())), (LABEL_TEXT, pa.string())]))
+        if ids:
+            self.table.merge_insert("chunk_id").when_matched_update_all().execute(update)
+        return self.build_indexes()
 
     def _embed(self, embedder, texts):
         none = [None] * len(texts)
@@ -377,12 +664,24 @@ class ChunkIndex:
 
     # ponytail: rebuilds every index per ingest (replace=True); incremental optimize if ingest volume grows.
     def build_indexes(self):
-        from lancedb.index import FTS, BTree, IvfFlat
+        from lancedb.index import FTS, BTree, IvfFlat, LabelList
         table, built = self.table, []
         if not table.count_rows():
             return {"built": built, "vector": {"status": "empty", "threshold": VECTOR_INDEX_MIN_ROWS}}
-        table.create_index("text", config=FTS(), replace=True)
-        built.append("fts")
+        if CJK_TEXT not in table.schema.names:   # re-index of an older table: stored rows only, no OCR, link or embedding
+            table.add_columns({CJK_TEXT: "text"})
+        if LABEL_TEXT not in table.schema.names:
+            table.add_columns({LABEL_TEXT: "CAST(NULL AS STRING)"})
+        # ponytail: one build worker. With several, the ranking changed between rebuilds of the same rows (measured:
+        # up to 5 of 104 Chinese test pairs at rank 10); parallel builds if a large table makes this slow.
+        table.create_index("text", config=FTS(with_position=True, num_workers=1), replace=True)
+        table.create_index(CJK_TEXT, config=FTS(with_position=True, base_tokenizer="icu", num_workers=1), replace=True)
+        built += ["fts", "fts:" + CJK_TEXT]
+        if table.count_rows(f"{LABEL_TEXT} IS NOT NULL"):
+            table.create_index(LABEL_TEXT, config=FTS(with_position=True, base_tokenizer="icu", num_workers=1), replace=True)
+            built.append("fts:" + LABEL_TEXT)
+        table.create_index("labels", config=LabelList(), replace=True)
+        built.append("labels")
         for column in ("scope", "source_id"):
             table.create_index(column, config=BTree(), replace=True)
             built.append("scalar:" + column)
@@ -402,7 +701,7 @@ class ChunkIndex:
     @staticmethod
     def _clean(rows):
         return [{k: v.isoformat() if isinstance(v, datetime) else v for k, v in row.items()
-                 if k != "vector" and not k.startswith("_")} for row in rows]
+                 if k not in ("vector", CJK_TEXT, LABEL_TEXT) and not k.startswith("_")} for row in rows]
 
     def read(self, scope, source_id):
         where = f"scope = {_q(scope)} AND source_id = {_q(source_id)}"
@@ -434,23 +733,99 @@ class ChunkIndex:
         if not self.table.count_rows():
             return {"mode": "keyword", "rows": []}
         text = (text or "").strip()
-        if vector is not None and text:
+        cols = [n for n in self.table.schema.names if n not in ("vector", CJK_TEXT, LABEL_TEXT)]
+        by_text, rejected = None, None
+        if text:
+            # A query the text index rejects (a phrase on an index without positions, a syntax error) costs the text
+            # leg only: the result says so, never raises.
+            try:
+                column = CJK_TEXT if zh_text.has_cjk(text) and CJK_TEXT in self.table.schema.names else "text"
+                by_text = (self.table.search(text, query_type="fts", fts_columns=column).where(where, prefilter=True)
+                           .select(cols).with_row_id(True).limit(limit).to_arrow())
+            except Exception as error:  # noqa: BLE001 - Lance raises several types for a rejected query
+                rejected = type(error).__name__
+        extra = {"rejected": rejected} if rejected else {}
+        if vector is not None:
+            by_vector = (self.table.search(vector).where(where + " AND vector IS NOT NULL", prefilter=True)
+                         .select(cols).with_row_id(True).limit(limit).to_arrow())
+            if by_text is None:
+                return {"mode": "vector", "rows": self._clean(by_vector.to_pylist()), **extra}
             # Two legs fused with LanceDB's RRFReranker. The built-in hybrid query fails on rows whose
             # vector is null (not embedded), so the legs run separately and never select the vector.
             from lancedb.rerankers import RRFReranker
-            cols = [n for n in self.table.schema.names if n != "vector"]
-            by_vector = (self.table.search(vector).where(where + " AND vector IS NOT NULL", prefilter=True)
-                         .select(cols).with_row_id(True).limit(limit).to_arrow())
-            by_text = (self.table.search(text, query_type="fts").where(where, prefilter=True)
-                       .select(cols).with_row_id(True).limit(limit).to_arrow())
             fused = RRFReranker().rerank_hybrid(text, by_vector, by_text).slice(0, limit)
             return {"mode": "hybrid", "rows": self._clean(fused.to_pylist())}
+        if by_text is None:
+            return {"mode": "none", "rows": [], **extra}
+        return {"mode": "keyword", "rows": self._clean(by_text.to_pylist())}
+
+    # Fusion "rrf": chosen on the development pairs by the rule of concept_search.FUSION ("keep:3" lowered Chinese
+    # recall below plain fusion here; scratchpad cs1, 26 November 2026).
+    def search_concept(self, concepts, words, scopes, *, vector=None, exclude_sources=(), limit=10, label_text=False,
+                       fusion="rrf", depth=50):
+        """Passages about known concepts (plan 2026-11-26-v2-5-concept-search, L2 b). `concepts`: descriptor rows
+        (`concept_search.search_descriptors` candidates). Three kinds of leg, fused by `concept_search.fuse`:
+          label    passages labelled with a concept or a definition it resolves to (ranked by meaning when a vector
+                   is given); never an exclusive filter;
+          words    full-text search with the question's words (the column of their language);
+          synonyms full-text search with every name of the concepts, both languages (English and Chinese columns);
+          label_text with `label_text`, the question words and names on the LABEL_TEXT column;
+          meaning  vector search.
+        Each row says which legs found it (`legs`: {leg: rank}). Scope and withheld sources are pre-filters of every leg."""
+        from .concept_search import _clean, _cosine, fuse
+        if not scopes or not 1 <= limit <= 100:
+            raise ValueError("scope and bounded limit required")
         if vector is not None:
-            query = self.table.search(vector).where(where + " AND vector IS NOT NULL", prefilter=True).select(
-                [n for n in self.table.schema.names if n != "vector"]).limit(limit)
-            return {"mode": "vector", "rows": self._clean(query.to_list())}
-        query = self.table.search(text, query_type="fts").where(where, prefilter=True).limit(limit)
-        return {"mode": "keyword", "rows": self._clean(query.to_list())}
+            self._check_vector(vector)
+        where = f"scope IN ({', '.join(_q(s) for s in scopes)})"
+        if exclude_sources:
+            where += f" AND source_id NOT IN ({', '.join(_q(s) for s in exclude_sources)})"
+        if not self.table.count_rows():
+            return {"rows": []}
+        names = self.table.schema.names
+        cols = [n for n in names if n not in (CJK_TEXT, LABEL_TEXT)]
+        legs, rows, extra = {}, {}, {}
+        ids = list(dict.fromkeys(i for c in concepts for i in (c["id"], *(c.get("resolves_to") or ()))))
+        if ids:
+            hits = (self.table.search().where(where + f" AND array_has_any(labels, [{', '.join(_q(i) for i in ids)}])",
+                                              prefilter=True).select(cols).limit(depth).to_list())
+            if vector is not None:
+                hits.sort(key=lambda h: -(_cosine(vector, h.get("vector")) or -2))
+            legs["label"] = [h["chunk_id"] for h in hits]
+            rows.update({h["chunk_id"]: h for h in hits})
+        words = _clean(words or "")
+        terms = [n for c in concepts for n in (c.get("label_en"), c.get("label_zh"), *(c.get("synonyms") or ()),
+                                               *(c.get("value_synonyms") or ())) if n]
+        terms = [t for t in dict.fromkeys(map(_clean, terms)) if t and t != words]
+        # the question's own words are a leg of their own, so the concept's many names cannot dilute a strong hit
+        queries = [("words", CJK_TEXT if zh_text.has_cjk(words) else "text", words),
+                   ("synonyms", "text", " ".join(t for t in terms if not zh_text.has_cjk(t))),
+                   ("synonyms", CJK_TEXT, " ".join(t for t in terms if zh_text.has_cjk(t)))]
+        if label_text and LABEL_TEXT in names:
+            queries.append(("label_text", LABEL_TEXT, " ".join([words, *terms])))
+        for leg, column, query in queries:
+            if not query or column not in names:
+                continue
+            try:
+                hits = (self.table.search(query, query_type="fts", fts_columns=column).where(where, prefilter=True)
+                        .select(cols).limit(depth).to_list())
+            except Exception as error:  # noqa: BLE001 - a rejected query costs its leg only
+                extra["rejected"] = type(error).__name__
+                continue
+            legs[leg] = fuse({leg: legs.get(leg, []), column: [h["chunk_id"] for h in hits]}, "rrf")
+            legs[leg] = [i for i, _, _ in legs[leg]]
+            for h in hits:
+                rows.setdefault(h["chunk_id"], h)
+        if vector is not None:
+            hits = (self.table.search(vector).where(where + " AND vector IS NOT NULL", prefilter=True)
+                    .select(cols).limit(depth).to_list())
+            legs["meaning"] = [h["chunk_id"] for h in hits]
+            for h in hits:
+                rows.setdefault(h["chunk_id"], h)
+        out = []
+        for ident, score, ranks in fuse(legs, fusion, keyword=("words", "synonyms", "label_text"))[:limit]:
+            out.append({**self._clean([rows[ident]])[0], "score": score, "legs": ranks})
+        return {"rows": out, **extra}
 
     def _check_vector(self, vector):
         if len(vector) != self.space.dimension or not all(math.isfinite(x) for x in vector):

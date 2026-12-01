@@ -1,0 +1,253 @@
+# Proposed additions and changes to the Financial Services semantic model. PROPOSAL; APPROVED ITEMS APPLIED 2026-11-26.
+# On 26 November 2026 task T3.1c applied the approved items through the overlay (each item has a status). The live model (../finance.ossie.yaml, built from ../semantics_overlay.yaml by
+# demo_data/enrich_ossie.py) feeds releases and tests.
+#
+# Shape: the pack's zh_overlay.yaml shape (model / datasets / fields / metrics as lists of synonyms to
+# APPEND), extended with new_metrics and an approval section. Same shape as the Manufacturing proposal.
+# Reason: our semantics_overlay.yaml cannot express these. enrich_ossie.py replaces synonym lists instead
+# of appending, rejects unknown metric names (so it cannot add a metric), and cannot set model
+# instructions, remove a dimension block, change allowed dimensions or required filters, or change an
+# expression. Each item states reason and risk. See model_review.md for the comparison behind each item.
+#
+# Part A: additive. No existing SQL and no existing definition id changes.
+# Part B: needs the user's approval. It changes an existing definition (SQL, text, synonyms, flags or filters).
+
+# ============================ Part A: additive ============================
+# Status: applied 2026-11-26 (task T3.1c), all of Part A. Built through semantics_overlay.yaml sections
+# model_instructions, append_synonyms, unique_keys, extra_fields and new_metrics.
+
+model:
+  # reason: the pack states defaults and missing facts in the model instructions; ours omits the absent name, the date assumption, balances and STR identity.
+  # risk: text read by the planner; no SQL change.
+  instructions_append: >-
+    Customers are identified by Customer ID only; the data holds no customer name. Answer a question
+    about a customer's name with "not held" and never filter Customer ID by a name. If a question names
+    no business date, use the latest one and show it under "Assumed", not in the restated question.
+    No workbook table holds an account balance; the only balance is the one a report form states.
+    A suspicious transaction report holds no Customer ID; it names a workbook customer or account only
+    through an approved identity link. "Corporate customers" means CustomerType Corporate; the segment
+    value Corporate also occurs on individual customers.
+    回答中文问题时，先用 ai_context 中登记的中文说法。"客户数" 指 customers_on_business_date；
+    未指明日期时使用最新业务日期，并在"假设"中说明，不写入复述的问题。不同币种的金额不得相加。
+
+# reason: the pack registers the user's language on datasets, fields and metrics; we register none in Chinese, so Chinese questions depend on a model rewrite (case E3).
+# risk: additive synonyms; no SQL change. Generic words (金额, 币种, 分行) repeat across tables on purpose; the dataset in the question decides.
+datasets:
+  Customers: [客户, 客户主数据, 客户名单]
+  Accounts: [账户, 账户主数据, 客户账户]
+  RelationshipManagers: [客户经理, 客户经理名单]
+  Customer_RM_Relationship: [客户经理分配, 客户覆盖关系]
+  RMHierarchy: [客户经理层级, 组织层级]
+  CASA_Txn: [活期储蓄交易, CASA交易, 存款账户交易]
+  CreditCard_Txn: [信用卡交易, 刷卡交易]
+  Treasury_LC_Txn: [信用证交易, 贸易融资交易]
+  Treasury_FX_Txn: [外汇交易, 外汇买卖]
+  Loan_Txn: [贷款交易, 贷款入账]
+  Investment_Txn: [投资交易, 托管交易]
+  STR_Transaction: [可疑交易报告, 可疑交易]
+  STR_AccountEntity: [可疑交易报告账户, 被报告账户, 被报告主体]
+
+fields:
+  Customers.CustomerID: [客户编号, 客户号]
+  Customers.BusinessDate: [业务日期, 截至日期, 快照日期]
+  Customers.CustomerType: [客户类型, 对公或对私]
+  Customers.IndustryCode: [行业, 行业代码]
+  Customers.RiskRating: [风险评级, 风险等级]
+  Customers.CustomerSegment: [客户分层, 客群, 客户细分]
+  Customers.CountryOfOperation: [经营国家]
+  Customers.BranchCode: [所属分行, 分行]
+  Accounts.AccountNumber: [账号, 账户号码]
+  Accounts.Currency: [账户币种, 币种]
+  Accounts.ProductType: [产品类型, 产品]
+  Accounts.ProductSubType: [产品子类型]
+  Accounts.OpenDate: [开户日期]
+  Accounts.BookingCountry: [记账国家]
+  Accounts.BranchCode: [开户分行]
+  Accounts.Status: [账户状态]
+  RelationshipManagers.RMID: [客户经理编号]
+  RelationshipManagers.BranchCode: [客户经理所在分行]
+  Customer_RM_Relationship.RelationshipType: [负责类型, 主办客户经理]
+  CASA_Txn.Amount: [交易金额, 金额]
+  CASA_Txn.Currency: [交易币种]
+  CASA_Txn.TransactionDate: [交易日期]
+  CASA_Txn.DebitCredit: [借贷标志]
+  CASA_Txn.Channel: [交易渠道, 渠道]
+  CreditCard_Txn.Amount: [信用卡交易金额, 刷卡金额]
+  CreditCard_Txn.Currency: [交易币种]
+  Loan_Txn.Amount: [贷款交易金额]
+  Investment_Txn.Amount: [投资交易金额]
+  Treasury_FX_Txn.Amount: [外汇交易金额]
+  Treasury_LC_Txn.Amount: [信用证金额]
+  STR_Transaction.AmountOriginal: [可疑交易金额, 报告金额]
+  STR_Transaction.AmountOriginalCurrency: [原币种]
+  STR_Transaction.StartDate: [可疑交易日期, 交易开始日期]
+  STR_Transaction.CounterpartyName: [交易对手名称]
+  STR_AccountEntity.AccBalAmount: [报告账户余额]
+
+metrics:
+  customers_on_business_date: [客户数, 客户数量, 客户总数]
+  distinct_customers_in_period: [期间客户数, 期间去重客户数]
+  active_accounts: [活跃账户数, 活跃账户]
+  casa_transaction_value: [活期储蓄交易金额, CASA交易金额]
+  casa_transaction_count: [活期储蓄交易笔数, CASA交易笔数]
+  credit_card_transaction_value: [信用卡交易金额, 信用卡消费额]
+  large_casa_transaction_count: [大额活期交易笔数, 大额交易笔数]
+  high_risk_customers: [高风险客户数, 高风险客户]
+  reported_suspicious_transactions: [可疑交易笔数]
+  reported_suspicious_transaction_value: [可疑交易金额合计, 可疑交易总额]
+
+# English synonyms for STR fields that have none.
+# reason: the pack gives every field a business wording; seven STR fields have no synonym, so a question on the counterparty or the start date finds nothing.
+# risk: additive; no SQL change.
+fields_en:
+  STR_Transaction.StartDate: [reported transaction date, date of suspicious transaction]
+  STR_Transaction.CounterpartyName: [counterparty name, counterparty]
+  STR_Transaction.CounterpartyBankName: [counterparty bank]
+  STR_Transaction.SourceCountry: [source country]
+  STR_AccountEntity.BankName: [institution holding the reported account]
+
+new_metrics:
+  # reason: the model has value metrics for CASA and cards only, and a count metric for CASA only; four of six transaction worksheets have neither (competency questions on loans and LCs compute them ad hoc).
+  # risk: new definition ids; no existing SQL changes. Same grain, filters and currency rule as casa_transaction_value.
+  - name: loan_transaction_value
+    label: Loan transaction value
+    datatype: Decimal
+    expression: {dialects: [{dialect: ANSI_SQL, expression: SUM(Loan_Txn.Amount)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value, Currency: single_value}
+    description: Sum of loan transaction amounts in one source batch, on one business date, in one currency. Not a loan balance.
+    ai_context: {synonyms: [loan posting value, total loan transaction amount, 贷款交易金额]}
+  - name: investment_transaction_value
+    label: Investment transaction value
+    datatype: Decimal
+    expression: {dialects: [{dialect: ANSI_SQL, expression: SUM(Investment_Txn.Amount)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value, Currency: single_value}
+    description: Sum of investment transaction amounts in one source batch, on one business date, in one currency. Not a holding value.
+    ai_context: {synonyms: [investment flow value, total investment transaction amount, 投资交易金额]}
+  - name: fx_transaction_value
+    label: FX transaction value
+    datatype: Decimal
+    expression: {dialects: [{dialect: ANSI_SQL, expression: SUM(Treasury_FX_Txn.Amount)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value, Currency: single_value}
+    description: Sum of treasury FX amounts in one source batch, on one business date, in one currency. No currency pair is held.
+    ai_context: {synonyms: [FX deal value, total FX amount, 外汇交易金额]}
+  - name: lc_transaction_value
+    label: LC transaction value
+    datatype: Decimal
+    expression: {dialects: [{dialect: ANSI_SQL, expression: SUM(Treasury_LC_Txn.Amount)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value, Currency: single_value}
+    description: Sum of letter of credit amounts in one source batch, on one business date, in one currency.
+    ai_context: {synonyms: [letter of credit value, total LC amount, 信用证交易金额]}
+  # reason: as above, for counts. COUNT DISTINCT because an event recurs across snapshots.
+  # risk: new definition ids; no existing SQL changes.
+  - name: credit_card_transaction_count
+    label: Credit card transaction count
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT CreditCard_Txn.TransactionID)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct credit card transaction IDs in one source batch on one business date.
+    ai_context: {synonyms: [number of card transactions, 信用卡交易笔数]}
+  - name: loan_transaction_count
+    label: Loan transaction count
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT Loan_Txn.TransactionID)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct loan transaction IDs in one source batch on one business date.
+    ai_context: {synonyms: [number of loan postings, 贷款交易笔数]}
+  - name: investment_transaction_count
+    label: Investment transaction count
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT Investment_Txn.TransactionID)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct investment transaction IDs in one source batch on one business date.
+    ai_context: {synonyms: [number of investment transactions, 投资交易笔数]}
+  - name: fx_transaction_count
+    label: FX transaction count
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT Treasury_FX_Txn.TransactionID)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct treasury FX transaction IDs in one source batch on one business date.
+    ai_context: {synonyms: [number of FX deals, 外汇交易笔数]}
+  - name: lc_transaction_count
+    label: LC transaction count
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT Treasury_LC_Txn.TransactionID)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct letter of credit transaction IDs in one source batch on one business date.
+    ai_context: {synonyms: [number of LC transactions, 信用证交易笔数]}
+  # reason: "how many accounts" has only the Active-filtered metric; the planner counts IDs ad hoc.
+  # risk: new definition id; no existing SQL changes.
+  - name: accounts_on_business_date
+    label: Accounts on business date
+    datatype: Integer
+    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT Accounts.AccountNumber)}]}
+    required_filters: {SourceBatch: single_value, BusinessDate: single_value}
+    description: Count of distinct accounts in one source batch on one business date, any status.
+    ai_context: {synonyms: [number of accounts, account count, 账户数, 账户数量]}
+
+# ============================ Part B: needs approval ============================
+# Each item changes an existing definition. None is applied without the user's word.
+approval_required:
+  - id: B1
+    status: applied 2026-11-26 (task T3.1c)
+    target: metrics customers_on_business_date, distinct_customers_in_period
+    change: allowed_dimensions gain CustomerSegment, RiskRating, BranchCode, CountryOfOperation
+    from: [CustomerType, IndustryCode]
+    to: [CustomerType, IndustryCode, CustomerSegment, RiskRating, BranchCode, CountryOfOperation]
+    reason: '"How many private banking customers" filters CustomerSegment, which the customer-count metrics do not allow today.'
+    risk: Changes the SQL the metric may produce (a new WHERE or GROUP BY column). The count expression is unchanged.
+  - id: B2
+    status: applied 2026-11-26 (task T3.1c; user confirmed the business fact on 26 November 2026)
+    target: metric large_casa_transaction_count
+    change: required_filters gain Currency single_value
+    reason: The threshold 50000 is "in the transaction currency" (metric description), so without one currency the count mixes 50000 JPY with 50000 USD.
+    risk: Changes results. A question without a currency must then name one or be grouped by currency.
+  - id: B3
+    status: applied 2026-11-26 (task T3.1c)
+    target: metric high_risk_customers
+    change: expression
+    from: COUNT(CASE WHEN Customers.RiskRating = 'High' THEN 1 END)
+    to: COUNT(DISTINCT CASE WHEN Customers.RiskRating = 'High' THEN Customers.CustomerID END)
+    reason: customers_on_business_date counts distinct IDs; this one counts rows, which repeats a customer if the date filter is dropped.
+    risk: Changes the SQL of an existing metric. Equal results under the required batch and date filters. No customer is High in the demo data (result 0).
+  - id: B4
+    status: applied 2026-11-26 (task T3.1c)
+    target: metrics reported_suspicious_transactions, reported_suspicious_transaction_value
+    change: description
+    from: '"Metric reported_suspicious_transactions." and "Metric reported_suspicious_transaction_value."'
+    to: Count (sum, in one original currency) of transactions stated on suspicious transaction report forms. A report states a suspicion, not a finding. Rows are not workbook transactions and hold no Customer ID.
+    reason: Both descriptions are placeholders; the pack gives every metric a business description.
+    risk: Description text feeds the planner. No SQL change.
+  - id: B5
+    status: applied 2026-11-26 (task T3.1c)
+    target: fields with a dimension block that are amounts
+    fields: [CASA_Txn.Amount, CreditCard_Txn.Amount, Loan_Txn.Amount, Investment_Txn.Amount, Treasury_FX_Txn.Amount,
+             Treasury_LC_Txn.Amount, STR_Transaction.AmountOriginal, STR_AccountEntity.AccBalAmount,
+             STR_AccountEntity.TotalAssetsUnderMgt, STR_AccountEntity.OutstandingLoans]
+    change: remove the dimension block
+    reason: In OSSIE a dimension block marks a field as groupable. All ten amount fields carry one; the overlay already gives them role measure. Grouping by an amount is never meant.
+    risk: Changes which fields the planner may group by. No metric SQL changes.
+  - id: B6
+    status: applied 2026-11-26 (task T3.1c)
+    target: overlay concept customer
+    change: remove synonym "counterparty"
+    reason: STR_Transaction.CounterpartyName is the counterparty on a report form. With this synonym a question about a counterparty resolves to Customer.
+    risk: Changes matching of an existing definition. No SQL change.
+  - id: B7
+    status: applied 2026-11-26 (task T3.1c)
+    target: field Customers.CustomerType
+    change: remove synonym "legal form"
+    reason: STR_AccountEntity.LegalEntityType carries the same synonym. Corporate or Individual is not a legal form.
+    risk: Changes matching of an existing definition. No SQL change.
+  - id: B8
+    status: applied 2026-11-26 (task T3.1c)
+    target: metric casa_transaction_count
+    change: remove synonyms "number of transactions", "transaction frequency"
+    reason: Generic words. With the per-kind count metrics of Part A, "number of loan transactions" would still resolve to CASA.
+    risk: Changes matching. Apply together with the new count metrics, not before.
+  - id: B9
+    status: applied 2026-11-26 (task T3.1c; user confirmed the business fact on 26 November 2026)
+    target: new metric casa_credit_turnover
+    change: new metric that reads DebitCredit CR as a credit
+    to: SUM(CASE WHEN CASA_Txn.DebitCredit = 'CR' THEN CASA_Txn.Amount END)
+    reason: Eight document clauses state "credit turnover" or "credits" (FIN-001 4.1, FIN-002 3.1, FIN-003 3.2, FIN-005 3.1 and 3.2, FIN-006 3.1 and 3.2, FIN-010 3.1). No metric can check them.
+    risk: Contradicts the existing DebitCredit description ("the model does not infer ... an inflow"). Needs the user to confirm that CR means credit in this source.

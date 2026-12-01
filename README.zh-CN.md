@@ -3,7 +3,7 @@
 # 面向非结构化数据的语义工作区
 
 语义工作区把文档、可填写表单和通话录音映射到一个给定且从不编辑的语义层上。
-它产出从段落到定义的证据链接、有锚点的概念目录，以及预定义表的行。
+它产出从段落到定义的证据链接、链接到语义层的新概念、写入给定本体旁边新 Ossie 文件的新实体和链接，以及预定义表的行。
 问答工作区读取这些输出，用 SQL 计算每个数字，并引用每个回答背后的段落。
 
 它以 AMP 的形式随附，运行在 Cloudera AI 上。
@@ -24,8 +24,8 @@ AI 助手和智能体现在处理企业数据。
 
 ## 论文
 
-**Mapping Unstructured Documents onto a Governed Semantic Layer: Evidence Links and an Anchored Concept Catalog.**
-工作草稿，2026 年 11 月 24 日。PDF：[`docs/paper/main.pdf`](docs/paper/main.pdf)。
+**Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer.**
+工作论文，2026 年 11 月 29 日。PDF：[`docs/paper/main.pdf`](docs/paper/main.pdf)。
 
 该算法让小型语言模型在检索到的定义中做选择。
 关系、值和实体键由代码决定。
@@ -41,9 +41,8 @@ AI 助手和智能体现在处理企业数据。
 ```bibtex
 @unpublished{semantic_workspace_2026,
   author = {Zhong, Qishuai},
-  title  = {Mapping Unstructured Documents onto a Governed Semantic Layer:
-            Evidence Links and an Anchored Concept Catalog},
-  note   = {Working paper, draft of 24 November 2026.},
+  title  = {Evidence Links: Grounding Enterprise Documents in a Governed Semantic Layer},
+  note   = {Working paper, 29 November 2026.},
   year   = {2026},
   url    = {https://github.com/FerdinandZhong/unstructured-semantic-workspace}
 }
@@ -58,7 +57,7 @@ AI 助手和智能体现在处理企业数据。
 | 输入 | 非结构化来源 | 文档、可填写 XFA 表单和音频，由 SHA-256 固定，每个带一个数据标签 |
 | 输入 | 访问策略和人工决定 | 账户、不可见来源、更正、批准、确认、发布版本 |
 | 输出 A | 证据链接 | 对每个段落：定义、关系（`states_value_of`、`is_about`、`none`）、值、单位、期间、实体键 |
-| 输出 B | 概念目录 | 通过由证据计数计算出的 SKOS 谓词链接到定义的业务概念；作为带版本的 Ossie 发布版本发布 |
+| 输出 B | 概念目录 | 通过由证据计数计算出的 SKOS 谓词链接到语义层的新业务概念，以及新的实体和链接；作为带版本的发布版本，写入给定本体旁边的新 Ossie 文件 |
 
 论文定义了两个输出，A 和 B。
 工作区还把写出表行作为一项系统功能，只在预览和确认之后写入。
@@ -71,11 +70,12 @@ AI 助手和智能体现在处理企业数据。
 构建时，管线 A 把段落链接到语义模型（输出 A）。
 管线 B 把这些证据归并为概念（输出 B）。
 由人批准并发布一个发布版本。
-提问时，规则优先的路由器把每个请求送到四个固定工具之一；只有当规则无法补全一条操作请求时才由模型协助。
+提问时，由一个代理循环自行选择工具，最多执行 30 步。UI 会实时显示每一步的动作日志。
+给定的语义模型和本体从不被修改。
 
 ![映射算法](docs/assets/algorithm.png)
 
-算法的十一个步骤中有四个调用语言模型。其余由代码完成。
+需要阅读判断的选择由小型语言模型完成，其余由代码完成。
 
 ## 工作区 UI
 
@@ -91,11 +91,15 @@ AI 助手和智能体现在处理企业数据。
 | Ask（提问） | 提问；解释术语；预览并确认表写入；列出连接 |
 | Entity 360（实体 360） | 每个实体一份只读报告：概况、持仓、证据、概念、比较。仅限金融服务 |
 
-提问会在运行时显示每个请求的各个阶段：路由、理解、计划、查询、读取、决定。
+提问运行一个最多 30 步的代理循环，并在运行时用实时日志显示每一步动作。
 回答包含事实、结论、最多四条引用和摘要，或者包含拒答及其原因。
 
 顶部栏的开关可在英文和简体中文之间切换 UI 语言。
 服务器保持英文。标识符、数字和掩码后的值从不翻译。
+
+## 用 Docker 运行
+
+独立镜像可在 Cloudera AI 之外运行工作区。见 [`deploy/docker/README.md`](deploy/docker/README.md)。
 
 ## 在 Cloudera AI 上部署为 AMP
 
@@ -157,7 +161,7 @@ STATE="$HOME/.semantic-workspace-state"
 
 | 材料 | 标签 | 许可和署名 |
 | --- | --- | --- |
-| 金融结构化数据：一个模拟银行工作簿，11 张表，2026 年 11 月 4 日至 6 日 | 合成 | 为本项目编写 |
+| 金融结构化数据：一个模拟银行工作簿，11 张表，2026 年 11 月 4 日至 6 日 | 合成 | 模拟数据，为本项目共享 |
 | 金融文档 `FIN-001` 至 `FIN-012`、关于虚构公司的负面媒体和报告文件 | 合成 | 为本项目编写 |
 | 根据一幅公开图表制作的评论文档 | 公开 | CC BY-SA 4.0，Wikimedia Commons |
 | 关于五个金融概念的 FIBO 定义 | 公开 | MIT，Enterprise Data Management Council |

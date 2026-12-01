@@ -104,6 +104,32 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | `V2_FIELD_PASSAGES` | on | `0` turns field passages off |
 | `V2_ASK_CATALOG` | `published` | Any other value stops answers from reading the published catalog |
 
+## Version profile
+
+The application and the `prepare_demo` job start with these switches, as the demo does.
+A project setting with the same name overrides them.
+Iceberg and Trino settings are not part of it.
+An empty project setting counts as unset; to turn a switch off, set it to `0`.
+
+| Switch | Value | What it turns on |
+| --- | --- | --- |
+| `V2_AMENDMENTS` | `1` | cuts numbered clauses into their own passages, and links a passage that amends a clause or changes a value to the definition it changes; the old value is kept with the role "earlier" and the link is flagged for review. Writes no file |
+| `V2_ASK_AGENT` | `1` | the Ask agent loop |
+| `V2_ASK_VERIFY` | `1` | checks each Ask answer: the conditions the question states against the plan, and whether the cited passages answer it; an unreadable check never passes |
+| `V2_CONCEPT_GATES` | `1` | new concepts wait as candidates and reach review only when they recur in documents, attach to a known entity and pass the vote; only approved ones are used |
+| `V2_DOC_CONCEPTS` | `1` | approved new concepts that have no definition become link targets, linked to the semantic layer |
+| `V2_FORM_FIELDS` | `1` | splits any form, in any language, into label-and-value passages |
+| `V2_FOUNDATION` | `1` | reads the given ontology and its model mapping, so links use the record identity and relationships they declare; without both files the pipelines run as before |
+| `V2_LINK_VERIFY` | `flag` | asks once more about a labelled field the model left without a link; a link found this way is flagged for review. Existing links are not rechecked |
+| `V2_ONTOLOGY` | `1` | builds new entities and links in new Ossie files beside the given ontology, for each catalog version, and releases them with the catalog |
+| `V2_PROSE_PASS` | `1` | asks again about values left unlinked in prose, and ignores numbers that are only clause references or part of a longer number |
+| `V2_RECORD_KEYS` | `1` | matches order, purchase order and account numbers written in a passage to the table row that holds them |
+| `V2_TURN_PASSAGES` | `1` | passages split by speaker turn |
+| `V2_ZH_LINKING` | `1` | Chinese-aware linking: normalised dates and numbers, an English gloss for retrieval, and Chinese entity words |
+| `V2_ZH_SOURCES` | `1` | adds the Chinese manufacturing contracts to the sources |
+| `V2_DECISION_MODEL` | `mistral-medium-latest` | the model that decides links |
+| `V2_SHORTLIST_MODEL` | `mistral-medium-latest` | the model that shortlists candidates |
+
 ## Proxy host setting
 
 The server accepts same-origin requests only.

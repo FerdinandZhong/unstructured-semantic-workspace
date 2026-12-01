@@ -253,7 +253,7 @@ def test_a_value_not_copied_from_its_clause_is_rejected(answer_pg):
     chat = Script([plan(evidence=[need], answer="text")], [invented, invented])
     result = run(answer_pg, MFG, "How long does the warranty last from acceptance?", chat, docs)
     assert result["status"] == "refused" and not result["citations"] and result["conclusion"] is None
-    assert len(chat.calls) == 3 and "not copied exactly" in result["reason"]
+    assert len(chat.calls) == 3 and result["reason"] == ap.NOT_READ and "not copied exactly" in result["plannerError"]   # 25 Nov: plain words on the card, detail for a reviewer
     good = Script([plan(evidence=[need], answer="text")], [{"found": [{"need": 1, "clause": 1, "value": "24 months"}],
                                                             "supporting": [], "summary": "It lasts 36 months."}])
     result = run(answer_pg, MFG, "How long does the warranty last from acceptance?", good, docs)
@@ -354,3 +354,14 @@ def test_a_document_reference_no_table_holds_does_not_scope_the_data(answer_pg):
                   [{"found": [{"need": 1, "clause": 1, "value": "SGD 1,250.00"}], "supporting": [], "summary": ""}])
     result = run(answer_pg, FIN, "What total amount does report SYN-TEST-0042 state?", chat, docs)
     assert result["status"] == "answered" and not result["facts"] and result["conclusion"] == "SGD 1,250.00"
+
+
+def test_a_document_key_comes_only_from_a_source_registered_in_the_workspace(answer_pg):
+    """T1, decision 8: a chunk of the passage index whose source is not registered offers no key."""
+    ws = load_workspace(FIN)
+    ws = {**ws, "sources": [*ws["sources"], {"id": "known", "title": "known", "kind": "synthetic-document"}]}
+    docs = Index({"known": "Report RPT-55120 is about Customer number CUST00008.",
+                  "orphan": "Report RPT-55120 is about Customer number CUST00010."})
+    ctx = ap._Ctx("What does report RPT-55120 say?", ws, ADMIN(FIN), answer_pg, docs, None, EntityKeys(ws), None, None, None)
+    values = {k["value"] for k in ap._document_keys(ctx, "What does report RPT-55120 say?")}
+    assert "CUST00008" in values and "CUST00010" not in values, values

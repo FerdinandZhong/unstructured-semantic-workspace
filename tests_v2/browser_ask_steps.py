@@ -1,0 +1,113 @@
+"""Mocked browser check of the live Ask progress (plan 2026-11-28-v2-ask-progress-steps, PS-7): the step rail, the
+"step N of 30" count and the line under the running step, in English and Chinese, at 1440, 980 and 390 px. A question
+the older path answers alone (no agent steps) shows no rail. Every /api/ask and progress reply is a test double.
+Run with miniconda python3 (Playwright): `python3 tests_v2/browser_ask_steps.py`. Screenshots go to $V2_SHOTS."""
+import json
+import os
+import tempfile
+
+from playwright.sync_api import expect, sync_playwright
+
+from browser_ask import DS, ROOT, step  # noqa: F401
+from browser_form_rows import free_port
+
+SHOTS = os.environ.get("V2_SHOTS", tempfile.gettempdir())
+STEPS = [step("route", "Route", ms=0), step("understand", "Understand the question", ms=4200, start=1),
+         step("plan", "Plan", ms=9100, start=4300), step("query", "Query the data", "waiting"),
+         step("read", "Read the documents", "running", start=13400), step("decide", "Check and decide", "waiting")]
+RECENT = [{"tool": "find_concepts", "words": "warranty period", "document": None, "count": 1, "state": "done"},
+          {"tool": "search_passages", "words": "warranty period " + "of the long supply agreement " * 3, "document": "Supply agreement",
+           "count": 8, "state": "done"},
+          {"tool": "search_passages", "words": "warranty period", "document": None, "count": None, "state": "running"}]
+NOWORDS = [{"tool": "find_concepts", "words": None, "document": None, "count": 2, "state": "done"},
+           {"tool": "search_passages", "words": None, "document": None, "count": 1, "state": "done"},
+           {"tool": "values_of", "words": None, "document": None, "count": None, "state": "running"}]
+FALLBACK = {"steps": STEPS, "done": False, "toolCalls": 3, "maxSteps": 30, "lastStep": "values_of", "recent": NOWORDS, "earlier": 0}
+AGENT = {"steps": STEPS, "done": False, "toolCalls": 7, "maxSteps": 30, "lastStep": "search_passages", "recent": RECENT, "earlier": 4}
+OLDER = {"steps": STEPS, "done": False}
+
+
+def run(base, width, lang, live, name, lines=None):
+    errors, held = [], []
+    with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        if lang == "zh":
+            page.add_init_script("try { localStorage.setItem('v2.lang', 'zh-CN'); } catch (e) {}")
+        page.route("**/api/ask", lambda route: held.append(route))                    # held: the question stays running
+        page.route("**/api/ask/progress?*", lambda route: route.fulfill(json=live))
+        page.goto(base + f"#{DS}/ask")
+        page.reload()
+        box = page.locator("textarea, input[type=text]").last
+        box.fill("name of the customers, who was reported by the Casino operator")
+        box.press("Enter")
+        pending = page.locator("[data-pending-turn]")
+        expect(pending.locator('[data-step="read"]')).to_have_attribute("data-state", "running", timeout=10000)
+        if lines:                                     # actions without words read without them (never "null")
+            log = pending.locator("[data-action]")
+            for i, text in enumerate(lines[lang == "zh"]):
+                expect(log.nth(i)).to_have_text(text)
+            assert pending.locator("[data-earlier]").count() == 0
+        elif "toolCalls" in live:
+            expect(pending.locator("[data-step-rail] i")).to_have_count(30)
+            expect(pending.locator("[data-step-rail] i.on")).to_have_count(7)
+            expect(pending.locator("[data-step-rail] i.now")).to_have_count(1)
+            expect(pending.locator("[data-step-count]")).to_have_text(
+                "第 7 步，共 30 步" if lang == "zh" else "step 7 of 30")
+            log = pending.locator('[data-step="read"] [data-action]')          # PS-15: three lines, the newest running
+            expect(log).to_have_count(3)
+            zh = lang == "zh"
+            expect(log.nth(0)).to_have_text("⎿已在语义层中查找“warranty period” · 1 个术语" if zh else '⎿Looked up "warranty period" in the semantic layer · 1 term')
+            expect(log.nth(2)).to_have_text("⎿正在文档中搜索“warranty period”…" if zh else '⎿Searching the documents for "warranty period"…')
+            expect(log.nth(2)).to_have_attribute("data-state", "running")
+            expect(pending.locator("[data-earlier]")).to_have_text("另有 4 项操作在前" if zh else "+4 earlier")
+            expect(log.nth(1).locator(".pf-ist-count")).to_have_text(" · 8 个段落" if zh else " · 8 passages")
+            expect(log.nth(1).locator(".pf-ist-count")).to_be_in_viewport()      # the count is never the part that is cut
+            expect(log.nth(1)).to_contain_text("已在 Supply agreement 中搜索" if zh else "Searched Supply agreement for")
+            for i in range(3):                                                  # each line keeps to one line
+                height = log.nth(i).evaluate("e => e.getBoundingClientRect().height")
+                assert height < 24, f"line {i} wraps ({height}px)"
+            assert pending.locator("[data-step-now]").count() == 0
+        else:
+            expect(pending.locator("[data-step-rail]")).to_have_count(0)
+            expect(pending.locator("[data-action-log]")).to_have_count(0)
+        scroll = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert scroll <= 0, f"horizontal scroll {scroll}px at {width}"
+        pending.screenshot(path=os.path.join(SHOTS, f"ask-{'log' if name == 'agent' else 'steps'}-{name}-{lang}-{width}.png"))
+        for route in held:                            # the held request ends before the browser closes
+            route.abort()
+        assert not errors, errors
+    print(f"Live steps ({name}, {lang}) passed at {width}px.")
+
+
+if __name__ == "__main__":
+    import shutil
+    import subprocess
+    import time
+    import urllib.request
+    port, state = free_port(), tempfile.mkdtemp(prefix="v2-ask-steps-")
+    env = {k: v for k, v in os.environ.items() if k not in ("MISTRAL_API_KEY", "V2_ICEBERG_SETTINGS_DIR", "CDE_TOKEN")}
+    assert env.get("V2_PG_BIN"), "set V2_PG_BIN to the PostgreSQL bin folder"
+    process = subprocess.Popen([str(ROOT / ".venv-v2/bin/python"), "-B", "-m", "semantic_pipeline_v2.workspace_server",
+                                "--port", str(port), "--state-dir", state + "/state"],
+                               cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        url = f"http://127.0.0.1:{port}/"
+        for _ in range(60):
+            try:
+                urllib.request.urlopen(url + "pipeline.js", timeout=2)
+                break
+            except OSError:
+                time.sleep(1)
+        for width in (1440, 980, 390):
+            for lang in ("en", "zh"):
+                run(url, width, lang, AGENT, "agent")
+        run(url, 1440, "en", OLDER, "older")
+        run(url, 390, "en", FALLBACK, "nowords", (["⎿Looked up terms in the semantic layer · 2 terms", "⎿Searched the documents · 1 passage",
+                                                   "⎿Reading the values of a field…"], ["⎿已在语义层中查找术语 · 2 个术语", "⎿已搜索文档 · 1 个段落", "⎿正在读取字段的取值…"]))
+        run(url, 390, "zh", FALLBACK, "nowords", (["⎿Looked up terms in the semantic layer · 2 terms", "⎿Searched the documents · 1 passage",
+                                                   "⎿Reading the values of a field…"], ["⎿已在语义层中查找术语 · 2 个术语", "⎿已搜索文档 · 1 个段落", "⎿正在读取字段的取值…"]))
+    finally:
+        process.terminate()
+        process.wait(timeout=60)
+        shutil.rmtree(state, ignore_errors=True)

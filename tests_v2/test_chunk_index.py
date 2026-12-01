@@ -62,6 +62,21 @@ def test_auto_strategy_follows_v1_rule_for_transcripts():
     assert {c["strategy"] for c in got} == {"separator"}
 
 
+def test_repeated_text_on_later_pages_gets_its_own_id():
+    """Public FDA 483 (27 November 2026): the page header repeats on each page, so two passages had one chunk id and
+    "Confirm and add" failed on the unique link index. The first passage keeps its id; a repeat gets its own."""
+    units = [{"text": "## Row 4: FIRM NAME Tools For Surgery, LLC", "element": "text", "page": p} for p in (0, 1)]
+    units.insert(1, {"text": "FIRM NAME: Tools For Surgery, LLC", "element": "field", "page": 0})
+    units.append({"text": "FIRM NAME: Tools For Surgery, LLC", "element": "field", "page": 1})
+    config = v1.ChunkConfig()
+    chunks = chunk_index.chunk_units(units, config, document_id="d", name="f", kind="document")
+    heads = [c for c in chunks if c["text"].startswith("## Row 4")]
+    assert len(heads) == 2 and len({c["id"] for c in chunks}) == len(chunks)
+    text, spans = v1.assemble(units[:1])
+    assert heads[0]["id"] == v1.chunks_for({"id": "d", "name": "f", "kind": "document", "text": text, "spans": spans},
+                                           config)[0]["id"]
+
+
 # T6
 def test_empty_document_has_no_chunk():
     assert chunk_index.chunk_units([], v1.ChunkConfig(), document_id="d", name="f", kind="document") == []
@@ -279,3 +294,67 @@ def test_failed_add_leaves_previous_rows_readable(tmp_path, monkeypatch):
         ingest(index, REV2)
     monkeypatch.undo()
     assert index.read("ds", "ds:source:s1") == before
+
+
+# ---------------------------------------------------------------- T2.4: one passage per numbered clause (V2_ZH_LINKING)
+
+ZH_CONTRACT = "\n\n".join(["## 九、付款", "买方应在收货后三十日内付清全部货款。", "## 十、检验", "买方应在收货后七日内完成检验。",
+                           "## 十一、违约", "任何一方违约应赔偿对方损失。", "## 十二、质量保证期", "质量保证期为12个月，自验收合格之日起计算。"])
+
+
+def _zh_passages(monkeypatch, on):
+    from multimedia_rag.chunking import ChunkConfig
+    from semantic_pipeline_v2.chunk_index import chunk_units, units_from_pages
+    monkeypatch.delenv("V2_ZH_PARTS", raising=False)
+    monkeypatch.setenv("V2_ZH_LINKING", "1" if on else "0")
+    units = units_from_pages([{"index": 0, "markdown": ZH_CONTRACT}])
+    return [c["text"] for c in chunk_units(units, ChunkConfig(), document_id="d", name="n", kind="document")]
+
+
+def test_t24_each_numbered_chinese_clause_is_its_own_passage(monkeypatch):
+    got = _zh_passages(monkeypatch, True)
+    assert len(got) == 4 and got[3].startswith("## 十二、质量保证期") and "质量保证期为12个月" in got[3]
+    assert all(p.count("## ") == 1 for p in got)
+
+
+def test_t24_without_the_chinese_switch_the_passages_are_unchanged(monkeypatch):
+    got = _zh_passages(monkeypatch, False)
+    assert len(got) == 1 and got[0].count("## ") == 4
+
+
+def test_t24_clauses_after_label_lines_are_split_too(monkeypatch):
+    from multimedia_rag.chunking import ChunkConfig
+    from semantic_pipeline_v2.chunk_index import chunk_units, units_from_pages
+    monkeypatch.delenv("V2_ZH_PARTS", raising=False)
+    monkeypatch.setenv("V2_ZH_LINKING", "1")
+    head = "\n".join(f"名称{n}: 样例{n}" for n in range(4))   # a label-and-value block: its other lines stay prose units
+    units = units_from_pages([{"index": 0, "markdown": head + "\n" + ZH_CONTRACT}])
+    got = [c["text"] for c in chunk_units(units, ChunkConfig(), document_id="d", name="n", kind="document")]
+    assert sum("## " in p for p in got) == 4 and all(p.count("## ") <= 1 for p in got)
+
+
+# ---- OF-45 review fix 2: a table cell is marked through chunk_strategy; nothing else of a passage changes
+
+MARK_PAGE = [{"index": 0, "markdown": "# 合同\n\n买受人：甲公司\n出卖人：乙公司\n签订日期：2024年9月29日\n\n## 一、标的物\n\n"
+              "| 序号 | 名称 | 规格型号 | 数量 |\n| --- | --- | --- | --- |\n| 1 | 甲 | BK-1 | 2 |\n\n"
+              "买方：丙公司\n卖方：丁公司\n签订地点：示例市\n"}]
+
+
+def _cut(units):
+    return chunk_index.chunk_units(units, v1.ChunkConfig(), document_id="d", name="n", kind="pdf")
+
+
+def test_table_cells_say_table_cell_and_nothing_else_changes(monkeypatch):
+    monkeypatch.setenv("V2_ZH_LINKING", "1")
+    units = chunk_index.units_from_pages(MARK_PAGE)
+    after = _cut(units)
+    before = _cut([{k: v for k, v in u.items() if k != "cell"} for u in units])   # the units as cut before the mark
+    same = ("id", "text", "element_kind", "start", "end", "order", "page")
+    assert [{k: c[k] for k in same} for c in after] == [{k: c[k] for k in same} for c in before]
+    assert chunk_index.assemble(units)[0] == chunk_index.assemble(
+        [{k: v for k, v in u.items() if k != "cell"} for u in units])[0]                # same text, same content hash
+    marked = {c["text"]: c["strategy"] for c in after}
+    assert marked["名称: 甲"] == marked["规格型号: BK-1"] == marked["数量: 2"] == "table_cell"
+    assert marked["买受人: 甲公司"] == marked["买方: 丙公司"] == "whole_field"                    # form fields keep theirs
+    assert {c["strategy"] for c in after if c["element_kind"] != "field"} <= {"markdown", "whole_text", "whole_table"}
+    assert [c["strategy"] for c in before if c["text"] == "名称: 甲"] == ["whole_field"]

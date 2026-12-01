@@ -1,8 +1,8 @@
 # Architecture
 
 The system has two phases.
-At build time it turns sources into evidence links, a concept catalog and a published release.
-At question time a small harness routes each request to one fixed tool.
+At build time it turns sources into evidence links, a concept catalog with ontology additions (new entities and links) and a published release.
+At question time a small harness routes each request to one tool. The answer tool tries a single-plan path first and falls back to an agent loop.
 Both phases run in one Python server process with a private PostgreSQL and a local vector index.
 
 ![Overview: build time, question time and one question](assets/overview.png)
@@ -20,7 +20,7 @@ flowchart LR
   A --> OA[(Output A<br/>evidence links)]
   OA --> B[Pipeline B<br/>anchor, induce, merge, vote]
   G --> B
-  B --> OB[(Output B<br/>concept catalog)]
+  B --> OB[(Output B<br/>concept catalog and<br/>new entities and links)]
   OB --> H{{Person<br/>approve, correct, reject}}
   H --> R[(Release<br/>Ossie export)]
   P --> T[Template links<br/>form fields]
@@ -33,7 +33,7 @@ flowchart LR
 4. A person reviews the links and concepts and publishes a release. See [Review and release](review-and-release.md).
 5. For declared form templates, code fills table rows. See [Table rows](output-c.md).
 
-Four of the eleven algorithm steps call a language model. Code does the rest.
+A language model makes the choices that need reading. Code checks every answer and does the rest.
 
 ## Question time
 
@@ -47,11 +47,13 @@ flowchart LR
   AN --> G1[Gate] --> O[Offer] --> PL[Plan<br/>model call 1] --> BI[Bind] --> F[Facts<br/>guarded SQL]
   F --> RD[Read<br/>model call 2] --> D[Decide<br/>code]
   D --> REP[Reply: status, facts,<br/>citations, conclusion]
+  AN -.->|no final answer| LP[Agent loop<br/>at most 30 steps]
+  LP -.-> REP
 ```
 
 The router is code first; a model helps only with a request to act that the rules do not complete, and code checks its reply.
 It names a tool. It never writes.
-The answer path makes one or two model calls.
+The single-plan path makes one or two model calls. When it gives no final answer, an agent loop of at most 30 read-only tool steps runs within the same time limit.
 Code computes every number and selects the citations.
 See [Ask](ask.md).
 

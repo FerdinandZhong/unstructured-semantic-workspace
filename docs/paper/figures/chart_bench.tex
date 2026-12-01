@@ -1,0 +1,32 @@
+% E3. Held-out part of the accuracy benchmark, means of 5 live runs. Source: Table tab:bench (held-out rows 1 and 4).
+\begin{tikzpicture}
+\begin{axis}[evchart, name=rates, width=0.41\textwidth, height=3.9cm, bar width=9pt,
+  ymin=0, ymax=1.05, ytick={0,0.25,0.5,0.75,1}, ylabel={Score},
+  title={(a) Precision, recall, F1}, title style={font=\scriptsize\bfseries},
+  symbolic x coords={P,R,F1}, xtick=data, enlarge x limits=0.25,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny},
+  every node near coord/.append style={/pgf/number format/precision=3},
+  legend to name=benchlegend, legend columns=2]
+\addplot[barBase] coordinates {(P,0.752) (R,0.566) (F1,0.646)};
+\addplot[barMeth] coordinates {(P,0.830) (R,0.470) (F1,0.600)};
+\legend{Baseline (two-step{,} small model), Medium model and check per link}
+\end{axis}
+\begin{axis}[evchart, name=counts, at={(rates.east)}, anchor=west, xshift=1.1cm, width=0.38\textwidth, height=3.9cm, bar width=9pt,
+  ymin=0, ymax=75, ylabel={Links per run},
+  title={(b) Links per run}, title style={font=\scriptsize\bfseries},
+  symbolic x coords={Right,Wrong,False}, xtick=data, enlarge x limits=0.25,
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny,/pgf/number format/precision=1}]
+\addplot[barBase] coordinates {(Right,60.0) (Wrong,19.8) (False,8.0)};
+\addplot[barMeth] coordinates {(Right,49.8) (Wrong,10.2) (False,2.0)};
+\end{axis}
+\begin{axis}[evchart, at={(counts.east)}, anchor=west, xshift=1.5cm, width=0.25\textwidth, height=3.9cm, bar width=9pt,
+  ymin=0, ymax=110, ytick={0,25,50,75,100}, ylabel={\% of links},
+  title={(c) Stability}, title style={font=\scriptsize\bfseries},
+  symbolic x coords={Stable}, xtick=data, xticklabels={In all 5 runs}, enlarge x limits=0.6,
+  nodes near coords={\pgfmathprintnumber[fixed,precision=0]{\pgfplotspointmeta}\%},
+  every node near coord/.append style={rotate=90,anchor=west,font=\tiny}]
+\addplot[barBase] coordinates {(Stable,61)};
+\addplot[barMeth] coordinates {(Stable,90)};
+\end{axis}
+\node[anchor=south] at ([yshift=0.1cm]current bounding box.north) {\pgfplotslegendfromname{benchlegend}};
+\end{tikzpicture}

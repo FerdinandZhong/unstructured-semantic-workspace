@@ -35,17 +35,23 @@ def link_corrections(corrections, chunk_source, visible):
     link: the patches merged in revision order, the last actor and revision. `corrections` is `CatalogCorrections.latest`."""
     rows = []
     for (kind, key), items in sorted(corrections.items()):
-        chunk, definition = json.loads(key) if kind == "evidence_link" else (None, None)
+        if kind == "evidence_link":   # a release carries no identity decision
+            items = [r for r in items if "identityApproved" not in r["patch"]]
+            if not items:
+                continue
+        chunk, definition, *group = json.loads(key) if kind == "evidence_link" else (None, None)
         if chunk in chunk_source and visible(chunk_source[chunk][0]):
             rows.append({"chunkId": chunk, "sourceId": chunk_source[chunk][0], "definitionId": definition or None,
+                         **({"recordGroup": group[0]} if group else {}),
                          "patch": {k: v for r in items for k, v in r["patch"].items()},
                          "actor": items[-1]["actor"], "revision": items[-1]["revision"]})
     return rows
 
 
-def build_release(dataset, base_text, catalog_version, concepts, chunk_source, corrections, link_rows=()):
+def build_release(dataset, base_text, catalog_version, concepts, chunk_source, corrections, link_rows=(), ontology=None):
     """`concepts` are scoped and corrected catalog records; `chunk_source` {chunk id: (source id, revision)};
-    `corrections` {anchor: mapping correction receipt} of readable sources, `link_rows` from `link_corrections`. Returns the release; `errors` blocks confirm."""
+    `corrections` {anchor: mapping correction receipt} of readable sources, `link_rows` from `link_corrections`. Returns the release; `errors` blocks confirm.
+    `ontology`: the stored ontology of the same catalog version (V2_ONTOLOGY), released with it; None releases as before."""
     shown = []
     for c in concepts:
         if c["status"] in ("candidate", "rejected") or c.get("origin") == "structured":
@@ -82,6 +88,9 @@ def build_release(dataset, base_text, catalog_version, concepts, chunk_source, c
         data["evidence_link_corrections"] = link_rows
         data["release"] = {"format": 1, "dataset": dataset, "modelSha256": model_sha, "catalogVersion": catalog_version,
                            "counts": counts}
+        if ontology:   # its own version, the catalog version it was built with, and a fingerprint
+            data["ontology"] = {"version": (ontology.get("ontology") or {}).get("version"), "catalogVersion": catalog_version,
+                                "sha256": sha256(json.dumps(ontology, sort_keys=True).encode()).hexdigest(), **ontology}
         cc._concept_extension(model)["data"] = json.dumps(data, sort_keys=True)
         text = cc._enrich().render(model)
         errors += cc._enrich().lint(model)
@@ -105,13 +114,24 @@ def diff(previous_text, release_text):
         _, data = _data(text)
         return {c["id"]: c for c in data["concepts"] if c.get("origin") in ("document", "both")}, \
             {r["anchor"]: r for r in data.get("mapping_corrections", [])}, \
-            {f'{r["chunkId"]} | {r["definitionId"] or ""}': r for r in data.get("evidence_link_corrections", [])}
+            {f'{r["chunkId"]} | {r["definitionId"] or ""}' + (f' | {r["recordGroup"]}' if r.get("recordGroup") else ""): r
+             for r in data.get("evidence_link_corrections", [])}   # one key per record of a field in a passage
 
     def compare(old, new):
         return {"added": sorted(set(new) - set(old)), "removed": sorted(set(old) - set(new)),
                 "changed": sorted(k for k in set(old) & set(new) if old[k] != new[k])}
     (old_c, old_m, old_l), (new_c, new_m, new_l) = parts(previous_text), parts(release_text)
     return {"concepts": compare(old_c, new_c), "corrections": compare(old_m, new_m), "evidenceLinks": compare(old_l, new_l)}
+
+
+def released_ontology(releases, dataset, version=None):
+    """The ontology a release carries (the latest release by default) with its `release` number, or None when the
+    release has none or the dataset has no release. What Ask reads: an earlier release keeps its own ontology."""
+    history = releases.history(dataset)
+    number = history[0]["version"] if history and version is None else version
+    text = releases.document(dataset, number) if history and number is not None else None
+    found = _data(text)[1].get("ontology") if text else None
+    return {**found, "release": int(number)} if found else None
 
 
 class Releases:

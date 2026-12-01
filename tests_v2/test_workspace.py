@@ -253,6 +253,8 @@ def test_manufacturing_row_counts_and_finance_filled_from_documents(tmp_path):
     # a CSV folder with matching headers counts rows; a bad header or a missing file stays unavailable
     columns = {}
     for field in absent["fields"]:
+        if field.get("derived"):    # T3.1c: SalesChannel is computed, not a CSV column
+            continue
         table, column = field["name"].split("/", 1)
         columns.setdefault(table, []).append(column)
     for name, header in columns.items():

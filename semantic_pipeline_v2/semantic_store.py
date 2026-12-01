@@ -140,6 +140,14 @@ _DDL = """
         created_at      timestamptz NOT NULL DEFAULT now(),
         PRIMARY KEY (concept_id, dataset, catalog_version)
     );
+    -- 2026-11-26 (A7): the ontology a catalog version was built with (V2_ONTOLOGY); add only, one per version
+    CREATE TABLE IF NOT EXISTS v2_catalog_ontology (
+        dataset         text NOT NULL,
+        catalog_version text NOT NULL,
+        document        jsonb NOT NULL,
+        created_at      timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (dataset, catalog_version)
+    );
     CREATE TABLE IF NOT EXISTS v2_entity_link (
         link_id    bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         dataset    text   NOT NULL,
@@ -343,6 +351,20 @@ class SemanticStore:
             "BEGIN;\nINSERT INTO v2_catalog_concept (concept_id, dataset, catalog_version, label, origin, status, "
             "record) VALUES\n" + rows + "\nON CONFLICT DO NOTHING;\nCOMMIT;")
         return len(concepts)
+
+    def write_ontology(self, dataset: str, version: str, ontology: dict, replace: bool = False) -> None:
+        """Store the ontology of one catalog version: the accepted one (ontology, model mapping, evidence mapping), or
+        what a build without one says ({status, errors, reason}). Add only, unless `replace`: a catalog built again from
+        the same documents has the same version, and approvals made since change what the ontology adds."""
+        self.db.sql("INSERT INTO v2_catalog_ontology (dataset, catalog_version, document) VALUES "
+                    f"({_lit(dataset)}, {_lit(version)}, {_jsonb(ontology)}) ON CONFLICT "
+                    + ("(dataset, catalog_version) DO UPDATE SET document = EXCLUDED.document, created_at = now();"
+                       if replace else "DO NOTHING;"))
+
+    def read_ontology(self, dataset: str, version: str):
+        out = self.db.sql("SELECT document FROM v2_catalog_ontology WHERE dataset = :'dataset' AND catalog_version = :'version';",
+                          dataset=dataset, version=version or "")
+        return json.loads(out) if out else None
 
     def latest_catalog_version(self, dataset: str):
         out = self.db.sql("SELECT catalog_version FROM v2_catalog_concept WHERE dataset = :'dataset' "

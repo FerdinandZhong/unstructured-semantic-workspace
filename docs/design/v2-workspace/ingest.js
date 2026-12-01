@@ -185,7 +185,12 @@ function renderFileLibrary() {
       <thead><tr><th scope="col">${t('Name')}</th><th scope="col">${t('Kind')}</th><th scope="col">${t('Data')}</th><th scope="col">${t('State')}</th><th scope="col">${t('Result')}</th></tr></thead>
       <tbody>${rows}</tbody>
     </table></div>
-    <p class="empty file-library-empty" id="file-list-empty" hidden></p></div>
+    <p class="empty file-library-empty" id="file-list-empty" hidden></p>
+    <nav class="file-pager" id="file-pager" aria-label="${html(t('File pages'))}" hidden>
+      <button type="button" class="file-page-step" data-file-page="-1" aria-label="${html(t('Previous page'))}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg></button>
+      <span id="file-page-text" role="status"></span>
+      <button type="button" class="file-page-step" data-file-page="1" aria-label="${html(t('Next page'))}"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
+    </nav></div>
     ${readOnly() ? '' : `<aside class="file-library-upload" aria-labelledby="upload-title">
       <h2 id="upload-title">${t('Add files')}</h2>
       <input id="workspace-file" type="file" multiple class="visually-hidden" aria-label="${html(t('Add files'))}">
@@ -193,6 +198,7 @@ function renderFileLibrary() {
         <span class="upload-arrow" aria-hidden="true">↑</span><strong>${t('Choose files or drop them here')}</strong>
         <span>${t('PDF, documents, images, text, audio and video. Excel opens in Structured data.')}</span>
       </label>
+      <p class="helper">${t('When you process a file, its content is sent to the configured model provider.')}</p>
     </aside>`}
     </div>
   </section>`;
@@ -256,9 +262,12 @@ function canRunOcr(source, info) {
     info.bytes <= 12 * 1024 * 1024;
 }
 
+// Audio added here is sent by the server's upload check: MP3, M4A, WAV or OGG up to 12 MiB (the upload limit).
+const uploadAudio = ['audio/mpeg','audio/mp4','audio/wav','audio/ogg'];
 function canTranscribe(source, info) {
-  return localRuntime && !readOnly() && ocrConnector.transcription?.available && !source?.file &&
-    info?.status === 'available' && /^(audio|video)\//.test(info.mimeType || '') && info.bytes <= 25 * 1024 * 1024;
+  return localRuntime && !readOnly() && ocrConnector.transcription?.available && info?.status === 'available' &&
+    (source?.file ? uploadAudio.includes(info.mimeType) && info.bytes <= 12 * 1024 * 1024
+      : /^(audio|video)\//.test(info.mimeType || '') && info.bytes <= 25 * 1024 * 1024);
 }
 
 function canReadForm(source, info) {
@@ -634,7 +643,7 @@ function speakerTurns(observations) {
 
 function renderExtraction(result, evidence, title, note = '') {
   const fields = uniqueFields(result.fields);
-  let document = speakerTurns(evidence?.observations) || renderResultDocument(result);
+  let document = speakerTurns((evidence || result.evidence)?.observations) || renderResultDocument(result);   // an upload: its own transcript
   if (!document) {
     const passages = evidence?.passages || [];
     if (passages.length) {
@@ -671,6 +680,8 @@ function renderOcrResult(result) {
     result.evidenceStatus === 'ephemeral' ? `<p class="helper">${t('Available in this browser tab.')}</p>` : '',
     result.evidenceError ? `<p class="note workspace-error" role="alert">${html(V2I18n.server(result.evidenceError))}</p>` : ''
   ].join('');
+  // An upload is linked by Pipeline A on its own page (knowledge/upload); the old mapper result is not shown.
+  if (result.uploadId) return `<div class="next-step"><p>${html(t('Next: link the passages of this file to the model.'))}</p>${link(t('Link to the model'), hash('knowledge', 'upload/' + encodeURIComponent(result.uploadId)), 'primary')}</div>` + renderExtraction(result, null, title, notes);
   return renderExtraction(result, result.evidence, title, notes);
 }
 
@@ -740,33 +751,43 @@ function renderInspector(source, info) {
   const liveMedia = canTranscribe(source, info);
   const localForm = canReadForm(source, info);
   const pinnedText = canReadPinnedText(source, info);
-  const processor = type === 'text' ? t('Local text reader') : media ? (liveMedia ? ocrConnector.transcription.model || 'Mistral transcription' : t('Transcription connector unavailable'))
+  // Media added here that the connector cannot take, and why: a video, an audio format other than MP3/M4A/WAV/OGG, or over 12 MiB.
+  const refused = media && source?.file && ocrConnector.transcription?.available && !liveMedia
+    ? type === 'video' ? 'video' : uploadAudio.includes(info?.mimeType) ? 'size' : 'format' : '';
+  const processor = type === 'text' ? t('Local text reader') : media ? (liveMedia ? ocrConnector.transcription.model || 'Mistral transcription'
+      : refused ? t({video:'Not available for a file added here', format:'Not available for this audio format', size:'Not available: larger than 12 MiB'}[refused])
+      : t('Transcription connector unavailable'))
     : liveOcr ? ocrConnector.model || 'Mistral OCR' : t('OCR connector unavailable');
-  const disclaimer = liveMedia ? t('Running transcription sends this audio to Mistral. Audio and video files are limited to 25 MiB.')
+  const disclaimer = liveMedia && source.file ? t('Transcribing sends this file to the configured model provider. Audio added here: MP3, M4A, WAV or OGG, up to 12 MiB.')
+    : liveMedia ? t('Running transcription sends this audio to Mistral. Audio and video files are limited to 25 MiB.')
     : type === 'text' ? (pinnedText ? t('Read the text and map its relevant passages using Mistral.') : t('Read the selected text file in this browser.'))
+    : liveOcr && source.file ? t('Running OCR: this file is sent to the configured model provider.')
     : liveOcr ? t('Running OCR sends this original and the displayed request options to Mistral.')
     : ocrConnector.available && ['pdf','image'].includes(type) ? t('OCR accepts PDF, PNG or JPEG files up to 12 MiB.')
+    : refused ? t({video:'Video added here cannot be transcribed. Add its audio as an MP3, M4A, WAV or OGG file.',
+      format:'Audio added here can be transcribed as MP3, M4A, WAV or OGG. This format can be played but not processed.',
+      size:'This file is larger than 12 MiB, the limit for audio added here. It can be played but not processed.'}[refused])
     : t('Processing requires a connected provider. You can inspect a request without sending it.');
   const prompt = setting ? `<label class="field ingest-prompt">${t('Extraction instructions')} <span class="small muted">${t('Optional · Up to 2,000 characters')}</span>
       <textarea data-setting="prompt" maxlength="${promptLimit}" rows="3"${readOnly() ? ' readonly' : ''}>${html(setting.prompt)}</textarea>
     </label>` : '';
   // One disclosure holds every per-file processing setting. Defaults apply while it stays closed.
   const options = body => `<details class="ingest-options" data-ingest-options${setting?.optionsOpen ? ' open' : ''}><summary>${t('Processing settings')}</summary>${body}</details>`;
-  const settings = (setting?.running ? ingestProgress(setting, localForm ? 'form' : media ? 'media' : liveOcr ? 'ocr' : 'text') : '') +
+  const settings = (setting?.running ? ingestProgress(setting, localForm ? 'form' : media ? (source.file ? 'upload' : 'media') : liveOcr ? (source.file ? 'upload' : 'ocr') : 'text') : '') +
     (!source ? `<p class="empty">${t('Select a file to configure processing.')}</p>` : localForm
     ? `<div class="ingest-processing"><p class="helper first">${t('Read the populated form fields. Run also sends relevant excerpts to Mistral for definition mapping.')}</p><div class="actions">${btn(t(setting.running ? 'Reading…' : 'Read form fields'),'ingest-form','primary',!active)}</div></div>`
     : type === 'download' || !available
     ? `${info ? options(prompt) : ''}<div class="ingest-processing"><p class="helper first">${!info ? t('Checking the original…') : type === 'download' ? t('A processor is unavailable for this original format.') : t('Processing requires an available original.')}</p><div class="actions">${btn(t('Run'),'ingest-run','primary',true)}</div></div>` : `
     ${options(`<fieldset class="ingest-settings"${active ? '' : ' disabled'}><legend class="visually-hidden">${t('Processing settings')}</legend>
     <div class="ingest-option"><span>${t('Processor')}</span><strong>${processor}</strong></div>
-    ${liveOcr || pinnedText ? '' : optionControl('Response format','response',[['text','Plain text'],['json','JSON record']],setting)}
+    ${liveOcr || pinnedText || liveMedia ? '' : optionControl('Response format','response',[['text','Plain text'],['json','JSON record']],setting)}
     ${liveMedia ? '' : media ? optionControl('Language','language',[['auto','Detect automatically'],['en','English'],['zh','Chinese'],['ms','Malay']],setting) +
       `<div class="ingest-option"><span>${t('Transcript')}</span>${checkControl('Include timestamps','timestamps',setting.timestamps)}</div>`
       : `${pageField ? `<label class="ingest-option"><span>${t('Pages')} <small>${t('Blank uses all pages')}</small></span><input data-setting="pages" aria-describedby="pages-error" maxlength="100" placeholder="${html(t('e.g. 1-4, 8'))}" value="${html(setting.pages)}"></label><p id="pages-error" class="ingest-error" hidden>${t('Use positive page numbers or ranges, such as 1-4,8.')}</p>` : ''}
         ${type === 'text' ? '' : `<div class="ingest-option"><span>${t('Extract')}</span><div class="ingest-checks">${[['Images','images'], ['Header','header'], ['Footer','footer'], ...(!liveOcr ? [['Bounding boxes','boxes']] : [])].map(([label,key]) => checkControl(label,key,setting[key])).join('')}</div></div>
         ${optionControl('Extract tables','tables',liveOcr ? [['markdown','Markdown'],['html','HTML']] : [['markdown','Inline Markdown'],['json','JSON records'],['omit','Skip tables']],setting)}`}`}
     ${liveOcr ? `<div class="ingest-option"><span>${t('Use definitions')} <small>${t('Include permitted semantic definitions in document annotation')}</small></span>${checkControl('Guide annotation','definitionGuided',setting.definitionGuided)}</div>` : ''}
-    ${pinnedText ? '' : prompt}</fieldset>`)}<div class="ingest-processing"><p class="helper first">${disclaimer}</p><div class="actions">
+    ${pinnedText || liveMedia ? '' : prompt}</fieldset>`)}<div class="ingest-processing"><p class="helper first">${disclaimer}</p><div class="actions">
       ${previewRequest ? btn(t('Prepare request'),'ingest-prepare','secondary',!active) : ''}
       ${btn(t(setting.running ? 'Processing…' : liveMedia ? 'Transcribe' : liveOcr ? 'Run OCR' : pinnedText ? 'Read text' : 'Run'),'ingest-run','primary',!active || (type !== 'text' && !liveOcr && !liveMedia))}</div></div>`);
   const retained = !setting?.ocrResult ? savedEvidence(source) : '';
@@ -910,12 +931,26 @@ async function mountIngest() {
   renderInspector(source, task.info);
 }
 
-function updateFileSearch() {
-  const query = session().ingestSearch.trim().toLowerCase();
+const FILE_PAGE = 10;
+function updateFileSearch(reveal) {   // reveal: id of a file whose page must be shown
+  const state = session();
+  const query = state.ingestSearch.trim().toLowerCase();
   const rows = [...main.querySelectorAll('[data-file-row]')];
-  rows.forEach(row => { row.hidden = !row.textContent.toLowerCase().includes(query); });
+  const matches = rows.filter(row => row.textContent.toLowerCase().includes(query));
+  const pages = Math.max(1, Math.ceil(matches.length / FILE_PAGE));
+  const at = matches.findIndex(row => row.dataset.fileRow === reveal);
+  if (at >= 0) state.ingestPage = Math.floor(at / FILE_PAGE);
+  state.ingestPage = Math.min(Math.max(state.ingestPage || 0, 0), pages - 1);
+  const first = state.ingestPage * FILE_PAGE;
+  const shown = new Set(matches.slice(first, first + FILE_PAGE));
+  rows.forEach(row => { row.hidden = !shown.has(row); });
+  const pager = main.querySelector('#file-pager');
+  pager.hidden = matches.length <= FILE_PAGE;
+  pager.querySelector('[data-file-page="-1"]').disabled = state.ingestPage === 0;
+  pager.querySelector('[data-file-page="1"]').disabled = state.ingestPage === pages - 1;
+  main.querySelector('#file-page-text').textContent = t('{from}-{to} of {n}', {from:first + 1, to:first + shown.size, n:matches.length});
   const empty = main.querySelector('#file-list-empty');
-  empty.hidden = rows.some(row => !row.hidden);
+  empty.hidden = matches.length > 0;
   empty.textContent = query ? t('No files match your search.') : t('No files in this source type.');
 }
 
@@ -959,8 +994,10 @@ async function selectFiles(files) {
     };
   });
   state.files.push(...added);
-  if (added.length) state.ingestMode = ingestMode(added[0]);
+  // Stay on the current tab when it shows an added file; otherwise follow the file.
+  if (added.length && state.ingestMode !== 'all' && !added.some(file => ingestMode(file) === state.ingestMode)) state.ingestMode = ingestMode(added[0]);
   state.ingestSearch = '';
+  state.ingestPage = 0;   // added files are listed first
   state.newFiles = added.map(file => file.id);
   if (workbooks.length) {
     const messages = await Promise.all(workbooks.map(file => describeWorkbook(file, workbookSource(selectedView.dataset))));
@@ -991,6 +1028,7 @@ function removeLocalFile(source) {
   state.newFiles = state.newFiles.filter(id => id !== source.id);
   state.ingestMode = mode;
   state.ingestSearch = '';
+  state.ingestPage = 0;
   fileFocus = state.files.find(file => ingestMode(file) === mode)?.id;
   location.hash = hash('ingest');
 }
@@ -1007,6 +1045,7 @@ const ingestSteps = {
   form: 'Read the form fields, split the text into passages, link passages to table fields (Mistral), then store the links.',
   media: 'Send the audio to Mistral, split the transcript into passages, link passages to table fields, then store the links.',
   ocr: 'Send the original to Mistral OCR, split the text into passages, link passages to table fields, then store the links.',
+  upload: 'Send the file to the configured model provider and read its text.',
   text: 'Read the text, split it into passages, link passages to table fields (Mistral), then store the links.'
 };
 function ingestProgress(setting, kind) {
@@ -1103,7 +1142,7 @@ async function submitDocumentRead(mode) {
     physicalViews.delete(request.sourceId);
     window.V2Pipeline?.forget(selectedDataset);
     stepStates.delete(selectedDataset);
-    if (result.evidence && (!source.file || state.files.includes(source))) state.ocrEvidence.set(source.id, result.evidence);
+    if (result.evidence && !result.uploadId && (!source.file || state.files.includes(source))) state.ocrEvidence.set(source.id, result.evidence);
     if (!source.file && result.evidenceStatus === 'saved' && locationView.dataset === selectedDataset) {
       try { await refreshKnowledge(selectedDataset); }
       catch { /* Saved results stay visible if the graph refresh is temporarily unavailable. */ }

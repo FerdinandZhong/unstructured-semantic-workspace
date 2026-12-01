@@ -118,7 +118,8 @@ FIBO 文本原样放在它旁边，并带有类 IRI、标签、定义、源文�
 | AdventureWorks 示例数据和文档 | MIT | Microsoft |
 | FIBO 定义 | MIT | Enterprise Data Management Council |
 | 基于公开图表的评论文档 | CC BY-SA 4.0 | 见其 Wikimedia Commons 来源页面 |
-| 合成文档和模拟工作簿 | — | 为本项目编写 |
+| 合成文档 | — | 为本项目编写 |
+| 模拟工作簿 | — | 模拟数据，为本项目共享 |
 
 ## 不要做什么
 

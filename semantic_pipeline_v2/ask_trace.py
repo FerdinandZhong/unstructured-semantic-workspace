@@ -34,6 +34,9 @@ class Trace:
         self.steps = [{"key": k, "title": t, "state": "waiting", "startMs": None, "ms": None, "detail": {}} for k, t in steps]
         self.running = None
         self.ended = None
+        self.calls, self.max_steps, self.last = 0, None, None   # agent steps that ran, the cap, the last tool (live only)
+        self.actions = []       # the action log of the live view: {tool, words, document, count, state}, oldest first
+        self._from, self._prior = 0, 0          # the running visit's start and the stage's time from earlier visits
 
     def _step(self, key):
         return next(s for s in self.steps if s["key"] == key)
@@ -41,17 +44,24 @@ class Trace:
     def _close(self, now):
         if self.running is not None:
             step = self._step(self.running)
-            step["state"], step["ms"] = "done", max(0, round((now - self.t0) * 1000) - step["startMs"])
+            # a stage entered again keeps the time of its earlier visits (the agent goes back and forth)
+            step["state"], step["ms"] = "done", self._prior + max(0, round((now - self.t0) * 1000) - self._from)
             self.running = None
 
     def start(self, key):
         with self.lock:
             if self.running == key:       # already running (the caller marked it before loading what the stage reads)
                 return
+            if all(s["key"] != key for s in self.steps):      # a stage this kind of trace does not have
+                return
             now = self.clock()
             self._close(now)
             step = self._step(key)
-            step["state"], step["startMs"], step["ms"] = "running", round((now - self.t0) * 1000), None
+            self._from = round((now - self.t0) * 1000)
+            self._prior = (step["ms"] or 0) if step["state"] == "done" else 0
+            if step["state"] != "done":
+                step["startMs"] = self._from
+            step["state"], step["ms"] = "running", None
             self.running = key
 
     def note(self, **detail):
@@ -64,6 +74,21 @@ class Trace:
             if self.running is not None:
                 detail = self._step(self.running)["detail"]
                 detail[name] = detail.get(name, 0) + 1
+
+    def total(self, name):
+        with self.lock:
+            return sum(s["detail"].get(name, 0) for s in self.steps)
+
+    def again(self, **detail):
+        """Another engine takes over (V2_ASK_FIRST): the first step (route) keeps its record and gets `detail`; every
+        later step waits again, so a step the takeover runs is never shown finished and then running."""
+        with self.lock:
+            self._close(self.clock())
+            self.steps[0]["detail"].update(detail)
+            for s in self.steps[1:]:
+                s.update(state="waiting", startMs=None, ms=None, detail={})
+            self.calls, self.max_steps, self.last = 0, None, None
+            self.actions = []
 
     def end(self):
         """Close the running step. Returns the key of the last step that ran (where the request stopped)."""
@@ -85,10 +110,61 @@ def mark(stage):
         trace.start(stage)
 
 
+def _shown(words):
+    """Words as the live view shows them: whitespace collapsed, cut to 60 characters; None when nothing is left."""
+    words = " ".join(str(words).split()) if words else None
+    return (words if len(words) <= 60 else words[:60] + "…") if words else None
+
+
+def tool_call(tool, stage, max_steps=None, words=None, document=None):
+    """One agent step ran: count it, keep its tool name and the words and document title it may show (the caller
+    passes only what the reader may see), and move the panel to its stage (a stage this trace lacks is left alone).
+    The action runs until `action_done`; its dict is returned (None outside a traced request) so a call closes its own."""
+    trace = _CURRENT.get()
+    action = None
+    if trace is not None:
+        with trace.lock:
+            trace.calls, trace.max_steps, trace.last = trace.calls + 1, max_steps, tool
+            action = {"tool": tool, "words": _shown(words), "document": document, "count": None, "state": "running"}
+            trace.actions.append(action)
+        if stage is not None:
+            trace.start(stage)
+    return action
+
+
+def action_done(action, count=None):
+    """The tool of `action` (what `tool_call` returned) returned: its count (None when it has none or failed). Calls that
+    run in parallel each close their own action."""
+    trace = _CURRENT.get()
+    if trace is not None and action is not None:
+        with trace.lock:
+            action.update(count=count, state="done")
+
+
+def stopped_call(tool, words=None, document=None):
+    """A call a stop rule refused: shown as a done action with no count; it is no step."""
+    trace = _CURRENT.get()
+    if trace is not None:
+        with trace.lock:
+            trace.actions.append({"tool": tool, "words": _shown(words), "document": document, "count": None, "state": "done"})
+
+
 def note(**detail):
     trace = _CURRENT.get()
     if trace is not None:
         trace.note(**detail)
+
+
+def total(name):
+    """The sum of counter `name` over the steps of this thread's trace; 0 outside a traced request."""
+    trace = _CURRENT.get()
+    return trace.total(name) if trace is not None else 0
+
+
+def again(**detail):
+    trace = _CURRENT.get()
+    if trace is not None:
+        trace.again(**detail)
 
 
 def count(name):
@@ -185,15 +261,19 @@ class Progress:
         return hashlib.sha256(f"{principal['id']}\0{session or ''}\0{dataset}".encode()).hexdigest()
 
     def _purge(self):
-        for key in [k for k, (_, t) in self.items.items() if t.ended is not None and t.clock() - t.ended > RETAIN_SECONDS]:
+        for key in [k for k, (_, t) in self.items.items() if t.ended is not None and t.clock() - t.ended > RETAIN_SECONDS
+                    or not t.steps and t.clock() - t.t0 > 600]:      # a placeholder whose request failed before routing
             del self.items[key]
 
     def add(self, request_id, owner, trace):
+        """`Trace([])` is the placeholder of a request not yet routed: its owner reads no steps, not a 404, and the
+        request's real trace replaces it."""
         if not isinstance(request_id, str) or not REQUEST_ID.match(request_id):
             return
         with self.lock:
             self._purge()
-            if request_id not in self.items:          # an id in use (another request) is never taken over
+            held = self.items.get(request_id)
+            if held is None or held[0] == owner and not held[1].steps:   # an id in use (another request) is never taken over
                 self.items[request_id] = (owner, trace)
 
     def read(self, request_id, owner):
@@ -203,4 +283,11 @@ class Progress:
         if held is None or held[0] != owner:
             return None
         trace = held[1]
-        return {"steps": trace.view(live=True), "done": trace.ended is not None}
+        out = {"steps": trace.view(live=True), "done": trace.ended is not None}
+        with trace.lock:
+            calls, cap, last, acts = trace.calls, trace.max_steps, trace.last, [dict(a) for a in trace.actions]
+        if calls:
+            out.update(toolCalls=calls, maxSteps=cap, lastStep=last)
+        if acts:
+            out.update(recent=acts[-3:], earlier=max(0, len(acts) - 3))
+        return out

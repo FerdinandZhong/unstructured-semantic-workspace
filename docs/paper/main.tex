@@ -1,84 +1,251 @@
 \documentclass[11pt,a4paper]{article}
-\usepackage{amsmath,amssymb,booktabs,graphicx,hyperref,geometry,enumitem,xcolor}
+\usepackage{amsmath,amssymb,booktabs,graphicx,float,array,hyperref,geometry,enumitem,xcolor}
 \usepackage[numbers,sort&compress]{natbib}
 \geometry{margin=2.5cm}
-\newcommand{\pending}{\textcolor{red}{[PENDING]}}
+\emergencystretch=1em
 \newcommand{\sv}{\mathsf{sv}}
 \newcommand{\ia}{\mathsf{ia}}
 % Number sources: row ids (P2i, P6l, ...) refer to the "Action status" table of
 % docs/progress/2026-11-20-v2-outputs.md; folders refer to qualification/.
-\title{Mapping Unstructured Documents onto a Governed Semantic Layer:\\Evidence Links and an Anchored Concept Catalog}
+% F1-F7 refer to docs/research/2026-11-25-facts-for-paper-and-decks.md.
+% Restructured on 27 November 2026; aligned with the final pipelines on 28 November 2026 (previous version: main_2026-11-28_before_alignment_pass.tex).
+\title{Evidence Links: Grounding Enterprise Documents\\in a Governed Semantic Layer}
 \author{Qishuai Zhong\\Cloudera}
-\date{Working draft, 24 November 2026}
-\usepackage{float,array}
+\date{Technical report, working draft, 28 November 2026}
 \usepackage{tikz}
+\usetikzlibrary{patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+% Chart palette, aligned with the deck: baseline 8A8AA5, method 5555F9, accent FF550C.
+\definecolor{cBase}{HTML}{8A8AA5}
+\definecolor{cMeth}{HTML}{5555F9}\definecolor{cNavy}{HTML}{100045}
+\definecolor{cAcc}{HTML}{FF550C}
+\definecolor{cAccFill}{HTML}{FFEEE5}
+\pgfplotsset{
+  barBase/.style={fill=cBase,draw=cBase!75!black},
+  barMeth/.style={fill=cMeth,draw=cMeth!75!black},
+  barFound/.style={fill=cNavy,draw=cNavy},
+  barForm/.style={fill=cAcc,draw=cAcc!75!black},
+  barAcc/.style={fill=cAccFill,draw=cAcc,postaction={pattern=north east lines,pattern color=cAcc}},
+  barAlt/.style={fill=white,draw=cBase!75!black,postaction={pattern=crosshatch,pattern color=cBase}},
+  evchart/.style={ybar, axis lines*=left, ymajorgrids, grid style={black!10},
+    tick label style={font=\scriptsize}, label style={font=\scriptsize},
+    tick align=outside, x tick style={draw=none},
+    nodes near coords, every node near coord/.append style={font=\tiny,text=black,/pgf/number format/fixed,/pgf/number format/fixed zerofill,/pgf/number format/precision=2},
+    yticklabel style={/pgf/number format/fixed}, scaled y ticks=false,
+    area legend,
+    legend style={draw=none,fill=none,font=\scriptsize,legend columns=-1,at={(0.5,1.04)},anchor=south,
+      /tikz/every even column/.append style={column sep=0.4cm}}},
+}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \begin{document}
 \maketitle
 
 \begin{abstract}
-Enterprises now put AI assistants and agents to work on their own data, and in industries such as banking and manufacturing every answer must trace back to a governed definition. Structured data has that foundation: the tables of a warehouse are described by a semantic layer of defined fields, metrics and relationships. Contracts, forms and recorded calls have none, so the limits, dates and commitments they hold cannot be joined to the tables or governed with them. We formulate this gap as a mapping task: given a semantic layer, decide for each unstructured passage which definitions it states a value of or is about, or abstain, and group that evidence into business concepts linked to the layer, which is never edited. Our algorithm lets a small language model choose among retrieved definitions and leaves the relation, the value and the entity keys to code. On held-out data it reaches a link precision of 0.70, against 0.29 for thresholds and rules, and on unseen documents up to 0.90 at a false-link rate of 0.01. Recall on commitments remains the main limit. The outputs support cited question answering and human correction in a working system.
+Enterprises want AI assistants that answer from their own data, and in banking or manufacturing every answer must trace back to a governed definition. Tables have that foundation in a semantic model and an ontology. Contracts, forms and recorded calls have none, so an assistant cannot tell which record a document is about or which field a sentence states. We take the foundation as a fixed input and build two pipelines that connect documents to it without changing it. Pipeline~A reads the foundation first, finds the record each document is about from the data, and links every passage to the table fields it states a value of, with the value and the record key; an LLM chooses and code checks. Pipeline~B turns this evidence into new concepts linked to the semantic layer, which add business meaning, and into new entities and links written as ontology files beside the given ones, which add skeleton. Together they give one semantic layer across tables and documents, built so that an assistant can query it with citations to both. We tested the pipelines on four sets of business forms and amendments, in English and Chinese, that the system never saw during development. The documents were read through optical character recognition (OCR). About twice as many of their facts were linked to the right table field as with passage-by-passage linking, at a precision of 0.93 to 0.97. The record key, which ties a fact to its table row, reached roughly ten times as many links or more. The produced ontology files pass the official Apache Ossie validator and leave every given element unchanged. Prose and amendments remain harder, and all evaluation sets are small; the four sets of forms are synthetic.
 \end{abstract}
-% Abstract sources: E3 table (0.70, 0.29); E24 (0.03, 0.01, 0.73, 0.90); Pipeline B table rows 1 and 3 (0.25, 0.06, 0.70, 0.41); P6, P6d, P6i, P6l (exam scores).
+% Abstract sources: Table tab:wholedoc, sets 3 to 6 (unseen during development, OCR input, three live runs each): right links 96 -> 199-209 of 270, 75-78 -> 167-169 of 242, 70-73 -> 151-152 of 228, 54-56 -> 115-120 of 177 (ratios 2.05 to 2.25); precision 0.96-0.97, 0.94, 0.93-0.96, 0.96; right with key 7 -> 73-84, 7 -> 69-71, 0 -> 68, 2 -> 61-66 (9.9x or more). Validator and unchanged given elements: Section 5.6 (docs/progress/2026-11-28-v2-concepts-gates-ontology.md). Exams: P6, P6d, P6i, P6l.
 
 \section{Introduction}
-Language models now sit between people and enterprise data. An assistant that answers a business question, or an agent that acts on one, is only as reliable as the data it reads. In industries such as banking and manufacturing, an answer is trusted only when it traces back to a definition the organisation governs, so that a figure can be checked, compared and audited.
-For structured data, organisations have built this foundation: a semantic layer that names each field and metric of the warehouse tables, defines it, and declares how the tables join. Text-to-SQL work builds on that foundation and measures how well a system turns a question into a query over such a schema \cite{yu2018spider,li2023bird}.
+Language models now sit between people and enterprise data. An assistant that answers a business question, or an agent that acts on one, is only as reliable as the data it reads. In industries such as banking and manufacturing, an answer is trusted only when it traces back to a definition the organisation governs, so that a figure can be checked, compared and audited. For structured data, organisations have built this foundation: a semantic layer that names each field and metric of the warehouse tables, defines it, and declares how the tables join. Text-to-SQL work builds on that foundation \cite{yu2018spider,li2023bird}.
 
-Much of what a business commits to is not in its tables. Letters, contracts, memos, filled forms and recorded calls hold limits, dates, parties and promises that no schema describes. A figure in a letter therefore cannot be compared with the figure in the table, an access rule on a table does not reach the documents about it, and a person cannot review what the system believes a document says. What unstructured data lacks is not text search but the same governed vocabulary that structured data already has.
+Much of what a business commits to is not in its tables. Letters, contracts, memos, filled forms and recorded calls hold limits, dates, parties and promises that no schema describes. A figure in a letter therefore cannot be compared with the figure in the table, and an access rule on a table does not reach the documents about it. What unstructured data lacks is not text search but the governed vocabulary that structured data already has.
 
-Retrieval-augmented generation reads such documents as text \cite{lewis2020rag}. It returns passages, not meaning in the terms of the layer: a retrieved clause may state a limit, but nothing records which field it is a limit of, for which entity, or whether the clause states the value or only discusses it. Prior work that goes beyond retrieval mostly builds a new structure from the documents. Extraction pipelines write their own schema or knowledge graph \cite{zhang2024edc,bai2025autoschemakg,edge2024graphrag}, document-to-table systems derive queryable tables \cite{arora2023evaporate}, and topic and taxonomy induction builds labels from the corpus alone \cite{pham2024topicgpt,wan2024tntllm}. A new structure must then be reconciled with the layer the organisation already governs. We take the opposite stance: the existing layer is the target, it is given, and the system never edits it.
+Retrieval-augmented generation reads such documents as text \cite{lewis2020rag}. It returns passages, not meaning in the terms of the layer: a retrieved clause may state a limit, but nothing records which field it is a limit of, for which entity, or whether the clause states the value or only discusses it. Work that goes beyond retrieval mostly builds a new structure from the documents. Extraction pipelines write their own schema or knowledge graph \cite{zhang2024edc,bai2025autoschemakg,edge2024graphrag}, document-to-table systems derive queryable tables \cite{arora2023evaporate}, and topic and taxonomy induction builds labels from the corpus alone \cite{pham2024topicgpt,wan2024tntllm}. A new structure must then be reconciled with the layer the organisation already governs. We take the opposite stance. The semantic model and the ontology of the structured data form the given foundation. The pipelines read it and never change it.
 
-We therefore study a mapping task with defined inputs and outputs (Section~\ref{sec:io}). The inputs are the structured data, the semantic model, the unstructured sources, an access policy and human decisions. Output~A is a set of evidence links: for each passage, the definitions it states a value of or is about, with the value, the unit, the period and the entity keys, or an explicit abstention. Output~B is a concept catalog: business concepts found in that evidence, each linked to definitions of the layer by a mapping predicate. Together the two outputs form a data foundation on which question answering, review and access control can treat documents in the same terms as tables. Figure~\ref{fig:overview} shows the system and one question end to end.
+We therefore study a mapping task with defined inputs and outputs (Section~\ref{sec:io}). The pipelines add three things from documents. Output~A is a set of evidence links: for each passage, the definitions it states a value of or is about, with the value, the unit, the period and the record keys, or an explicit abstention. Output~B adds new concepts, each linked to definitions of the semantic layer by a mapping predicate; they carry business meaning. Output~B also adds new entities and links, written as new ontology files in the Apache Ossie shape beside the given ones; they carry the skeleton. Together the outputs let question answering, review and access control treat documents in the same terms as tables. Figure~\ref{fig:overview} shows the system and one question end to end.
 
-The mapping algorithm rests on one division of labour: the model chooses, code decides. A small language model picks among retrieved definitions, because judging whether a clause states a limit or only discusses it needs language understanding. Deterministic guards then check the stated value against the passage, settle the relation, resolve the canonical definition and attach entity keys, because these decisions must be repeatable and auditable. The catalog is anchored on the layer in the same spirit. Concepts of the layer collect their evidence by aggregation with no model call, the mapping predicate is computed from evidence counts, and only passages the layer cannot explain reach an induction model.
+The pipelines rest on one division of labour: the model chooses, code decides. Judging whether a clause states a limit or only discusses it requires language understanding, so a model makes that choice. The decisions that must be repeatable and auditable belong to code: which record a document is about, whether the stated value is in the passage, and which record keys a link carries. Pipeline~B follows the same division. Only passages that the layer cannot explain reach an induction model, and only approved concepts can add entities and links.
 
 \paragraph{Contributions.}
 \begin{itemize}[nosep]
-\item A task formulation: mapping unstructured passages onto a given semantic layer, with defined inputs, two defined outputs and abstention as a first-class outcome.
-\item A mapping algorithm. Pipeline~A turns a passage into evidence links with a model decision step and deterministic guards. Pipeline~B derives a concept catalog from those links, anchored on the layer, with residual induction, a constrained merge and a vote.
-\item An evaluation defined by the outputs, with held-out gold sets, unseen generated documents and a downstream question-answering test, in which every result is reported.
+\item A task: mapping passages onto a given semantic layer and its ontology, with defined inputs and outputs and abstention as an outcome.
+\item Two pipelines that add evidence links, new concepts and new entities and links from documents without changing the foundation.
+\item An evaluation on test sets that the builders never saw, with a stated baseline and number of runs for every result.
 \end{itemize}
-
-On a held-out gold set, the model decision step raises link precision from 0.29 for thresholds and rules to 0.70. On unseen documents, the two-step search reaches a precision of up to 0.90 at a false-link rate of 0.01, and no other search method compared has a lower false-link rate. The main limit is recall: the shortlist step loses the right definition for many commitment passages, and the catalog can anchor only what the evidence links capture.
 
 \begin{figure}[tb]
 \centering
 \resizebox{\textwidth}{!}{\input{figures/overview}}
-\caption{Overview. (a) At build time, Pipeline A links passages to the given semantic model (Output A), Pipeline B groups that evidence into concepts (Output B), and a person approves and publishes a release. (b) At question time, a request carries the last turns of its chat session. A follow-up is rewritten into one standalone request and checked by code. A rules-first router, with a checked model fallback, sends it to one of the two tools in scope. An ambiguous question returns choices that code builds from the semantic layer, and the person's click or typed reply is the next turn. Right: one verified demo question, answered from a letter and its amendment. A refusal replaces the three result parts when no answer is supported.}
+\caption{Overview. (a) At build time, Pipeline A links passages to the given semantic model (Output A). Pipeline B groups that evidence into new concepts and writes new entities and links beside the given ontology (Output B). A person approves links and concepts and publishes a release. (b) At question time, a request carries the last turns of its chat session. A follow-up is rewritten into one standalone request and checked by code. A rules-first router, with a checked model fallback, sends it to one of the two tools in scope. The answer tool runs the single-plan path first; when that path gives no final answer, an agent loop with typed, read-only tools runs as a fallback within the same time limit. A question that stays ambiguous returns choices that code builds from the semantic layer, and the person's click or typed reply is the next turn. Right: one demo question, answered from a letter and its amendment. A refusal replaces the three result parts when no answer is supported. Orange boxes call a language model, white boxes are code, blue boxes are outputs and purple boxes are human input.}
 \label{fig:overview}
 \end{figure}
 
 \section{Related work}\label{sec:related}
 % Every reference was fetched from arXiv, CrossRef or Semantic Scholar on 23 November 2026 (refs.bib); the SKOS entry from the W3C page. Statements about a work follow its fetched abstract or, for LogMap, its title.
-Related work either builds a structure from documents, links text to elements of a given schema, induces concepts from a corpus, or aligns two vocabularies. Our task combines linking with a fixed target, so we position it against each line in turn.
+Our task links text to a fixed target. We position it against four lines of work.
 
-\paragraph{Extraction into a schema.} Schema-guided extraction fills a given schema from text \cite{caufield2024spires}. Open extraction followed by definition and canonicalisation builds the schema after the fact \cite{zhang2024edc}, other systems induce a schema with none given \cite{bai2025autoschemakg}, or build a graph index over the corpus \cite{edge2024graphrag}. Document analytics systems derive queryable tables, analytical queries, processing pipelines and declarative operators over document collections \cite{arora2023evaporate,lin2024zendb,shankar2024docetl,patel2024lotus}. These systems create a structure. Ours leaves it fixed: the target is the set of definitions that already governs the tables, and abstention is a recorded outcome.
+\paragraph{Extraction into a schema.} Schema-guided extraction fills a given schema from text \cite{caufield2024spires}. Other systems build the schema after open extraction \cite{zhang2024edc}, induce one with none given \cite{bai2025autoschemakg}, or build a graph index over the corpus \cite{edge2024graphrag}. Document analytics systems derive tables, queries, pipelines and operators over document collections \cite{arora2023evaporate,lin2024zendb,shankar2024docetl,patel2024lotus}. These systems create a structure; ours leaves it fixed and records abstention as an outcome.
 
-\paragraph{Linking text to database elements.} Entity linking retrieves candidates and then reranks them \cite{wu2020blink}. Text-to-SQL maps a question onto a database schema \cite{yu2018spider,li2023bird}. Schema linking is often a separate step \cite{li2023resdsql}, and recent work asks whether strong models still need it \cite{maamari2024death}. Our retrieve, shortlist and decide steps follow the same pattern. They differ in what is linked and what is kept: a document passage, not a question, and a stored record with a relation, a value and entity keys, not a transient hint.
+\paragraph{Linking text to database elements.} Entity linking retrieves candidates and then reranks them \cite{wu2020blink}. Text-to-SQL maps a question onto a database schema \cite{yu2018spider,li2023bird}. Schema linking is often a separate step \cite{li2023resdsql}, and recent work asks whether strong models still need it \cite{maamari2024death}. Our steps follow the same pattern, but link a document passage and keep a stored record with a relation, a value and entity keys rather than a transient hint.
 
-\paragraph{Concept and taxonomy induction.} Language models can induce topics with descriptions \cite{pham2024topicgpt}, label taxonomies \cite{wan2024tntllm,kargupta2025taxoadapt} and ontologies \cite{babaei2023llms4ol,lo2024ollm} from a corpus, or a summary tree over its chunks \cite{sarthi2024raptor}. These methods induce from all of the text. We induce only from the residual that the given layer does not explain, and anchor the rest by aggregation. Automated topic-coherence metrics lack human validation for newer models \cite{hoyle2021automated}, and model judges carry biases \cite{thakur2024judging}; we therefore score against gold sets.
+\paragraph{Concept and taxonomy induction.} Language models can induce topics \cite{pham2024topicgpt}, taxonomies \cite{wan2024tntllm,kargupta2025taxoadapt} and ontologies \cite{babaei2023llms4ol,lo2024ollm} from a corpus, or a summary tree over its chunks \cite{sarthi2024raptor}. These methods induce from all of the text. We induce only from the residual that the given layer does not explain. Because automated coherence metrics lack human validation \cite{hoyle2021automated} and model judges carry biases \cite{thakur2024judging}, we score against gold sets.
 
-\paragraph{Mapping predicates.} SKOS defines the mapping relations we use \cite{miles2009skos}, and SSSOM is a standard for sharing mappings with the metadata needed to interpret them \cite{matentzoglu2022sssom}. Ontology matchers align two given ontologies \cite{jimenez2011logmap,qiang2024agentom}. We align document-side concepts with a layer, and compute the predicate from evidence counts.
-
-\paragraph{Grounded answers.} Retrieval-augmented generation conditions an answer on retrieved passages \cite{lewis2020rag}, and later work builds an evaluation of answers generated with citations \cite{gao2023alce}. Our downstream test follows that line with one constraint: code, not the model, supplies every number.
+\paragraph{Mapping predicates and grounded answers.} SKOS defines the mapping relations we use \cite{miles2009skos}, and SSSOM standardises how mappings are shared \cite{matentzoglu2022sssom}. Ontology matchers align two given ontologies \cite{jimenez2011logmap,qiang2024agentom}; we align document-side concepts with a layer and compute the predicate from evidence counts. Retrieval-augmented generation conditions an answer on retrieved passages \cite{lewis2020rag}, and later work evaluates answers with citations \cite{gao2023alce}. Our downstream test follows that line with one constraint: code, not the model, supplies every number.
 
 \section{Problem: inputs and outputs}\label{sec:io}
-This section fixes what the mapping reads and what it must produce, so that each output can be evaluated against a definition. The system takes six inputs (Table~\ref{tab:inputs}) and produces two outputs, on which a downstream answer is built (Table~\ref{tab:outputs}).
+This section fixes what the mapping reads and what it must produce, so that each output can be evaluated against a definition.
 
-\paragraph{Inputs.} The structured data and the semantic model are given; the semantic model is the file that defines the semantic layer. The system reads them and never learns or edits them. The unstructured sources are files pinned by content hash. Each source carries a data label: synthetic, public, or a cleaned customer file. Public files have scope \texttt{extraction\_only}. They are linked to definitions, but never induced into concepts and never tied to a customer. The access policy decides which sources each principal may read. Human decisions are inputs too: a correction, an approval or rejection, a confirm and a publish all change what the outputs hold.
+\paragraph{Inputs.} The system takes seven inputs (Table~\ref{tab:inputs}, Appendix~\ref{sec:app-io}). The structured data, the semantic model and the ontology of the structured data are given. The semantic model is the file that defines the semantic layer. The ontology declares its entity types, identifying values and relationships. The system reads them and never learns or edits them. The unstructured sources are files pinned by content hash, each labelled synthetic, public, or a cleaned customer file. The access policy decides which sources each principal may read. Human decisions are inputs too: a correction, an approval, a rejection, a confirmation and a publication all change what the outputs hold.
 
-\input{tables/inputs}
+\paragraph{Outputs.} Output~A is the evidence: for each passage, the definitions it states a value of or is about. Output~B is what the evidence adds to the vocabulary, in two parts. The first part is a catalog of new concepts across tables and documents, each linked to definitions of the semantic layer. The second part is a set of new entities and links, written as new ontology files beside the given ones. Table~\ref{tab:outputs-examples} shows the roles by example. An anchored concept adds the document side to a definition the layer already holds, so only document-only concepts can grow the catalog. An answer to a question is a downstream use of the outputs, not an output. The system does not change the semantic model or the given ontology, and it does not merge entities or customers. Appendix~\ref{sec:app-io} gives the full record shapes (Table~\ref{tab:outputs}).
 
-\paragraph{Outputs.} Output A says, for each passage, which definitions it states a value of or is about. Output B groups that evidence into business concepts linked to the model. Outputs A and B are the general mapping and the subject of this paper. The answer is not an output of the mapping but a downstream use of both: one reply per question, with every number computed by SQL or code.
+\input{tables/outputs_examples}
 
-\input{tables/outputs}
-
-\paragraph{What is not an output.} The system does not change the semantic model. It does not merge entities or customers.
-
-\paragraph{Output B as an input to the answer step.} Output B is an input to the answer step, with one restriction. Only approved concepts of the latest published release are read. A proposed or candidate concept never shapes an answer. A concept is left out for a principal when any one of its evidence passages is withheld from that principal, because its label and synonyms are written from all of them. The given semantic model is always the base: an approved concept adds labels and synonyms that link to its definitions, and replaces none of them. With no published release, the answer step uses the model only. A switch turns this input off; it is on by default. Each reply states which mode ran and which release it read. Section~\ref{sec:res-catalog} reports what the input changes. % P8g; the first version dropped it only when every passage was withheld. Switch: V2_ASK_CATALOG; answer_path.published_catalog, catalog_mode; plan 2026-11-22-v2-step6-harness.md D3
+\paragraph{Meaning and skeleton.} The two parts of Output~B answer different needs (Table~\ref{tab:meaning-skeleton}). A new concept records what a term means, and a new entity or link records what kind of thing exists and how it connects to the others.
 
 \begin{table}[H]
+\centering\small
+\caption{What the two parts of Output~B add.}
+\label{tab:meaning-skeleton}
+\begin{tabular}{L{1.9cm}L{6.0cm}L{6.0cm}}
+\toprule
+ & New concepts & New entities and links\\\midrule
+Adds & Business meaning: what a term means, its names, where it is stated & Skeleton: what kinds of things exist and how they connect\\
+Example & ``Warranty period'': the time the seller repairs for free, stated in four contracts & ``WarrantyClaim'' as a new kind of thing, linked to a sales order line\\
+Good for & Understanding the user's words and finding the passages & Knowing which record a document fact belongs to, and moving from one thing to the next\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Method: the mapping algorithm}\label{sec:method}
+The algorithm maps passages onto the given foundation in two stages (Figure~\ref{fig:algorithm}). Pipeline~A handles one passage at a time and writes Output~A. Pipeline~B reads all links and writes Output~B. Five of the twelve numbered steps call a language model, as does the check per link. Code does the rest, so every relation, value, key and predicate that reaches an output has passed a deterministic check. A link carries one of two relations: the passage either \emph{states a value of} a definition or \emph{is about} it. The experiments compare settings by turning steps off. Appendix~\ref{sec:app-method} gives the formal definitions, the scores and the constants.
+
+\begin{figure}[tb]
+\centering
+\resizebox{\textwidth}{!}{\input{figures/algorithm}}
+\caption{The mapping algorithm. Pipeline~A reads the given foundation first. A record key that the document states is kept when its row agrees with two other stated values and few rows share those facts; the key names the document's entity, and the fields of that entity replace the shortlist call. When code is unsure of the entity, a model shortlists from the scored definitions. A model decides, then deterministic guards run and the canonical definition and the record keys are resolved. A passage with an empty shortlist or no fitting definition keeps no link. The dashed model box is one yes/no call per link; a no keeps the link as a flagged proposal or, in the drop mode, removes it. Pipeline~B anchors the concepts of the layer on all links by aggregation and derives each mapping predicate from counts. Only the residual, the passages with no stated value, reaches an induction model. After the gates, step 12 writes new entities and links from approved concepts into new ontology files.}
+\label{fig:algorithm}
+\end{figure}
+
+\subsection{Pipeline A: passage to evidence links}\label{sec:pipeA}
+\noindent\textbf{Input:} readable sources, the given foundation (semantic model and ontology), the structured data (for record keys). \textbf{Output:} Output A, one or more evidence-link records per passage.
+
+\paragraph{Passages.}
+A file is read through its text layer, OCR, its fillable-form fields or speech-to-text. The cut into passages follows the structure the reading shows. A table gives one passage per cell, read with its row and its column header. A form gives one passage per labelled field, by one rule for every language. A call is cut at speaker turns, and prose is cut at numbered clauses. Each passage keeps its section heading as context.
+
+\paragraph{Foundation first.}
+The semantic model gives the business meaning of the tables. The ontology, in the same Apache Ossie format, gives the skeleton: entity types, the values that identify each one, relationships, value types and rules between amounts. Both are approved outside the system. Code first looks for the record the document is about, by the record key rule below, and names the document's entity from it. When code finds one entity, each passage is offered only the fields of that entity and of its direct neighbours, and no shortlist call is made. When code is unsure, the passage is offered a shortlist from retrieval.
+
+\paragraph{Record key rule.}
+A number in the first lines of a document is a candidate record key. Code keeps it only when it passes three tests. \emph{Agreement:} the number is the key of a row, and that row agrees with at least two other values the document states. \emph{Rarity:} at most 2\% of the rows of that type agree on the same facts, because a value that many rows share proves nothing. \emph{Consistency:} the key fits the other records the document names by label. A kept key is attached to the passage that writes the number, and it names the document's entity. No model is called.
+
+\paragraph{Candidates and decision.}
+When code names no entity for the document, the candidates come from a two-step search. Keyword and embedding scores rank the definitions, and a model shortlists at most five of them from a compact list. An empty shortlist is an abstention with no second call. A model (\texttt{mistral-small-latest} by default, temperature 0) then reads the passage, its context and the full cards of the candidates. It returns at most three links or none, each with a definition, a relation, and the stated value, unit and period. An invalid item is dropped and noted. Field passages that share one offer of the foundation are decided eight at a time in one call. A row that states an old and a new value is decided alone.
+
+\paragraph{Guards, canonical definition and record keys.}
+Six deterministic guards run after the model, on each passage's own text (Table~\ref{tab:guards}, Appendix~\ref{sec:app-method}). A value that the passage does not contain is removed. A promise, a target, an allegation, or a value in a different unit is \emph{is about} at most. Two fields joined by a declared relationship can hold one key, so each link also stores the canonical definition, the primary key that its field references. Record keys, also called entity keys, belong to the passage. An identifier resolves anywhere, a bare number resolves only next to a label derived from the model, and a name alone resolves nothing.
+
+\paragraph{Whole-document stages.}
+A contract names its record by a business identifier, changes values in amendments, and states terms in prose that no table holds. Four stages therefore treat a passage as part of its document.
+(1)~\emph{Record keys on links.} The passage that writes a number states its record, and the other passages inherit it.
+(2)~\emph{Amendment pairing.} The new value becomes the stated value, and the old value is linked to the same definition with the role \emph{earlier}.
+(3)~\emph{Prose pass.} A prose passage whose decision left values unlinked is asked again sentence by sentence.
+(4)~\emph{Document-only targets.} An approved concept that has no field in the layer, such as a warranty period, becomes a link target.
+A business-side check then keeps a link only when it fits the records the document states.
+
+\paragraph{Check per link.}
+One further model call can check each remaining link against its passage. A ``no'' flags the link for the reviewer or, in the drop mode, removes it. The check adds no link. Appendix~\ref{sec:app-method} describes the check, identity approval, uploaded files and the build settings.
+
+\subsection{Pipeline B: evidence links to new concepts and new entities and links}\label{sec:pipeB}
+\noindent\textbf{Input:} Output A after human corrections, the passages, the given foundation. \textbf{Output:} Output B: a versioned catalog of new concepts with its Ossie export, and new entities and links in new Ossie files.
+
+\paragraph{Anchored concepts and predicates.}
+Pipeline~B reads the links that remain after human corrections. Each concept of the layer collects its evidence by aggregation over these links, with no model call. The mapping predicate is derived from counts, not asked of a model. A concept is an \texttt{exactMatch} of a definition when most of its supporting passages state a value of that definition and the two share a name. It is a \texttt{closeMatch} when values are stated without a shared name, and a \texttt{relatedMatch} otherwise. Stated values show that passages talk about the field. Only a shared name shows that the concept means what the field records. Appendix~\ref{sec:app-method} gives the exact rule.
+
+\paragraph{Residual induction, merge and vote.}
+Only the passages the layer cannot explain, those with no stated value, reach an induction model. Sources with a fixed field layout are read by a template instead, and public sources are never induced. One concept is one obligation, event, measure, party or attribute with one unit, one grain and one party role. Two concepts merge only when their type, unit, party role and links are compatible and a model confirms the pair. A group merges only if every pair in it passes, which forbids chains. Induction runs four times, on the full residual and on three resamples of 80\% of it. A concept found in at least two runs is proposed; the others are stored as candidates and are not exported. The catalog is exported in the Ossie format and passes the Semantic Hub schema check and lint.
+
+\paragraph{Gates for additions.}
+A concept anchored on a definition of the model or on a relationship of the foundation enters the catalog with its first link, because its meaning is already governed. An addition, a term the foundation does not have, must pass four gates in code. It recurs in at least three documents, it attaches to a known entity, it is typed, and it is distinct from every anchored concept. An addition that passes is listed for a person's review. One that does not pass waits as a candidate with its reasons. The gates make no model call, and the system never writes an addition into the given foundation.
+
+\paragraph{New entities and links.}
+The last stage writes the skeleton side of what documents add. It reads only approved concepts. A model answers small, closed questions per batch of concepts: whether a concept is a new entity type, a value type or a link, and what the link connects. Code checks each answer alone, and a bad answer is dropped and listed. An added link is either \emph{stated}, when documents state it and it carries evidence passages, or \emph{structural}, a key or a reference with no passage. The stage writes three new files in the Apache Ossie shape beside the given ones: an ontology, a model mapping and an evidence mapping. Every given element, synonym and instruction is carried over unchanged. The files must pass the official Ossie validator. A build costs about ten model calls per dataset.
+
+\section{Evaluation}\label{sec:eval}
+\subsection{Setup}
+\paragraph{Data.} Two demo datasets are used: a synthetic banking workbook (11 tables, 143 definitions) and AdventureWorks for manufacturing (25 tables, 240 definitions). The documents are partly synthetic (Table~\ref{tab:inputs}). A gold set lists, for each passage, the links an annotator expects, written down before the run. A held-out set is a test set that the builders never saw; an evaluator runs it once with frozen settings. Links are scored on a gold set of 82 anchor passages (A2), on two generated packs with planted truth, on a benchmark with a held-out part of 194 passages, and on six held-out sets of whole one-page documents with 177 to 270 expected table links each. The catalog of new concepts is scored on a gold set of 39 concepts. Appendix~\ref{sec:extra} describes every set.
+
+\paragraph{Metrics.} Each gold row has a passage, a set of acceptable definitions $G_i$ (empty when none fits), a relation, and optionally a value and an entity. Let $\hat{d}_i$ be the selected definition (first link) or $\varnothing$.
+\begin{equation}
+\text{Precision} = \frac{|\{i : \hat{d}_i \in G_i\}|}{|\{i : \hat{d}_i \neq \varnothing\}|}, \quad
+\text{Recall} = \frac{|\{i : \hat{d}_i \in G_i\}|}{|\{i : G_i \neq \emptyset\}|}, \quad
+\text{False-link rate} = \frac{|\{i : G_i = \emptyset,\ \hat{d}_i \neq \varnothing\}|}{|\{i : G_i = \emptyset\}|}
+\end{equation}
+A \emph{false link} is a link on a passage that should have none; a \emph{wrong link} is any link that is not right, false links included. Value and entity accuracy are exact-match rates. Catalog link precision and recall are computed over (concept, definition) pairs, after matching gold and catalog concepts by shared evidence and label similarity.
+
+\paragraph{Protocol.} The builders of the pipelines never open held-out labels. Gold sets are written by an AI annotator who does not read the pipeline code. A set that has been read becomes development data. Each result below states whether it is held-out, how many runs it rests on and what its baseline is.
+
+\subsection{Whole documents and forms}\label{sec:polish}
+On four held-out sets of forms and amendments read through OCR, the full Pipeline~A more than doubled the right links of the baseline (Table~\ref{tab:wholedoc}, Figure~\ref{fig:chart-forms}). Right links rose from 96 to 199--209 of 270 on set 3 and from 75--78 to 167--169 of 242 on set 4. They rose from 70--73 to 151--152 of 228 on set 5, and from 54--56 to 115--120 of 177 on set 6. Precision reached 0.93 to 0.97. Strict wrong links fell on three sets: from 11--15 to 3, from 13--14 to 9--10 and from 12--13 to 5. On set 5 they rose from 3 to 4--7. Right links that carry the record key rose from 7 to 73--84 on set 3, from 7 to 69--71 on set 4, from 0 to 68 on set 5 and from 2 to 61--66 on set 6. A record key names the table row that a fact belongs to, so these links can be joined to the data. Every set includes Chinese forms, and half of the files of set 6 are in Chinese. Each setting ran three times live on each set, and each set was scored once. % sets 3-5: progress record of the ontology foundation, 27 Nov 04:16 (HW), 04:55 (HV), 11:31 (HU); set 6: HT report, results table (wrong_strict)
+
+The baseline, Pipeline~A alone, links each passage on its own: retrieval, the model shortlist and decision, and the guards of Section~\ref{sec:pipeA}. It is the retrieval-augmented way of linking, with no whole-document stage and no foundation. Each later setting in Table~\ref{tab:wholedoc} adds one part of Section~\ref{sec:pipeA} to the setting above it.
+
+\emph{Where the gain comes from.} Cutting every form into one passage per field is the step that matters most. On set 3, the whole-document stages with the foundation read first raised right links from 96 to 117--119, and the field cut then raised them to 199--209. The foundation makes the field cut affordable, because field passages share one offer and are decided eight at a time. The cost depends on the documents. Calls per file rose from about 35 to 42 on set 3, and they fell from about 33 to 18 on set 4, where batching outweighs the extra passages.
+
+\emph{Record key from the data.} Sets 5 and 6 test the record key rule. Set 5 uses record labels the code had not met and places distractor numbers near the header. There, the agreement test of the rule raised right links from 132--135 to 151--152 and right links with a key from 59--60 to 68. Wrong links did not rise (4--7 against 8). Set 6 was written for the final rule and used once. The rule raised right links with the correct key from 48--52 to 61--66, and strict wrong links fell from 7 to 5. Five documents of set 6 were built to tempt a wrong key, and no run of any setting attached a key to them. The setting without the rule abstained on them too, so this set does not show which test prevents such keys.
+
+\emph{What remains.} On set 1, read through its text layer and not through OCR, recall stays near 0.30, because a form arrives as one or two passages. Amendments yield about half of their links (14 of 29 on set 3). Many right links carry no record key, and a form with a two-part key gets none. Appendix~\ref{sec:polish-heldout} gives the account per set.
+
+\input{tables/wholedoc_heldout}
+
+\begin{figure}[!tbp]
+\centering
+\input{figures/chart_forms}
+\caption{Forms read through OCR on three held-out sets, means of three live runs per setting. Grey: Pipeline~A without the whole-document stages or the foundation (baseline). Orange: with the whole-document stages, the foundation read first, forms cut per field and calls batched. (a) Recall on table links. (b) Wrong links per run. Sets 3 and 4 were scored once with the orange setting; the orange bar of set 2 is a second use of that set, so it is development evidence (Appendix~\ref{sec:polish-heldout}). Table~\ref{tab:wholedoc} gives the held-out ranges. % Panel (b) uses the scorer's 'wrong' column; Table tab:wholedoc uses 'wrong (strict)', so the grey bars of sets 2 and 3 are lower than the table's ranges.
+}
+\label{fig:chart-forms}
+\end{figure}
+
+\subsection{Supporting results}\label{sec:res-search}\label{sec:res-retrieval}\label{sec:bench}
+Three further results support the design. Appendix~\ref{sec:extra} reports each in full.
+
+\emph{Search.} On two packs of documents generated from the data and unseen by the builders, the links were rarely false. Each pack ran once with frozen settings. Two-step search had the lowest false-link rate of the methods compared: 0.03 on finance and 0.01 on manufacturing, at a precision of 0.73 and 0.90 (Figure~\ref{fig:chart-search}). The baseline keeps the top twelve candidates of each retrieval leg. Recall differed by a few points only (0.53 to 0.62), and commitments were the weakest category for every method.
+
+\emph{Decision.} Letting a model decide among the candidates made the links much more precise than fixed rules. On the held-out run of gold set A2, run once, the small model raised precision from 0.29 to 0.70 over selection by score threshold and fitted rules (Table~\ref{tab:pipeA}). The false-link rate fell from 0.31 to 0.10. The medium model was more cautious: it had the lowest false-link rate (0.07) but about half the recall of the small model.
+
+\emph{Stability.} On the held-out part of the benchmark, with five live runs per setting, the medium model with the check per link in its drop mode raised precision from 0.752 to 0.830 (Figure~\ref{fig:chart-bench}). The baseline is two-step search with the small model. Wrong links fell from 19.8 to 10.2 per run, and the share of distinct links present in all five runs rose from 61\% to 90\%. Recall fell from 0.566 to 0.470, so the setting trades recall for precision and repeatability. It is not the setting that the rule written beforehand adopted. That rule chose the check per link alone, which lost 14\% of the right links on the held-out part (Appendix~\ref{sec:bench-full}).
+
+\subsection{New concepts and new entities and links}\label{sec:res-catalog-build}
+Anchoring the catalog on the layer gave the most precise catalog links of the designs compared on the concept gold set. Link precision was 0.70 on the narrow corpus, against 0.25 for free induction, the held-out baseline (Table~\ref{tab:pipeB} in Appendix~\ref{sec:catalog-extra}). The anchored runs are development data. Pipeline~B can only anchor what Pipeline~A links, so the recall of the catalog is bounded by the recall of the links. The gates for additions keep the catalog small. On 29 manufacturing documents, the catalog showed 34 concepts with the gates and 60 without them (development evidence, Appendix~\ref{sec:catalog-extra}).
+
+\paragraph{New entities and links, engineering check.} We ran the stage on the demo state with its approved concepts. This is an engineering check, not an evaluation. On manufacturing, with 18 given entity types, the stage added one entity type, Agreement, and 8 or 9 links per build, 3 of them stated by documents. On finance, with 22 given entity types, the latest build added 5 entity types, 17 links (6 stated by documents, 11 from structure) and 6 value types, in about 30~s. In the first build of each dataset and in the latest finance build, every given element, the given instructions and every given synonym term are identical to the given files. The official Ossie validator passes the ontology and the model mapping of these builds. The additions vary between builds, and their quality was not scored against a reference. % progress 2026-11-28-v2-concepts-gates-ontology.md, rows of 28 Nov 19:11, 19:45 and 21:09; validator and given-element check of the latest builds, 29 Nov 16:30
+
+\subsection{Downstream use: question answering}\label{sec:res-answer}
+We also tested the outputs downstream, with a question-answering path that joins SQL facts with cited document clauses. Code computes every number and decides the status. A fifth unseen exam of 30 questions ran once on the full routing: a single-plan path first, and an agent loop as fallback. All 8 questions answerable from documents alone and all 6 questions with no supported answer passed. These include both refusals for a restricted account, and no withheld text reached a restricted reader. The exam as a whole scored 17 of 30, below the pass bar of 14 of 15 per dataset. In four failures, the answer, the figure and the citations were right, and only the shape of the stated fact differed from the key. With these four counted, the score is 21 of 30. Only 3 of the 8 table questions passed, and none of the 8 questions that need a table fact and a document clause together. Three answers reached the right yes or no from a wrong figure, which a user cannot detect from the conclusion alone. The four earlier unseen exams scored 11, 14, 18 and 17 of 30 on the single-plan path alone. Most failures come from a plan that picks the wrong measure, table or record. % exam 5 report, results and totals; exam file sha256 7328e5c3..., frozen 2026-11-28 20:07
+Appendix~\ref{sec:answer} describes the path, the routing to the agent loop and its regression check, and the exams (Table~\ref{tab:exam-heldout}).
+
+\section{Discussion and limitations}\label{sec:limits}
+\paragraph{What the results mean.} Letting a model choose and code decide gives links that are precise and that abstain. A check per link with a medium model makes them more precise and more repeatable, but it adds no link. Anchoring the catalog on the layer ties every concept to counted evidence. The cost throughout is recall. The shortlist step drops the right definition for many commitment passages. Recall on the table links of whole documents is near 0.30 on a text layer. It reaches 0.65 to 0.77 only on forms read through OCR and cut per field. Pipeline~B can only anchor what Pipeline~A links. Recall is therefore the first thing to improve.
+
+\paragraph{The skeleton should come first.}\label{sec:foundation}
+Without a skeleton, Pipeline~A sees the given layer as a flat list of definitions ranked by similarity to the passage. The wrong links on the synthetic contract sets share that cause: a value of a sales document linked to a purchasing table, a link with no record key, a subtotal linked to the total due. A declared ontology states the entity, its identifying value and the rule between amounts once, in a file that a person reviews, and the Apache Ossie format carries it next to the semantic model. Read first, it replaces the shortlist call, it lets the data name a document's record, and once every field of a form is a passage it lets one call decide eight of them (Section~\ref{sec:polish}). The new entities and links that Pipeline~B writes sit in separate files beside the given ones; they never change the given files.
+
+\paragraph{Limits of the evidence.}
+\begin{itemize}[nosep]
+\item \textbf{Small sets, one AI annotator each.} There is no second annotator and no agreement statistic. Differences of a few points are not meaningful. No confidence intervals are reported, and we make no claim of state-of-the-art results.
+\item \textbf{Reused sets.} Gold set A2 and the concept set were read after their first run, so only the first row of their results tables is held-out. The held-out part of the benchmark is held out from the choice of setting only.
+\item \textbf{Two demo datasets, partly synthetic.} The generated packs and the contract sets are written from the data, so their wording is more regular than real documents.
+\item \textbf{Question answering.} No unseen exam reached its pass bar, and all five exams are now development data. Questions that need a table fact and a document clause together fail most often.
+\item \textbf{No outside method.} No outside method has been compared yet. Every baseline is internal: threshold rules, Pipeline~A without its later stages, and free induction. A large model given a whole document and the definitions in one prompt is the first outside baseline to run.
+\end{itemize}
+Appendix~\ref{sec:limits-extra} lists further limits, among them the run-to-run variation of OCR, links on unrelated documents and the parts not yet measured.
+
+\section{Conclusion}
+We framed the mapping of unstructured passages onto a given semantic layer and its ontology as a task with defined inputs and outputs. Two pipelines add evidence links, new concepts and new entities and links from documents without changing that foundation. A model chooses, and code decides the relation, the value and the record keys. On four unseen sets of forms read through OCR, cutting forms into one passage per field, with the foundation read first, more than doubled the right links, at a precision of 0.93 to 0.97. Documents therefore need not wait for a new schema before they can be governed: a figure in a form can be linked to its table field and its record, and reviewed by a person. Questions that need a table fact and a document clause together are not yet answered reliably. These results are bounded by two datasets, small single-annotator sets, weak results on amendments and prose, and an unmet downstream pass bar. The next steps are a comparison with an outside method, a larger and independently annotated evaluation on real documents, and better recall on prose and amendments.
+
+\bibliographystyle{unsrtnat}
+\bibliography{refs}
+
+\clearpage
+\appendix
+
+\section{Inputs and outputs in detail}\label{sec:app-io}
+Table~\ref{tab:inputs} lists the seven inputs and Table~\ref{tab:outputs} the record shapes of the outputs and of the downstream answer. Public files have scope \texttt{extraction\_only}.
+
+\input{tables/inputs}
+\input{tables/outputs}
+\begin{table}[htb]
 \centering\small
 \caption{Notation.}
 \label{tab:notation}
@@ -93,71 +260,57 @@ $\rho$ & Relation: \texttt{states\_value\_of} ($\sv$), \texttt{is\_about} ($\ia$
 $\ell = (c, d, \rho, v, u, p)$ & Evidence link: chunk, definition, relation, stated value, unit, period.\\
 $E(c)$ & Entity keys of a chunk, each a triple (table.column, value, how).\\
 $\mathcal{K}$ & Concepts of the catalog.\\
-$q$, $\mathcal{S}$ & A question, and the sources the asking principal may read.\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\section{Method: the mapping algorithm}\label{sec:method}
-The algorithm maps passages onto the given layer in two stages (Figure~\ref{fig:algorithm}). Pipeline~A handles one passage at a time and writes Output~A. Pipeline~B reads all links and writes Output~B. Four of the eleven steps call a language model; code does the rest, so every relation, value, key and predicate that reaches an output has passed a deterministic check. Table~\ref{tab:notation} gives the notation.
+\section{Further method details}\label{sec:app-method}
+\input{tables/twostep_settings}
 
-\begin{figure}[H]
-\centering
-\resizebox{\textwidth}{!}{\input{figures/algorithm}}
-\caption{The mapping algorithm. Pipeline~A scores every definition for a passage, lets a model shortlist and decide, then applies deterministic guards and resolves the canonical definition and the entity keys. A passage with an empty shortlist or no fitting definition keeps no link. Pipeline~B anchors the concepts of the layer on all links by aggregation and derives each mapping predicate from counts. Only the residual, the passages with no stated value, reaches an induction model.}
-\label{fig:algorithm}
-\end{figure}
+The paragraphs below give the formal side of Section~\ref{sec:method}, in the notation of Table~\ref{tab:notation}. $\mathcal{D}$ is the set of definitions of the layer, each with a text card $\mathrm{card}(d)$, a unit $u(d)$ and a table $\tau(d)$; $\mathcal{R}$ holds its declared many-to-one relationships. A passage (chunk) $c$ has text $t_c$, context $x_c$ and source $\sigma(c)$. The relations \emph{states a value of} and \emph{is about} are written $\sv$ and $\ia$.
 
-\subsection{Pipeline A: passage to evidence links}\label{sec:pipeA}
-\noindent\textbf{Input:} chunks of readable sources, the semantic model, the structured data (for entity keys). \textbf{Output:} Output A, one or more evidence-link records per chunk.
 \paragraph{Passages.}
-Passages are the chunks of a standard splitter, with one addition for printed label-and-value reports. OCR returns the label-and-value tables of such a report apart from the page text, so a splitter that reads only the page text turns the report into a single chunk with no link. Field passages restore the tables. Each labelled field becomes one passage, with its section heading as context. A heading-only passage is recorded without a model call. Field passages are on by default, and every other source keeps identical chunks. % P2i, P2j
+A file is read through its text layer, OCR, its fillable-form fields or speech-to-text. The cut into passages follows the structure the reading shows. A table becomes one row heading and one passage per cell, written as ``column header: value'', so a cell is read with its row. A form becomes one passage per labelled field, by one rule for every language: a short label, then a colon or a gap, then the value. A form header printed as label, value, label, value becomes one passage per pair. A call is cut at speaker turns, and a question stays with its answer. Prose is cut by length, at numbered clauses. Each passage keeps its section heading as context. A heading-only passage is recorded without a model call. % pipeline_diagram_1128.md step 2; P2i, P2j; chunk_index.py (V2_FORM_FIELDS, V2_TURN_PASSAGES)
+
+\paragraph{Foundation first.}
+The semantic model gives the business meaning of the tables. The ontology, in the same Apache Ossie format, gives the skeleton: entity types, the values that identify each one, relationships, value types and rules between amounts, with one mapping file that binds each relationship to a field of the model. Both are approved outside the system. Code first looks for the record the document is about, by the record key rule below. It then names the document's entity from the records the document states by label and from the keys the rule keeps. A report form takes the entity type its opening names, when that type can never be a stated record. When code finds one entity, each passage is offered only the fields of that entity and of its direct neighbours, and no shortlist call is made. When code is unsure, the passage is offered the retrieved shortlist described below. Keys come from the identifying values the ontology declares, including document-number forms. A stated amount that breaks a declared rule is kept as an $\ia$ link. % pipeline_diagram_1128.md step 3; foundation.py (V2_FOUNDATION)
+
+\paragraph{Record key rule.}
+A number in the first lines of a document is a candidate record key. Code keeps it only when it passes three tests. \emph{Agreement:} the number is the key of a row of some entity type, and that row, with the rows its foreign keys name, agrees with at least two other values the document states. All dates of one row count as one value, and when rows of two entity types both agree, no key is kept. \emph{Rarity:} at most 2\% of the rows of that type agree on the same facts, because a value such as a shipping method that many rows share proves nothing. \emph{Consistency:} the key is dropped when the document names more than one record by label, one of these records holds the others, and it does not hold the key's type. A kept key is attached to the passage that writes the number, and it is a candidate for the document's entity. No model is called. % pipeline_diagram_1128.md "Record key rule"; ontology-foundation progress 27 Nov 14:12, 15:25 (RARE = 2 percent)
 
 \paragraph{Retrieval scores.}
-Let $\mathbf{e}(\cdot)$ be the \texttt{mistral-embed} embedding (1024 dimensions), L2-normalised. The query is the passage with its context, $q_c = t_c \oplus x_c$.
-
-Cosine and its standard score over the catalog:
+Let $\mathbf{e}(\cdot)$ be the L2-normalised \texttt{mistral-embed} embedding, with 1024 dimensions. The query is the passage with its context, $q_c = t_c \oplus x_c$. Cosine and its standard score over the catalog are
 \begin{equation}
 \cos(c,d) = \mathbf{e}(q_c)^\top \mathbf{e}(\mathrm{card}(d)), \qquad
 z(c,d) = \frac{\cos(c,d) - \mu_c}{\max(\sigma_c, 10^{-9})}
 \end{equation}
-where $\mu_c$ and $\sigma_c$ are the mean and standard deviation of $\cos(c,\cdot)$ over $\mathcal{D}$. The standard score removes the per-query offset of embedding similarity.
-
-Let $s_{\mathrm{lex}}(c,d)\ge 0$ be the keyword score of the definition catalog (labels, synonyms, descriptions). Both scores are clipped to $[0,1]$:
+where $\mu_c$ and $\sigma_c$ are the mean and standard deviation of $\cos(c,\cdot)$ over $\mathcal{D}$. The standard score removes the per-query offset of embedding similarity. Let $s_{\mathrm{lex}}(c,d)\ge 0$ be the keyword score of the definition catalog (labels, synonyms, descriptions). Both scores are clipped to $[0,1]$ and combined so that strong evidence from either leg counts:
 \begin{equation}
 \tilde{s}_{\mathrm{lex}} = \mathrm{clip}\!\left(\frac{s_{\mathrm{lex}}}{45}\right), \qquad
-\tilde{s}_{\mathrm{vec}} = \mathrm{clip}\!\left(\frac{z - 2.0}{4.5 - 2.0}\right)
-\end{equation}
-and combined so that strong evidence from either leg counts:
-\begin{equation}
+\tilde{s}_{\mathrm{vec}} = \mathrm{clip}\!\left(\frac{z - 2.0}{4.5 - 2.0}\right), \qquad
 r(c,d) = 1 - (1-\tilde{s}_{\mathrm{lex}})(1-\tilde{s}_{\mathrm{vec}})
 \end{equation}
 The constants $45$, $2.0$ and $4.5$ were set on development data and are not tuned further. $r$ is retrieval proximity. It is not a confidence.
 
 \paragraph{Candidate set.}
-\textit{Hybrid-$k$.} Each leg keeps its top $k$; the candidate set is the union, ranked by $r$:
-\begin{equation}
-C_k(c) = \mathrm{top}_k^{\mathrm{lex}}(c) \cup \mathrm{top}_k^{\mathrm{vec}}(c)
-\end{equation}
-Hybrid-12 ($k=12$) is the baseline; Section~\ref{sec:res-retrieval} shows that a list this short caps recall.
+When the foundation names no entity for the document, the candidate set comes from retrieval.
+\textit{Hybrid-$k$.} Each leg keeps its top $k$; the candidate set $C_k(c) = \mathrm{top}_k^{\mathrm{lex}}(c) \cup \mathrm{top}_k^{\mathrm{vec}}(c)$ is ranked by $r$. Hybrid-12 ($k=12$) is the baseline.
 
-\textit{Two-step (current default).} Let $\mathcal{D}^{\ast}(c) = \mathcal{D}$ when $|\mathcal{D}| \le N_{\max}$, else the top $N$ by $r$. A model $f_{\mathrm{short}}$ reads a compact list (id, label, one line per definition) and returns a shortlist:
+\textit{Two-step (default).} Let $\mathcal{D}^{\ast}(c) = \mathcal{D}$ when $|\mathcal{D}| \le N_{\max}$, else the top $N$ by $r$ ($N_{\max}=150$, $N=60$; Table~\ref{tab:twostep-settings}). A model $f_{\mathrm{short}}$ reads a compact list (id, label, one line per definition) and returns a shortlist:
 \begin{equation}
 S(c) = f_{\mathrm{short}}\big(t_c, x_c, \mathcal{D}^{\ast}(c)\big), \qquad S(c) \subseteq \mathcal{D}^{\ast}(c),\ |S(c)| \le 5
 \end{equation}
-A reply naming an id outside $\mathcal{D}^{\ast}(c)$ is invalid and nothing is substituted. $S(c)=\emptyset$ is an abstention with no second call. The settings are in Table~\ref{tab:twostep-settings}.
-
-\input{tables/twostep_settings}
+A reply naming an id outside $\mathcal{D}^{\ast}(c)$ is invalid and nothing is substituted. $S(c)=\emptyset$ is an abstention with no second call. Two-step costs 1.7 model calls per chunk, against 1.0 for hybrid-12.
 
 \paragraph{Decision.}
-A model $f_{\mathrm{int}}$ (\texttt{mistral-small-latest}, temperature 0, prompt \texttt{interp-v3}) reads the passage, its context and the full cards of the candidates, and returns at most three links or none:
+A model $f_{\mathrm{int}}$ (\texttt{mistral-small-latest} by default, temperature 0) reads the passage, its context and the full cards of the candidates, and returns at most three links or none:
 \begin{equation}
 f_{\mathrm{int}}(t_c, x_c, S(c)) = \big\{(d_i, \rho_i, v_i, u_i, p_i)\big\}_{i=1}^{m},\quad 0 \le m \le 3,\ d_i \in S(c),\ d_i \text{ distinct}
 \end{equation}
-An invalid item is dropped and noted. If every item is invalid the chunk is stored as \texttt{degraded}. The per-chunk calls run on a shared pool of four workers by default. % P8b
+An invalid item is dropped and noted. If every item is invalid the chunk is stored as \texttt{degraded}. Field passages that share one offer of the foundation are decided eight at a time in one call. A row that states an old and a new value is decided alone. Every guard below still runs on each passage's own text. % evidence_links.py FORM_BATCH
 
 \paragraph{Deterministic guards.}
-Guards run after the model. Let $A(t)$ be true when the passage matches an allegation pattern, $\mathrm{norm}(\cdot)$ a normalisation of digits and currency marks, and $U(\cdot)$ the unit family of a text.
+Guards run after the model (Table~\ref{tab:guards}). Let $A(t)$ be true when the passage matches an allegation pattern, $\mathrm{norm}(\cdot)$ a normalisation of digits and currency marks, and $U(\cdot)$ the unit family of a text. The relation rule the guards enforce: $\sv$ needs a value of that definition for an identifiable entity. A promise, a target, an allegation, or a different unit, grain or period is $\ia$ at most.
 
 \begin{table}[H]
 \centering\small
@@ -176,10 +329,41 @@ G6 key value & $\kappa(d)$ is a key column and the passage holds exactly one exi
 \end{tabular}
 \end{table}
 
-The relation rule the guards enforce: $\sv$ needs a value of that definition for an identifiable entity. A promise, a target, an allegation, or a different unit, grain or period is $\ia$ at most.
-
 \paragraph{Canonical definition.}
-Two fields joined by a declared relationship can hold one key. The canonical map follows relationships from a non-key foreign-key column to the primary key it references:
+Two fields joined by a declared relationship can hold one key. The canonical map $\kappa(d)$ follows declared relationships from a non-key foreign-key column to the primary key it references; any other definition maps to itself. Each link stores both $d$ and $\kappa(d)$. Strict metrics compare $d$; canonical metrics compare $\kappa(d)$ on both sides.
+
+\paragraph{Entity keys.}
+Entity keys, also called record keys, belong to the chunk, not to the selected definition. With $V(T.k)$ the set of existing values of key column $T.k$:
+\begin{equation}
+E_{\mathrm{stated}}(c) = \{(T.k, w) : w \in V(T.k),\ w \text{ occurs in } t_c \oplus x_c \text{ under the labelling rule}\}
+\end{equation}
+The labelling rule: a mixed alphanumeric identifier resolves anywhere; a bare number resolves only next to a label derived from the model (column name, or entity word of the table). A name alone resolves nothing. Keys \emph{derived} through a declared relationship and keys \emph{inherited} from the only key of a table that the other chunks of the source state are added. $E(c)$ is the union, each key tagged with how it was found.
+
+\paragraph{Whole-document stages.}
+A contract names its record by a business identifier, changes values in amendments, and states terms in prose that no table holds. Four stages treat a passage as part of its document.
+(1)~\emph{Record keys on links.} The passage that writes a number states its record, and the rows that record names are derived. The other passages inherit the document's record. A link on a field of the document's entity, or of a table one declared relationship away, takes the key the document states first.
+(2)~\emph{Amendment pairing.} In a passage that changes a value, the new value becomes the stated value, and the old value is linked to the same definition with the role \emph{earlier}.
+(3)~\emph{Prose pass.} A prose passage whose decision left values unlinked is asked again sentence by sentence. A number that is only part of a reference or a name is withdrawn.
+(4)~\emph{Document-only targets.} An approved concept that has no field in the layer, such as a warranty period, becomes a link target beside the definitions.
+A business-side check then keeps a link only when it fits the records the document states; relationships of the foundation count as joins. % evidence_links.py: V2_RECORD_KEYS, V2_AMENDMENTS, V2_PROSE_PASS, V2_DOC_CONCEPTS; pipeline_diagram_1128.md steps 5 and 6
+
+\paragraph{Check per link.}\label{sec:linkcheck}
+One further model call checks each remaining link. It receives the passage, its context, the definition card and the link's relation, value and unit. It answers whether the passage itself supports this claim for this very definition. A ``no'' keeps the link as a proposal flagged for the reviewer (``needs a closer look''). In the drop mode, a ``no'' removes the link instead. An unusable reply or a provider failure leaves the link in place, with a note. The check adds no link. In this setting the shortlist and decision calls use \texttt{mistral-medium-latest}. % F1; link_measures.verify_link (V2_LINK_VERIFY=flag on the demo); P53
+
+
+\paragraph{Field passages.} OCR returns the label-and-value tables of a printed report apart from the page text, so a splitter that reads only the page text turns the report into a single chunk with no link. Field passages restore the tables. % P2i, P2j
+
+\paragraph{Parallel calls.} The per-chunk calls of Pipeline~A run on a shared pool of four workers by default. % P8b
+
+\paragraph{Check modes.} The check per link has a \texttt{flag} mode, in which a ``no'' keeps the link as a flagged proposal, a \texttt{drop} mode, in which a ``no'' removes the link, and a \texttt{note} mode, in which the answer is only recorded. In the drop mode, a passage that loses every link is recorded with no link. Section~\ref{sec:bench} reports the drop mode; Appendix~\ref{sec:zh-dev} reports the flag mode.
+
+\paragraph{Identity approval.}
+Some key definitions state that a document may be tied to the entity only after a reviewed identity decision. Code never makes that decision. In an answer, such an identity key brings in the database facts of its record only after a person has explicitly approved it. This approval is separate from the approval of the link, and it is accepted only when the passage states the key literally, as a whole token. Bulk approval approves identity links too; a stricter rule that requires one-by-one approval exists and is off. It does not carry over to a later reading of the source that no longer states the key. % F5; catalog_api.states_key, _with_identity; workspace_server (identityApproved, approve_all, V2_IDENTITY_ONE_BY_ONE off: user decision 28 Nov 09:54); answer_path._record_facts
+
+\paragraph{Uploaded files.}
+An administrator of a dataset can add a PDF, an image or an audio file (MP3, M4A, WAV or OGG, up to 12~MiB) to it. A PDF or an image is read by OCR; an audio file is transcribed with one call, as dataset audio is, and cut at speaker turns. The result is held in memory for that session. A page then runs Pipeline~A on this one file, with the same chunking and link building as for a prepared source, and shows its passages and links with nothing saved. ``Add to all evidence'' saves exactly the previewed passages and links, with no second model run. The save is all or nothing: what a failed save has written is purged at once or, if that clean-up also fails, by the next add or the next server start. The file is then an ordinary source in Evidence, Concepts and Ask, and its links stay proposals until a person approves them. Adding the same bytes twice creates no duplicate. An uploaded file is withheld from restricted readers unless the administrator opens it to them when adding it. For every account except the administrator, identifiers stay masked either way, and the text of an original file is served masked. Video and text uploads are not covered. Appendix~\ref{sec:harness} lists the engineering checks. % F3; uploads.py; access._USERS; audio: progress 2026-11-28-v2-ask-reliability-audio-upload.md (AU); access: progress 2026-11-28-v2-upload-restricted-access.md (UR-A10); masked original text: session handoff 28 Nov 15:58
+
+\paragraph{Canonical map.}
 \begin{equation}
 \kappa(d) = \begin{cases}
 d & \text{if } d \text{ is the single-column primary key of } \tau(d)\\
@@ -187,24 +371,14 @@ d & \text{if } d \text{ is the single-column primary key of } \tau(d)\\
 d & \text{otherwise}
 \end{cases}
 \end{equation}
-Each link stores both $d$ and $\kappa(d)$. Strict metrics compare $d$; canonical metrics compare $\kappa(d)$ on both sides.
 
-\paragraph{Entity keys.}
-Entity keys belong to the chunk, not to the selected definition. With $V(T.k)$ the set of existing values of key column $T.k$:
-\begin{equation}
-E_{\mathrm{stated}}(c) = \{(T.k, w) : w \in V(T.k),\ w \text{ occurs in } t_c \oplus x_c \text{ under the labelling rule}\}
-\end{equation}
-The labelling rule: a mixed alphanumeric identifier resolves anywhere; a bare number resolves only next to a label derived from the model (column name, or entity word of the table). A name alone resolves nothing.
+\paragraph{Derived and inherited entity keys.}
 \begin{equation}
 E_{\mathrm{derived}}(c) = \{(T'.k', w') : (T.k,w)\in E_{\mathrm{stated}}(c),\ (T \to T')\in\mathcal{R},\ \mathrm{row}_T(w).k' = w'\}
 \end{equation}
 \begin{equation}
 E_{\mathrm{inherited}}(c) = \{(T.k, w) : \{w'' : (T.k,w'') \in \textstyle\bigcup_{c' \in \sigma(c)} E_{\mathrm{stated}}(c')\} = \{w\},\ c \text{ states no key of } T\}
 \end{equation}
-$E(c)$ is the union, each key tagged with how it was found.
-
-\subsection{Pipeline B: evidence links to a concept catalog}\label{sec:pipeB}
-\noindent\textbf{Input:} Output A after human corrections, the chunks, the semantic model. \textbf{Output:} Output B, a versioned concept catalog and its Ossie export.
 
 Let $L$ be the links after human corrections, without rejected, degraded or unprocessed records.
 
@@ -213,10 +387,7 @@ Each structured concept $k$ of the layer is bound to a set of definitions $B(k) 
 \begin{equation}
 \mathrm{ev}(k) = \{c : \exists\, \ell \in L,\ \ell.c = c,\ \kappa(\ell.d) \in \kappa(B(k))\}
 \end{equation}
-For a concept $k$ and a definition $d$, each supporting chunk counts once: as $\sv$ when one of its links states a value that fits $d$, else as $\ia$:
-\begin{equation}
-n_{\sv}(k,d) = |\{c \in \mathrm{ev}(k) : (c,d,\sv) \in L\}|, \qquad n_{\ia}(k,d) \text{ likewise}
-\end{equation}
+For a concept $k$ and a definition $d$, each supporting chunk counts once: as $\sv$ when one of its links states a value that fits $d$, else as $\ia$. This gives the counts $n_{\sv}(k,d)$ and $n_{\ia}(k,d)$.
 
 \paragraph{Predicate from evidence.}\label{sec:pred}
 The mapping predicate is derived, not asked of a model. Let $n_{\mathrm{own}}(k,d)$ be the $\sv$ chunks whose selected definition belongs to the same structured concept as $d$. Let $\mathrm{name}(k,d)$ be true when the concept's label or synonyms share a normalised name with the label, technical name or synonyms of $d$.
@@ -227,227 +398,83 @@ The mapping predicate is derived, not asked of a model. Let $n_{\mathrm{own}}(k,
 \texttt{relatedMatch} & \text{otherwise}
 \end{cases}
 \end{equation}
-Stated values show that passages talk about the field. Only a shared name shows that the concept means what the field records. A stricter rule that also required $d \in B(k)$ for \texttt{exactMatch} and agreeing units for both predicates left \texttt{closeMatch} unable to fire. % P3d; code concept_catalog.link_support
-Minimum support decides the status of the link. One $\ia$ chunk whose link states a value and a unit or a period also counts:
-\begin{equation}
-\mathrm{status}(k,d) = \begin{cases}\texttt{proposed} & n_{\sv} \ge 1 \ \text{or}\ n_{\ia} \ge 2 \ \text{or one quantified } \ia \text{ clause}\\ \texttt{candidate} & \text{otherwise}\end{cases}
-\end{equation}
+Stated values show that passages talk about the field. Only a shared name shows that the concept means what the field records. A link is \texttt{proposed} when $n_{\sv} \ge 1$, $n_{\ia} \ge 2$, or one $\ia$ chunk states a value and a unit or a period; otherwise it is a \texttt{candidate}.
 
 \paragraph{Residual induction.}
 Only chunks the layer cannot explain reach a model:
 \begin{equation}
 \mathcal{C}_{\mathrm{res}} = \{c : \forall \ell \in L \text{ with } \ell.c=c,\ \ell.\rho \in \{\ia, \texttt{none}\}\} \setminus \mathcal{C}_{\mathrm{tmpl}}
 \end{equation}
-where $\mathcal{C}_{\mathrm{tmpl}}$ are chunks of sources with a fixed field layout that a template matches (the fill-in forms and one printed report layout); their fields are read by exact label match and are not induced. Chunks of public sources are never induced. A clause chunk that also states an identifier is induced. An induction model proposes concepts from $\mathcal{C}_{\mathrm{res}}$. One concept is one obligation, event, measure, party or attribute with one unit, one grain and one party role. % P3d
+where $\mathcal{C}_{\mathrm{tmpl}}$ are chunks of sources with a fixed field layout that a template matches; their fields are read by exact label match. Chunks of public sources are never induced. An induction model proposes concepts from $\mathcal{C}_{\mathrm{res}}$. One concept is one obligation, event, measure, party or attribute with one unit, one grain and one party role. % P3d
 
-\paragraph{Constrained merge.}
-Each concept has a signature $\mathrm{sig}(k) = (\text{type}, \text{unit}, \text{role}, \kappa(\text{links}))$. Two concepts are compatible when no component conflicts. Candidate pairs come from embedding similarity above $0.90$ among compatible pairs; a model confirms each pair. A set $G$ is merged only if it is a complete group:
+\paragraph{Constrained merge and vote.}
+Each concept $k$ has a signature $\mathrm{sig}(k)$: its type, unit, party role and canonical links. Two concepts are compatible when no component conflicts. Candidate pairs come from embedding similarity above $0.90$ among compatible pairs, and a model confirms each pair. A set $G$ is merged only if it is a complete group, in which every pair is compatible and confirmed. This forbids chains, where $k_1{\sim}k_2$ and $k_2{\sim}k_3$ would merge $k_1$ with $k_3$. Induction runs on the full residual set and on three resamples of $80\%$ of it with fixed seeds. A concept found in at least 2 of the 4 runs is \texttt{proposed}; others are \texttt{candidate}, stored and shown but not exported. The catalog is exported in the Ossie format, in one concept block with the structured concepts, and the export passes the Semantic Hub schema check and lint. % E4, E5
+
+\paragraph{Gates for additions.}
+A concept anchored on a definition of the model or on a relationship of the foundation enters the catalog with its first link, because its meaning is already governed. Only an addition, a term the foundation does not have, must pass four gates in code: it recurs in at least three documents; it attaches to an entity the foundation or the model knows; it is typed, with a unit, a party or a dated event; and it is distinct from every anchored concept, of which it otherwise becomes a synonym. An addition that passes is listed for a person's review, at most twenty at a time. One that does not pass waits as a candidate with its reasons and expires when it gains no document, and an untyped one stays a passage that search can still find. The gates make no model call, and the system never writes an addition into the given foundation. % concept_gates.py: V2_CONCEPT_GATES
+
+\paragraph{New entities and links.}
+The last stage writes the skeleton side of what documents add. Its table side is the given ontology and the given semantic model. It reads only approved concepts: a candidate, a proposed or a rejected concept adds nothing. A model answers small, closed questions per batch of concepts: whether a concept is a new entity type, a value type or a link, and what the link connects. Code checks each answer alone; a bad answer is dropped and listed, and the rest is kept. Each added entity type and link records the concept ids it came from. An added link is either \emph{stated}, when documents state it and it carries evidence passages, or \emph{structural}, a key or a reference with no passage. The stage writes three new files in the Apache Ossie shape beside the given ones: an ontology, a model mapping and an evidence mapping. Every given element, synonym and instruction is carried over unchanged, and the additions sit beside them. The files must pass the official Ossie validator. With no approved concept, the stage makes no model call and adds nothing. A build costs about ten model calls per dataset. % plan docs/plans/2026-11-28-v2-concepts-gates-ontology.md, "Revision of 28 November" (F1-F3, CG-B1 to CG-B5, cost); P52 (closed questions, answers checked alone, bad answers dropped and listed); ontology.py (V2_ONTOLOGY)
+
+\paragraph{Support counts.} For a concept $k$ and a definition $d$,
 \begin{equation}
-\forall\, k_i, k_j \in G,\ i \ne j:\ \mathrm{compatible}(k_i,k_j) \wedge \mathrm{confirmed}(k_i,k_j)
+n_{\sv}(k,d) = |\{c \in \mathrm{ev}(k) : (c,d,\sv) \in L\}|, \qquad n_{\ia}(k,d) \text{ likewise.}
 \end{equation}
-This forbids chains, where $k_1{\sim}k_2$ and $k_2{\sim}k_3$ would merge $k_1$ with $k_3$.
+\begin{equation}
+\mathrm{status}(k,d) = \begin{cases}\texttt{proposed} & n_{\sv} \ge 1 \ \text{or}\ n_{\ia} \ge 2 \ \text{or one quantified } \ia \text{ clause}\\ \texttt{candidate} & \text{otherwise}\end{cases}
+\end{equation}
 
-\paragraph{Vote.}
-Induction runs on the full residual set and on three resamples of $80\%$ of it with fixed seeds. With $\mathrm{votes}(k)$ the number of runs in which $k$ is found:
+\paragraph{Residual details.} The template-matched sources are the fill-in forms and one printed report layout. A clause chunk that also states an identifier is induced. % P3d
+
+\paragraph{Vote.} With $\mathrm{votes}(k)$ the number of runs in which $k$ is found,
 \begin{equation}
 \mathrm{status}(k) = \begin{cases}\texttt{proposed} & \mathrm{votes}(k) \ge 2\\ \texttt{candidate} & \text{otherwise}\end{cases}
 \end{equation}
-Candidates are stored and shown, and are not exported. The catalog is exported in the Ossie format, in one concept block with the structured concepts. The export passes the Semantic Hub schema check and lint. % E4, E5
 
 \paragraph{Build and incremental update.}
 A failed model reply does not abort a build. A unit is retried a bounded number of times. A build fails only when more than 10\% of units fail. % P3c
 Adding one document reuses cached links and keeps every earlier concept id. % P3d
 
-\section{Evaluation}\label{sec:eval}
-\subsection{Setup}
-The evaluation asks whether each output meets its definition: whether evidence links name the right definition or abstain, whether catalog concepts and their links match a gold catalog, and whether a question-answering path built on the outputs answers unseen questions.
+\section{Supplementary results for evidence links}\label{sec:extra}
+\paragraph{Evaluation data.} The finance dataset is a synthetic banking workbook with 11 tables and three days of transactions, described by 143 definitions. The manufacturing dataset is AdventureWorks, with 25 tables and 240 definitions. The documents are partly synthetic (Table~\ref{tab:inputs}). Gold set A2 has 82 anchor passages from both datasets, 53 of them positive. Two generated packs, one per dataset, carry the truth planted by the generator: 163 finance sentences (104 positive) and 212 paraphrased manufacturing sentences (144 positive). The accuracy benchmark has a development part of 315 passages with 208 expected links and a held-out part of 194 passages with 106 expected links, separated by gold set and by source document. The Chinese held-out set has eight synthetic contracts with 150 expected links. Six whole-document held-out sets are used. Set 1 has ten one-page synthetic files with 179 expected table links and 35 expected links to document-only terms. Sets 2 to 6 each have twelve one-page synthetic forms and amendments, with 244, 270, 242, 228 and 177 expected table links. Six of the twelve files of set 6 are in Chinese. The concept gold set has 39 concepts. Set A3 and the downstream exams are described in Appendices~\ref{sec:extra} and~\ref{sec:answer}.
 
-\paragraph{Data.} Two datasets supply the structured data and the semantic model. The finance dataset is a synthetic banking workbook with 11 tables and three days of transactions, described by 143 definitions. The manufacturing dataset is AdventureWorks, with 25 tables and 240 definitions. The documents are partly synthetic (Table~\ref{tab:inputs}). Gold set A2 has 82 anchor passages, 53 of them positive, from both datasets; its first run is held-out. Two document packs, one per dataset, were generated from the data rows with the truth planted by the generator, and no implementer tuned on them: the finance pack has 163 sentences (104 positive) and the manufacturing pack 212 paraphrased sentences (144 positive). Set A3 has 52 rows (13 positive), mostly from product manuals, labelled by an independent annotator. The concept gold set has 39 concepts. Four unseen exams of 30 questions and a development set of 166 questions test the downstream answer path.
+\paragraph{The model decision step per dataset.} On gold set A2 the small model reaches precision 1.00 on finance (18 selected) and 0.45 on manufacturing (22 selected). Figure~\ref{fig:chart-decision} charts the held-out comparison of Table~\ref{tab:pipeA}.
 
-\paragraph{Metrics.} Each gold row has a passage, a set of acceptable definitions $G_i$ (empty when none fits), a relation, and optionally a value and an entity. Let $\hat{d}_i$ be the selected definition (first link) or $\varnothing$.
-\begin{equation}
-\text{Precision} = \frac{|\{i : \hat{d}_i \in G_i\}|}{|\{i : \hat{d}_i \neq \varnothing\}|}, \qquad
-\text{Recall} = \frac{|\{i : \hat{d}_i \in G_i\}|}{|\{i : G_i \neq \emptyset\}|}
-\end{equation}
-\begin{equation}
-\text{False-link rate} = \frac{|\{i : G_i = \emptyset,\ \hat{d}_i \neq \varnothing\}|}{|\{i : G_i = \emptyset\}|}, \qquad
-\text{Offered@}k = \frac{|\{i : G_i \cap C_k(c_i) \neq \emptyset\}|}{|\{i : G_i \neq \emptyset\}|}
-\end{equation}
-Canonical variants replace $\hat{d}$ and $G$ by $\kappa(\hat{d})$ and $\kappa(G)$. Value and entity accuracy are exact-match rates on rows that carry them. For the catalog, a gold concept is matched to a catalog concept by shared evidence and label similarity; link precision and recall are computed over (concept, definition) pairs, with and without the predicate.
-
-An exam question passes when its status matches the key, its facts and conclusion match, and its citations overlap the key's spans. A question whose key has no supported answer passes only when it is refused. For exam 4, span overlap ignores punctuation; the rule was fixed before that exam was run. Words, digits and their order must still match. The rule exists because a field passage is cited as ``Label: value'' while the keys read ``Label value''. It is a leniency of the grader. % P2j; rule dated 22 November 2026
-
-\paragraph{Protocol for gold sets.} Two roles are kept apart. Implementers build and tune the pipeline; a controller, who does not implement, freezes settings and runs evaluations. Gold sets are written by an AI annotator who does not read the pipeline code. Implementers never open held-out labels. Settings are frozen before a held-out run. The controller runs each held-out set once. A set that has been read is relabelled development data. Some timings and inspections were made by implementers and not repeated by the controller; the text marks them as implementer-reported.
-
-\paragraph{Protocol for the unseen exams.}\label{sec:exam-protocol}
-Each exam was written by an AI author who did not implement the answer path. Each has 30 questions, 15 per dataset: 4 database only, 4 documents only, 4 needing both, and 3 with no supported answer. The author of exam 4 did not read the answer code or the earlier sets. The controller ran each exam once, with product defaults and all 53 sources ingested. After the run the exam became development data. Its failures were diagnosed and fixed. The next measure needed a new exam. % P6, P6d, P6g, P6i, P6j, P6l
-The pass bar is 14 of 15 per dataset, with every no-supported-answer question refused. % Work log 2026-11-20; exam README
-A broad development set, \texttt{dev\_wide}, has 166 questions in 29 classes, including 54 reworded variants with identical keys. Implementers may read it. % P6g
-
-\subsection{Evidence links}\label{sec:res-retrieval}
-The model decision step is what makes evidence links precise. On the held-out run it raises precision from 0.29 to 0.70 (Table~\ref{tab:pipeA}), and on the two generated packs the two-step search keeps the false-link rate at 0.03 and 0.01 (Table~\ref{tab:search-unseen}). The paragraphs below trace how retrieval, selection and the shortlist each shape that result.
-
-\paragraph{Candidate retrieval.} Embedding ranking alone places the right definition within the top 12 for 0.52 (finance) and 0.69 (manufacturing) of positive passages, and within the top 50 for 0.96 and 1.00 (Table~\ref{tab:retrieval}, development data). A short single list therefore caps recall, which motivated a wide first list with a model shortlist.
-
-\paragraph{Selection without a model.} Selection by score threshold and fitted compatibility rules reached precision 0.21 to 0.40 on the held-out set (Table~\ref{tab:nointerp}). The same rules reached 0.95 precision on the implementer's own examples. This gap motivated the model decision step and the held-out protocol.
-
-\paragraph{Held-out result.} Table~\ref{tab:pipeA} gives the single held-out run on gold set A2. With the small model, the decision step lowers the false-link rate from 0.31 to 0.10 and raises relation accuracy from 0.00 to 0.67. The medium model is more cautious: it has the lowest false-link rate but about half the recall.
 \begin{table}[H]
 \centering\small
-\caption{Pipeline A. Held-out, run once (gold set A2, 82 anchors, 53 positive).}
+\caption{Pipeline A on gold set A2 (82 anchors, 53 positive). Held-out, run once. Baseline: threshold and rules.}
 \label{tab:pipeA}
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{lcccccc}
 \toprule
 Method & Precision & Recall & False-link rate & Relation acc. & Value acc. & Entity acc.\\\midrule
 Threshold and rules & 0.29 & 0.19 & 0.31 & 0.00 & --- & ---\\
-Interpreter, \texttt{mistral-small} & \textbf{0.70} & \textbf{0.53} & 0.10 & \textbf{0.67} & \textbf{0.41} & \textbf{0.45}\\
-Interpreter, \texttt{mistral-medium} & 0.58 & 0.26 & \textbf{0.07} & 0.52 & 0.34 & 0.40\\
+Model decision, \texttt{mistral-small} & \textbf{0.70} & \textbf{0.53} & 0.10 & \textbf{0.67} & \textbf{0.41} & \textbf{0.45}\\
+Model decision, \texttt{mistral-medium} & 0.58 & 0.26 & \textbf{0.07} & 0.52 & 0.34 & 0.40\\
 \bottomrule
 \end{tabular}}
 \end{table}
 
-Per dataset, small model: finance precision 1.00 (18 selected), recall 0.67; manufacturing precision 0.45 (22 selected), recall 0.38.
+\begin{figure}[H]
+\centering
+\begin{minipage}[c]{0.58\textwidth}\centering\input{figures/chart_decision}\end{minipage}\hfill
+\begin{minipage}[c]{0.38\textwidth}
+\caption{The model decision step against threshold and rules on gold set A2 (82 anchors, 53 positive), held-out, run once. Grey: selection by score threshold and fitted rules. Blue: the small model chooses among the candidates. For the false-link rate, lower is better.}
+\label{fig:chart-decision}
+\end{minipage}
+\end{figure}
 
-After guard G6, the canonical map, multi-link output and chunk-level entity keys, canonical precision is 0.82 and value accuracy 0.63 on the same set (Table~\ref{tab:pipeA-dev}). The set was development data by then, so these numbers are optimistic.
+\paragraph{Set A3.} Set A3 has 52 rows (13 positive), mostly from product manuals, labelled by an independent annotator. The packs were generated from the data rows, and no builder tuned on them.
 
-\paragraph{Unseen packs.} Table~\ref{tab:search-unseen} compares the search methods on the two generated packs and on set A3, each run once with frozen settings. Two-step has the lowest false-link rate on all three sets (0.03, 0.01 and 0.18). Its precision is the highest on two sets and within 0.01 of the best on the finance pack. Its recall is the best on the manufacturing pack and within 0.03 of the best on the finance pack. A longer single list is not better: hybrid-30 offers the right definition more often than hybrid-12, yet has lower precision and recall on the finance pack. Recall changes by a few points only, although the first-step list holds the right definition for nearly every passage of the two packs. Commitments are the weakest category: every method links between 0.00 and 0.12 of the finance commitments and between 0.34 and 0.48 of the manufacturing commitments. On set A3, whose passages come mostly from product manuals, every method is poor (recall 0.23 to 0.31); with 13 positive rows these numbers are rough. On development set A2 the same comparison gave two-step recall 0.57 against 0.34 for hybrid-12 at an equal false-link rate of 0.17; a setting was chosen on that set, so those numbers are optimistic.
+\paragraph{Offered@$k$.} Offered@$k$ is the share of positive passages whose right definition is in the candidate set $C_k$:
+\begin{equation}
+\text{Offered@}k = \frac{|\{i : G_i \cap C_k(c_i) \neq \emptyset\}|}{|\{i : G_i \neq \emptyset\}|}
+\end{equation}
+Canonical variants of every metric replace $\hat{d}$ and $G$ by $\kappa(\hat{d})$ and $\kappa(G)$.
 
-\input{tables/search_unseen}
+\paragraph{Protocol detail.} Settings are frozen before a held-out run. Some timings and inspections were made by the builders and not repeated by the evaluator; the text marks them as builder-reported.
 
-\paragraph{Where commitment recall is lost.} The shortlist step drops the right definition. It reaches the decision call for 0.55 to 0.61 of commitment passages, while the wide first-step list holds it for 0.94 to 0.95 (implementer-reported). % P2i (agent claims)
-Two switches aimed at this gap were evaluated on the packs and rejected (Table~\ref{tab:outputA-switches}). Both lower precision and raise the false-link rate on both packs. Neither raises finance recall. The commitment gap stays open. % P2i; qualification/outputA-v4-2026-11-22
-
-
-\subsection{Concept catalog}\label{sec:res-catalog-build}
-Anchoring the catalog on the layer gives the most precise catalog links of the designs compared on the concept gold set: 0.70 on the narrow corpus, against 0.25 for free induction (Table~\ref{tab:pipeB}). Only the first row is a held-out run. Later rows are development evidence: the controller had read the gold, and the scorer's matching rule was tightened after the first run.
-\begin{table}[H]
-\centering\small
-\caption{Pipeline B, concept gold set (39 concepts; manufacturing has 21 gold concepts and 17 gold links). First row held-out; later rows development data. The last two rows use the wider corpus and the two-step default.}
-\label{tab:pipeB}
-\resizebox{\textwidth}{!}{%
-\begin{tabular}{lccccc}
-\toprule
-Design & Mfg. predicted & Mfg. correct & Mfg. precision & Mfg. recall (of 17) & Fin. correct (of 7)\\\midrule
-Free induction, model merge, model link & 4 & 1 & 0.25 & 0.06 & 0\\
-The same with two levels and linked entities & 15 & 8 & 0.53 & 0.47 & 2\\
-Anchored on Output A, narrow corpus, hybrid-12 & 10 & 7 & \textbf{0.70} & \textbf{0.41} & 0, not measurable\\
-Anchored, wider corpus, two-step & 9 & 5 & 0.56 & 0.29 & not scored\\ % P3c
-The same with the revised predicate and support rules & 11 & 5 & 0.45 & 0.29 & not scored\\ % P3d
-\bottomrule
-\end{tabular}}
-\end{table}
-
-The score did not improve on the wider corpus. Concept coverage rose from 9 to 11 of 21. Link precision fell from 0.56 to 0.45, and recall stayed at 0.29. % P3c, P3d
-Two things changed at once between the narrow and wide runs: the corpus and the candidate method. The cause of the drop is therefore not isolated. One cause is visible. On the shared contract chunks, two-step gives 12 usable link records where hybrid-12 gave 22. Two-step abstains on contract headers and promise clauses. Pipeline B can only anchor what Pipeline A links, so Output A commitment recall limits Output B. % P3d
-The wider builds hold 87 manufacturing concepts (67 exported) from 29 sources and 82 chunks, and 49 finance concepts (42 exported) from 24 sources and 153 chunks. % P3c
-A rebuild with cached links takes about one minute (67~s and 54~s). Adding one document takes 8.6~s and 7.6~s with 6 model calls. These timings are implementer-reported. % P3d (agent claims)
-
-Agreement between two resampled induction runs: manufacturing 0.83 (free, coarse) and 1.00 (residual only); finance 0.36 to 0.42. The finance corpus is too small and form-dominated for this number to carry weight: 84 of 94 chunks are form chunks, which the anchored design leaves out of induction.
-
-\subsection{Downstream test: question answering}\label{sec:res-answer}
-The outputs are meant to be used, so we also test them downstream with a question-answering path that joins SQL facts with cited document clauses (Appendix~\ref{sec:answer}). It makes two model calls: one writes a typed plan over offered ids, one reads clause values. Code computes every number and decides the status, the arithmetic and the citations. The path reads the entity keys of Output~A and the approved concepts of the latest published release of Output~B. Appendix~\ref{sec:harness} describes the harness around it.
-
-The development exam of 10 questions gave 9 of 10 under the first design. It overstated the unseen result. % P4, P6
-Table~\ref{tab:exam-heldout} gives the four unseen exams. Scores were 11, 14, 18 and 17 of 30. The pass bar was not met on any exam. % P6, P6d, P6i, P6l
-On exams 3 and 4, finance refused all three no-supported-answer questions. On exam 4, manufacturing refused one of three. One of those questions came from a restricted reader whose answer source was withheld. The reply gave a database figure and cited a readable contract of another customer. The implementer's inspection found no withheld text in the reply. Another asked about a period outside the data and got a request for a missing parameter instead of a refusal. % P6l, P6m (inspection is the agent's claim)
-On exam 3, one refusal passed by accident: the plan was invalid. % P6i
-
-\input{tables/exam_heldout}
-
-After rounds 5 and 6 of fixes, a replay of exam~4 gives 23 of 30, with both remaining unrefused cases now refused (Table~\ref{tab:exam-posthoc}). All four exams were development data by then, so this is not evidence of unseen performance. % P6m, P6n
-
-\paragraph{Using the published catalog in answers.}\label{sec:res-catalog} Table~\ref{tab:catalog-replay} replays every development set with the catalog off, with the switch on and no release, and with the switch on and every anchored concept approved and published. The numbers are implementer-reported, on recorded replies with the default small model. % Output B agent hand-back via controller, 2026-11-22; tests_v2/test_answer_plan7.py
-No question changed status or answer in any set. With every anchored concept approved, a concept named a usable definition in 23 of 296 questions. The plan used that definition in 16. No question pair was found where the catalog turns a failure into a right answer. The reason is that the structured model already carries almost every useful synonym. % same source
-This shows that the mechanism is safe on these sets: it broke no answer. It does not show a benefit. A benefit needs data whose business vocabulary differs from the model's names. The first versions did cause regressions, which the narrowing rules of Table~\ref{tab:answer-guards} fixed (Appendix~\ref{sec:answer}).
-
-\paragraph{Where the gap comes from.}\label{sec:gap} The gap between the replay and the bar has three sources.
-
-\textit{(a) The planner picks the wrong measure, table or record.} On exam 3, four questions were answered with wrong definitions or facts. On exam 4, seven were answered with facts or a conclusion the key rejects. One development answer summed debits and credits; the direction-word rule of round 5 targets that failure. % P6i, P6l, P6k, P6m
-Four rounds of fixes moved the unseen scores from 11 to 14, 18 and 17. The last exam did not improve on the one before. Fixes driven by an exam already used for diagnosis do not transfer in full to the next one. % P6, P6d, P6i, P6l
-
-\textit{(b) Right answers in another key shape.} Some answers carry the right status and figure, but state the fact in a different shape from the key: a date range that covers all data, or a named record shown by id. On replay, exam 4 has 23 strict passes and 27 right regardless of shape. Exam 3 has 18 and 23. \texttt{dev\_wide} has 111 and 128 of 166. Key-shape conventions have been proposed and not adopted. The strict number is the reported one. % P6m, P6k
-
-\textit{(c) Capabilities not built.} One plan holds one measure, so a question that needs two measures fails. Several document-plus-database classes remain at 0 to 2 of 6 on \texttt{dev\_wide}: comparisons, differences and date order between a stated and a recorded value. Grouping, date arithmetic and relative phrases such as ``last month'' are not supported. % P6h, P6c
-
-\textit{The model is a factor, not the bottleneck.} On \texttt{dev\_wide}, \texttt{mistral-small-latest} answered 109 to 110 of 166 and \texttt{mistral-medium-latest} 115. Among 54 reworded variants, small changed outcome on 11 to 12 and medium on 5. \texttt{mistral-large-latest} was not measured. The default stays small, because a gain of 6 is near run-to-run noise. % P6h
-
-\section{Discussion and limitations}\label{sec:limits}
-\paragraph{What the results mean.} Letting a model choose and code decide gives links that are precise and that abstain. On the two unseen packs the false-link rate is 0.03 and 0.01. Anchoring the catalog on the layer removes most model calls from Pipeline~B and ties every concept to counted evidence. The cost is recall. The shortlist step drops the right definition for many commitment passages, and Pipeline~B can only anchor what Pipeline~A links. Catalog link recall is 0.29 on the wider corpus. Recall of commitments is therefore the first thing to improve.
-
-\paragraph{The downstream test.} No unseen exam reached 14 of 15 per dataset, and exam~4 also failed the refusal rule. All four exams have since been used for diagnosis, so a further measure of unseen performance needs a fifth, independently written exam. % P6m
-Using approved concepts in answers changed no measured outcome on these sets (Section~\ref{sec:res-answer}), so the catalog's benefit to answers is not demonstrated. An approved but doubtful link now shapes answers; one example links ``sales tax'' to a purchase-order tax field. Approval, including the one-click ``Approve all'', is the only gate. % controller observation, 2026-11-22
-About one in five reworded questions changed outcome on the small model (11 to 12 of 54). % P6h
-
-\paragraph{Limits of the evidence.}
-\begin{itemize}[nosep]
-\item \textbf{Small sets, one AI annotator each.} 82 anchors, 39 concepts, four exams of 30 questions, 166 development questions. There is no second annotator and no agreement statistic. Differences of a few points are not meaningful. No confidence intervals are reported yet, and we make no claim of state-of-the-art results.
-\item \textbf{Development contamination.} Gold set A2 and the concept set were read after their first run. Only the first row of each results table for those sets is held-out. The synthetic packs were used a second time for the switches of Table~\ref{tab:outputA-switches}.
-\item \textbf{Two demo datasets, partly synthetic.} One synthetic banking workbook with three days of transactions, and AdventureWorks. The manufacturing documents total about 7 KB. The two generated packs are written from the data rows, so their wording is more regular than real documents.
-\item \textbf{Unmeasured parts.} The predicate rule was changed so that \texttt{closeMatch} can fire; agreement with the gold's predicates has not been measured since. The constants ($k$, the score clips, the 0.90 similarity, the support minima and the vote threshold) were chosen once and are untuned. Several timings and inspections are implementer claims; rows so marked were not re-run by the controller.
-\item \textbf{Narrow or unrun parts.} The sign-in by access key has not been run against a live service. % P9
-\item \textbf{Question time.} The answer path returns one value per question, so a ranking or a per-group question is answered as one total or declined. In the Chinese interface, some clarification sentences and their choices stay in English. After a planning failure, a chain of two choices can still end in a refusal. The chat sessions, the router's model fallback and the choices were checked on the two demo data sources only (Appendix~\ref{sec:harness}). % P25 limits
-\end{itemize}
-
-\section{Conclusion}
-We framed the mapping of unstructured passages onto a given semantic layer as a task with defined inputs and outputs, and gave an algorithm in which a small model chooses among retrieved definitions and code decides the relation, the value and the entity keys. The decisive evidence is on the links. The decision step raised held-out link precision from 0.29 for thresholds and rules to 0.70, and on unseen generated documents the links were precise and rarely false. The catalog anchored on the layer was more precise than free induction on our concept gold set, and its recall is bounded by the recall of the links.
-
-For practice, the implication is that documents need not wait for a new schema before they can be governed. Evidence links and an anchored catalog give documents the definitions that already govern the structured data, so a figure in a contract can be compared with the figure in a table, and a person can review and correct what the system believes a document says. The boundary of these results is set by the evaluation: two datasets and small, single-annotator sets, a recall on commitments that limits both outputs, a downstream question-answering test that has not yet met its pass bar, and question-time mechanisms, such as clarification with choices from the layer, that are described but not yet evaluated. A larger, independently annotated evaluation and better recall on commitments are the next steps.
-
-\bibliographystyle{unsrtnat}
-\bibliography{refs}
-
-\appendix
-\section{The answer path and the question-time harness}\label{sec:answer}
-\noindent\textbf{Input:} a question, the asking principal, the semantic model, the structured data, the readable chunks, Output A, and the approved concepts of the latest published release of Output B. \textbf{Output:} the answer.
-
-For a question $q$ and a principal with readable sources $\mathcal{S}$, the answer path runs seven stages. Two of them call a model. Code does the rest. % P6c; code answer_path.py module docstring
-\begin{enumerate}[nosep]
-\item \textbf{Gate} (code). The dataset and the model source must be readable by the principal.
-\item \textbf{Offer} (code). Code lists what the question states and data can resolve: entities $O_E(q)$ (exact identifiers, names that equal a span of the question in a name column, keys a referenced document states), periods $O_P(q)$ (parsed, never guessed) and plain numbers $O_N(q)$. When the question states the label or a synonym of an approved published concept, that name is offered beside the definitions the concept links to with \texttt{exactMatch}, or else with \texttt{closeMatch}. Table~\ref{tab:answer-guards} lists the rules that keep a name out.
-\item \textbf{Plan} (model call 1). A model $f_{\mathrm{plan}}$ writes a typed JSON plan $P$: the measure, its aggregate, entities, value filters, time, the answer kind, the document evidence needed, a comparison, and what no definition supports. Every id in $P$ must come from $\mathcal{D} \cup O_E(q) \cup O_P(q) \cup O_N(q)$. An invalid plan gets one repair that names the broken item. A second invalid plan is a refusal.
-\item \textbf{Bind} (code). Stated values are linked against the distinct values of their column. Entities are placed through declared relationships. A missing required parameter is a clarification that names it. An ambiguous value is a clarification. A party no record identifies is a refusal. A measure reached only through a catalog name that also names a definition on another table is a clarification.
-\item \textbf{Facts} (code). A guarded SQL compiler computes the facts $F(q)$. Joins follow declared many-to-one relationships of up to three hops. A distinct count crosses a bridge table from the base table. No model supplies a number.
-\item \textbf{Evidence} (code ranks, model call 2 reads). Code ranks clauses from sources in $\mathcal{S}$. A model $f_{\mathrm{read}}$ names, for each evidence need, a clause and copies its value. Code checks that the copy is verbatim, parses it, and checks that the clause's document is tied to the named party. This call is skipped when $P$ needs no document evidence.
-\item \textbf{Decide} (code). Code sets the status (answered, clarify, refused), does any comparison or arithmetic, writes the conclusion and selects at most four citations. The model writes the summary only.
-\end{enumerate}
-A clarification, and a refusal after two invalid plans, may carry choices built by code (Appendix~\ref{sec:harness}).
-A failed model call is a refusal, never a made-up answer. A question costs one or two model calls, plus at most one repair each. The plan and read model is \texttt{mistral-small-latest} by default. % P6f, P6h
-
-The first design, used for exam 1, had a small-model judge and word-based pickers. The redesign deleted both. Table~\ref{tab:answer-guards} lists the guards added in later rounds. % P6c
-The catalog-name rules of round 7 have 13 tests; 9 were written first and 4 after the replay exposed the regressions. An implementer-reported suite run then gave 1164 passed and 3 expected failures. % tests_v2/test_answer_plan7.py; agent claim
-
-\input{tables/answer_guards}
-
-\subsection{The question-time harness}\label{sec:harness}
-The Ask step is a small harness around the answer path: chat sessions, a router, clarifications that offer choices, fact handles, identifier masking and a trace. All questions in the evaluation (Section~\ref{sec:res-answer}) were routed by the code rules and asked as single questions, with no earlier turns and no offered choices. The chat sessions, the model fallback of the router and the choices were added later. They are described here, not evaluated. % P22, P24, P25 of docs/progress/2026-11-20-v2-outputs.md
-\begin{itemize}[nosep]
-\item \textbf{Router.} Code rules route each text first. A request for the meaning of a term goes to the explain tool, which shows the matching concepts, definitions and passages; any other question goes to the answer path. The system has further tools, outside the scope of this paper. The router names a tool and its arguments; it never runs one. One model call is made only when code finds that the text asks to act, not to know, and the rules leave that action incomplete. A plain question never causes this call. The model receives the fixed tool list, the sources the account may read and the declared tables, and replies with one tool and its arguments. Code checks every argument: the tool must be in the list, each source must be readable, and a table must resolve to exactly one declared table. The text itself must name each source, table and term the reply uses; the model may not add one the person never wrote. An unusable reply falls back to the rules, and a request that code cannot complete gets a question back to the person. The trace states whether the rules or the model chose the route. % ask_router.route, routed, _checked, _says, ROUTE_SYSTEM
-\item \textbf{Chat sessions.} A session lasts until the person starts a new one. The browser keeps the sessions, per account and data source; the server keeps none. Each later request carries the last turns of its session as quoted data: at most six, each field cut to 300 characters, each with the request as the system understood it. These turns shape only the question text, never the data source, the account or a source gate. Code decides whether a text may lean on earlier turns: the last turn asked back, the text has at most six words, or it holds a word that points back, such as ``it'', ``that'' or ``also''. Only then does one model call rewrite it into one standalone request. Code checks that the rewrite keeps every identifier and number of the new text and stays within a length bound; otherwise the text is read as typed, and the trace says so. A rewrite that would turn a question into a request to act is dropped. A clicked choice is already standalone and is never rewritten. The reply shows the request as understood. Opening a past session shows its stored turns and re-runs nothing. % ask_actions._history, _follow_up; ui_lang.follows, standalone, _kept, STANDALONE_SYSTEM
-\item \textbf{Clarification with choices.} An ambiguous question is not guessed; the app asks back. When the clarification is a choice among things the semantic layer already knows, the reply carries the candidates as choices: the definitions that one approved concept name links to, the records that share a stated name, or the recorded figure and the document's figure when the two differ. After two invalid plans, the refusal offers the definitions that the question's concept names and the planner's attempts point to. A required value from a short set, such as a business date, a currency or a year, is offered as the question completed with each value. A question asked per group is offered as one total, or as the total for each value of a short group. A large set gets one sentence with a few examples instead. Code builds every choice from the published concepts, the model's definitions and the data, with no model call. Each choice is a complete question, sent as the next turn when clicked; the person can always type instead. Choices are built from what the account may read, restricted identifiers stay masked, and a choice that masking would change is not offered. % answer_path._hints and its builders; ask_actions._shown_hints
-\item \textbf{Semantic layer at question time.} The given semantic model is always the base. The approved concepts of the latest published release add labels and synonyms that link to its definitions (stage Offer). With no published release, the path uses the model only. The switch \texttt{V2\_ASK\_CATALOG} turns the catalog off. Each reply states the mode that ran, the release it read, the concepts the question named and whether the plan used them. % answer_path.catalog_mode, published_catalog, _match_catalog, _semantics
-\item \textbf{Fact handles.} Each answer returns an opaque, server-held handle per fact, bound to the dataset and the account. The rows behind a figure and a chart series are derived by the server from the compiler's own query. Only the projection, one removed condition and a grouping change. No SQL comes from the browser. % answer_detail.py; P9 result phase 1
-\item \textbf{Identifier masking.} At the response boundary, every reply has the values of restricted identifier columns (account numbers, customer and relationship-manager identifiers) masked wherever they stand as a whole token, including identifiers that documents state but no table holds. Source identities are left intact. The administrator reads the real values; the entity view keeps customer and manager identifiers, by which it is searched. % identifier_mask.py; workspace_server.masked
-\item \textbf{Trace.} The server records each stage of a request when it starts: route, understand, plan, query, read, decide. The reply returns the trace, and the client can poll it while the request runs. Recording adds no model call and no query. The implementer reports that 179 replies were byte-identical with and without tracing, and that the status and conclusion of all 296 replayed development questions were unchanged; the controller has not re-run this. A restricted principal's trace names no source beyond what the reply itself says. % ask_trace.py; implementer's report of 22 November 2026
-\end{itemize}
-
-\paragraph{Engineering checks.} The following are checks by the author on the two demo data sources on 23 and 24 November 2026. They are not an evaluation, and they do not measure accuracy. \emph{Router fallback:} 16 hand-written requests to act were sent to the live model; 15 behaved as intended. The one miss picked sources the text did not name, and a later check refused it. Code was then changed so that a request whose sources cannot be confirmed asks back. \emph{Follow-up rewrite:} 8 follow-up cases were run 3 times each. After the reply format was made strict, 24 of 24 rewrites passed the code check. Before that fix, the model often returned an object instead of a sentence, which the check rejected. \emph{A walk as a new user,} clicking only offered choices: the everyday questions tried resolved with one click, and seven defects found in the first walk were fixed. \emph{Test suite:} 1476 offline tests passed on the code described. % P22, P23, P24, P25 of docs/progress/2026-11-20-v2-outputs.md
-
-\paragraph{Entity report.} A separate view builds a report for one customer on request. Profile, holdings and activity come from guarded SQL. Evidence is the set of visible links that carry that customer's key. Concepts are those whose evidence passages belong to that customer. A stated value is compared with the recorded value by code. A short model summary is added; code drops any sentence without a valid citation or with a number or name that its cited items do not hold. This check is lexical, so the summary is labelled for review. The report is not evaluated against a gold set. One demo entity is known from documents only and has no row in the customer table; its report says so and shows no holdings. A customer identifier stated in a call transcript differs by one character from an identifier in the table; the two are shown as similar and are never merged. % entity_report.py; tests_v2/test_entity_report.py (14 tests, re-run by the controller)
-
-\section{Failures found late}\label{sec:late}
-Four faults passed the offline suite and surfaced only on a state that the product itself had built. Each is now fixed with a test that failed before the fix.
-\begin{itemize}[nosep]
-\item \textbf{A withheld sentence reached a restricted reader.} The catalog route returned a concept's \texttt{examples}. These are phrases copied from evidence chunks without chunk attribution. One came from a withheld manufacturing source. Concepts with any withheld evidence chunk now hide their examples. A residual risk remained: a concept's model-written meaning and synonyms were built from all its evidence and were still shown. This was closed before Output B fed answers. When any evidence passage of a concept is withheld, its synonyms are now emptied for that reader. A concept found in documents only has its meaning replaced by a withheld notice. A meaning anchored on the model stays, because it comes from the model. % P8f
-The same check found that the earlier finance alarm was a sentence repeated in readable sources, not a leak. % P8c
-\item \textbf{The real server never loaded the structured tables.} Only test fixtures called the loader. On a product-built state, every question that needed the database was refused as a failed query. The server now loads both datasets' tables at start. % P8d
-\item \textbf{One ingest parsed the model file ten times.} Ten parses took 7.5~s of a 10.3~s request and caused a client timeout. The file is now parsed once per content. The gain on the running server is not yet measured. % P8e
-\item \textbf{The chat route never used the published catalog.} The answer route passed the latest published release to the answer path; the chat route did not, so the chat page reported that no release was published. A browser rehearsal on a product-built state found it. % progress row P11g, tests_v2/test_ask_uses_published_catalog.py
-\end{itemize}
-The common lesson is about test state. Fixtures built by tests hid each fault. Checks against a state built by the product's own preparation path found them. The wrong-report answer that led to the reference-token rule was found the same way. % P8d, P6n
-
-\section{Additional results}\label{sec:extra}
-\paragraph{Candidate retrieval.} Share of positive passages whose right definition is within the top $K$ of the embedding ranking alone. Development data (gold set A2, 53 positive passages).
+\paragraph{Candidate retrieval.} Embedding ranking alone places the right definition within the top 12 for 0.52 (finance) and 0.69 (manufacturing) of positive passages, and within the top 50 for 0.96 and 1.00 (Table~\ref{tab:retrieval}, development data). A short single list therefore caps recall, which motivated a wide first list with a model shortlist.
 \begin{table}[H]
 \centering\small
 \caption{Candidate retrieval, embedding ranking alone. Development data (gold set A2, 53 positive passages).}
@@ -467,7 +494,7 @@ $K$ & Finance, strict & Manufacturing, strict & Manufacturing, canonical\\\midru
 
 With the keyword leg added, Offered@12 is 0.72 overall. A table-first variant (choose tables, then show all their fields) places the right table in the top three for only 0.62 to 0.63 of passages, so it was not pursued.
 
-\paragraph{Selection without a model.} Held-out, run once (82 anchors, first gold set). Selection by score threshold and fitted compatibility rules.
+\paragraph{Selection without a model.} Selection by score threshold and fitted compatibility rules reached precision 0.21 to 0.40 on the held-out set (Table~\ref{tab:nointerp}). The same rules reached 0.95 precision on the builders' own examples. This gap motivated the model decision step and the held-out protocol.
 \begin{table}[H]
 \centering\small
 \caption{Selection without an interpreter. Held-out, run once (82 anchors, first gold set).}
@@ -482,43 +509,187 @@ Hybrid with passage context & 0.21 & 0.76\\
 \end{tabular}
 \end{table}
 
-\paragraph{Pipeline A after later changes.} After the guard G6, the canonical map, multi-link output and chunk-level entity keys. Same set, now development data, so these numbers are optimistic.
+\paragraph{Search methods in full.} Table~\ref{tab:search-unseen} compares the search methods on the two generated packs and on set A3, each run once with frozen settings. Two-step has the lowest false-link rate on all three sets (0.03, 0.01 and 0.18). Its precision is the highest on two sets and within 0.01 of the best on the finance pack. Its recall is the best on the manufacturing pack and within 0.03 of the best on the finance pack. Hybrid-30 offers the right definition more often than hybrid-12, yet it has lower precision and recall on the finance pack. Recall changes by a few points only, although the first-step list holds the right definition for nearly every passage of the two packs. On set A3, whose passages come mostly from product manuals, every method is poor (recall 0.23 to 0.31); with 13 positive rows these numbers are rough. On development set A2 the same comparison gave two-step recall 0.57 against 0.34 for hybrid-12 at an equal false-link rate of 0.17; a setting was chosen on that set, so those numbers are optimistic.
+
+\input{tables/search_unseen}
+
+\begin{figure}[tb]
+\centering
+\input{figures/chart_search}
+\caption{Search methods on the two unseen generated packs (finance: 163 sentences, 104 positive; manufacturing: 212 paraphrased sentences, 144 positive), each run once with frozen settings. The truth is planted by the generator. Two-step (blue) has the lowest false-link rate on both packs. Hybrid-12 (grey) is the baseline; hybrid-30 is cross-hatched grey, the expanded query hatched orange.}
+\label{fig:chart-search}
+\end{figure}
+
+\paragraph{Where commitment recall is lost.} The shortlist step drops the right definition. It reaches the decision call for 0.55 to 0.61 of commitment passages, while the wide first-step list holds it for 0.94 to 0.95 (builder-reported). % P2i (agent claims)
+The commitment gap stays open.
+
+\subsection{The accuracy benchmark in full}\label{sec:bench-full}
+The development part has 315 passages with 208 expected links; 107 of the passages have no counterpart in the layer. Each setting was scored over 5 runs on this part; three of the agreement settings re-score the replies of another setting (Table~\ref{tab:bench}). % F1; bench_links.part_of
+
+\begin{figure}[tb]
+\centering
+\input{figures/chart_bench}
+\caption{Held-out part of the accuracy benchmark (194 passages, 106 expected links, 88 passages with no counterpart), means of 5 live runs per setting. Grey: two-step with the small model (baseline). Blue: medium model on the shortlist and decision calls, with the check per link. (a) Rates. (b) Right, wrong and false links per run; wrong includes false. (c) Share of distinct links present in all five runs. The part is held out from the choice of setting only; its passages were scored in earlier evaluations.}
+\label{fig:chart-bench}
+\end{figure}
+
+\paragraph{Measures.} The baseline is the two-step method of Section~\ref{sec:pipeA} without the check. The measures are the check per link, a medium model (\texttt{mistral-medium-latest}) on the shortlist and decision calls, their combination, a wider shortlist, and agreement over repeated runs, which keeps a link by majority or only when all runs agree.
+
+\clearpage
+\input{tables/bench_dev}
+
+\paragraph{Choice rule, set beforehand.} The rule was written before the combination ran. It adopts the combination if it has at most 36.8 wrong links and at least 105 right links; otherwise it adopts the single measure with fewer wrong links. The combination has few enough wrong links (34.4) but only 100.6 right links, so it was not adopted. Of the two single measures it combines, the check per link has fewer wrong links (36.8, against 40.2 for the medium model). The choice is therefore the check per link. % F1
+
+\paragraph{Reading of the development part.} Compared with the baseline, the check per link lowers wrong links from 49.0 to 36.8 and false links from 10.2 to 5.0, while right links fall from 113.4 to 110.6. Only the fall in wrong and false links is claimed. The differences in F1 are within the baseline's run-to-run range (0.047), so no measure is shown to improve F1. The check does not make the links more stable: 67\% of distinct links recur in all five runs, against 70\% for the baseline. The medium model is more stable (89\%, or 93\% with the check), at the cost of right links. A wider shortlist does not lower wrong or false links, and majority agreement changes little. Unanimous agreement lowers both, but by less than the check and with fewer right links. % F1
+
+\paragraph{Held-out part.} The four settings of the choice were run once on the held-out part (5 live runs each), after the choice was written. The fall in wrong links replicates: from 19.8 to 14.2 with the check per link, with false links from 8.0 to 3.2. The cost does not: right links fall from 60.0 to 51.8, a loss of 14\%, against 2\% on the development part, and mean F1 falls from 0.646 to 0.602. The check is therefore a trade of recall for precision, not an overall gain. The medium model on both calls has slightly fewer wrong links (13.4) and slightly more right links (52.4) than the check, and 94\% of its links recur in all five runs. Under the pre-set rule this does not change the choice; on new data the medium model is the candidate to test. % heldout_table, 25 Nov
+
+\paragraph{Limits.} The sets are small, the generated packs are synthetic and written from the tables, and one provider supplied every model. The large model failed at the provider and was not run. The baseline ran from an earlier copy of the code than the other settings. Gold set A2, the packs and set A3 had also been scored in the evaluations above, so the held-out part is held out from this choice only.
+
+\subsection{Chinese contracts}\label{sec:zh-dev}
+A set of general rules handles Chinese business text. They normalise full-width forms and Chinese dates, add an English gloss of common business words for retrieval, read the rows of Chinese tables and Chinese entity labels, and reject a text value that its column does not hold. % F2; zh_text.py, evidence_links._zh_value_not_held
+
+\paragraph{Held-out run.} The set has eight synthetic Chinese contracts with 150 expected links, two runs per setting, scored once. The baseline uses these rules with the check per link in its drop mode and the medium model: it gives 52 to 54 right links and 11 wrong links (precision 0.83, recall 0.35). The flag mode, with one passage per numbered clause and a label rule, gives 64 right and 9 wrong links in both runs (precision 0.88, recall 0.43). A rule written before the run adopted the flag mode if right links rose by at least 10\% and wrong links by at most 2; the rule passes. The two settings differ in more than the flag: without the flagged links the flag setting gives 58 right and 8 wrong. Recall stays low. The record key was right for 1 of 150 links, a contract written as prose had 5 to 6 of 24 links, and an amendment had 1 to 2 of 16. The foundation and the whole-document stages were not part of either setting; they address these three points. % P53, F2, F6
+
+\subsection{Whole documents, held-out runs per set}\label{sec:polish-heldout}
+Table~\ref{tab:wholedoc} gives the settings on six held-out whole-document sets, with three live runs per setting. The baseline is Pipeline~A without the whole-document stages and without the foundation.
+
+\paragraph{Set 1.} Ten one-page synthetic files, 179 expected table links and 35 expected links to document-only terms, text layer as input. Without the stages, Pipeline~A is precise (0.97 to 1.00) but finds 32 to 34 table links (recall 0.18 to 0.19), only 2 or 3 of them with the record key, and none of the document-only links. With the stages it finds 53 to 58 table links at a precision of 0.88 to 0.91, 25 to 28 of them with the record key, and 34 of the 35 document-only links, none wrong. A file costs about 35 model calls, against about 8. Recall on table links stays near 0.30, because the text layer of a form arrives as one or two passages, so most of its fields never reach a decision on their own.
+
+\paragraph{Set 2.} Six forms and four amendments (244 table links), read through OCR. The baseline finds 101 to 104 table links (recall 0.41 to 0.43). The whole-document stages find 128 or 129 at a precision of 0.91 to 0.92. Reading the foundation first finds 132 or 133 at the same precision and with as many wrong links, and lowers the model calls per file from about 52 to about 42, because a lookup in the foundation replaces the shortlist call. On this set the English forms were not cut per field. The setting with forms cut per field and batched calls was scored on set 2 only after its faults had been read, so its result is development evidence: 156 or 157 right links at about 29 calls per file. % ontology-foundation progress 27 Nov 02:12 and 04:16 (HX)
+
+\paragraph{Set 3.} Six English forms, three Chinese forms and two amendments (270 table links), read through OCR, scored once. The baseline finds 96 links in each run, with 11 to 15 wrong. The stages with the foundation first find 117 to 119 with 6 wrong. Adding the field cut and batched calls gives 199 to 209 with 3 wrong, a precision of 0.96 to 0.97 and a recall of 0.74 to 0.77; 73 to 84 right links carry the record key, against 7 and 49 to 55. The gain is on the English forms: 119 to 127 of their 157 links, against 38. The Chinese forms stay at 66 to 68 of 83. A file costs about 42 model calls, against 33 and 35, because an English form is now about 40 passages instead of 5; a right link costs 2.5 calls, against 3.3. Amendments yield 14 of 29 links, and three files carry no record key on any link. % HW, 27 Nov 04:16
+
+\paragraph{Set 4.} Three work order forms, two goods receipt forms, two order forms and four amendments, with other labels and layouts (242 expected links), scored once. The full setting finds 167 to 169 right links against 75 to 78 for the baseline, 9 or 10 wrong against 13 or 14, a precision of 0.94 and a recall of 0.69 to 0.70. The calls per file fall from about 33 to about 18, because batching outweighs the extra passages. % HV, 27 Nov 04:55
+
+\paragraph{Set 5.} Twelve one-page files with record labels the code had not met and other numbers near the header as distractors: 97 links on English forms, 80 on Chinese forms, 50 on amendments, 228 in all. The record key rule with its agreement test raises right links from 132--135 to 151--152, right links with a key from 59--60 to 68, lowers wrong links from 8 to between 4 and 7, and lowers calls per run from 197--201 to 187--193. The gain is on the forms whose entity is now resolved. A form with a two-part key gets no key (6 of 12 links, none keyed), and a prose amendment yields 5 or 6 of its 13 links. The rarity and consistency tests were checked on set 5 after its first use, two runs, as development evidence: 153 to 157 right links, 5 or 6 wrong, 69 or 70 with a key, 185 to 191 calls per run. % HU, 27 Nov 11:31 and 15:25
+
+\paragraph{Set 6.} Twelve one-page synthetic files, six in English and six in Chinese, with 177 expected table links, read through OCR and scored once. The records, wording and layouts are new, and the set was written for the final record key rule. The baseline finds 54 to 56 right links with 12 or 13 strict wrong links, 2 of them with the record key. The setting without the final rule finds 112 to 114 with 7 wrong, 48 to 52 with the key. The final setting finds 115 to 120 right links with 5 wrong, a precision of 0.96 and a recall of 0.65 to 0.68; 61 to 66 carry the correct key. The calls are about 17 per file in every setting. On the document that labels a supplier and its order, the links with the order's key rise from 0 or 1 to 17. On a delivery notice that labels a customer and its order, the correct key stays on 12 links, so the consistency test drops no correct key there. Five files must get no key. In two, the number is a real key of a row that the other stated values do not match. One agrees only on facts most orders share, and two state no key. No run of any setting put a forbidden key on them. The settings without the final rule also abstained, so this outcome does not tell the versions apart. A production order in Chinese has four stage labels that every setting links to the operation sequence. The key does not list them, so they count as wrong (3 or 4 per run). % HT report, results table and must-not table; set frozen 2026-11-28 20:14:47
+
+\section{Supplementary results for the concept catalog}\label{sec:catalog-extra}
+\paragraph{Pipeline B on the concept gold set.} Table~\ref{tab:pipeB} compares three designs. Only the free-induction run is held-out; the anchored runs were scored after the gold set had been read, so they are development data. On the wider corpus with two-step search, link precision is 0.45 and recall 0.29. Pipeline~B can only anchor what Pipeline~A links: on the shared contract chunks, two-step gives 12 usable link records where hybrid-12 gave 22.
+
 \begin{table}[H]
 \centering\small
-\caption{Pipeline A before and after changes. The first column is held-out; the second is development data (same set, read after the first run), so it is optimistic.}
-\label{tab:pipeA-dev}
-\begin{tabular}{lcc}
+\caption{Pipeline B on the concept gold set (39 concepts; manufacturing has 21 gold concepts and 17 gold links), one run per design. First row held-out (baseline); later rows development data.}
+\label{tab:pipeB}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lccccc}
 \toprule
-Measure & Held-out run & After changes (development)\\\midrule
-Strict precision & 0.70 & 0.69\\
-Canonical precision & not measured & 0.82\\
-Recall (strict / canonical) & 0.53 / --- & 0.51 / 0.60\\
-False-link rate & 0.10 & 0.10\\
-Value accuracy & 0.41 & 0.63\\
-Entity accuracy, by value & 0.56 & 0.70\\
+Design & Mfg. predicted & Mfg. correct & Mfg. precision & Mfg. recall (of 17) & Fin. correct (of 7)\\\midrule
+Free induction, model merge, model link & 4 & 1 & 0.25 & 0.06 & 0\\
+Anchored on Output A, narrow corpus, hybrid-12 & 10 & 7 & \textbf{0.70} & \textbf{0.41} & 0, not measurable\\
+Anchored, wider corpus, two-step & 11 & 5 & 0.45 & 0.29 & not scored\\ % P3d
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-\input{tables/outputA_switches}
+\paragraph{Catalog size and cost.} The builds on the wider corpus hold 87 manufacturing concepts (67 exported) from 29 sources and 82 chunks, and 49 finance concepts (42 exported) from 24 sources and 153 chunks. % P3c
+A rebuild with cached links takes about one minute (67~s and 54~s). Adding one document takes 8.6~s and 7.6~s with 6 model calls. These timings are builder-reported. % P3d (agent claims)
 
-\paragraph{Field passages.} On one printed report, field passages change 1 chunk with no link into 20 chunks with 13 links. By the implementer's own reading, each report gets 8 to 9 right links, 3 right abstentions, 2 wrong links and 3 missing links. No gold set scores this. % P2i (agent claims)
-The finance PDFs grow from 153 to 207 chunks. No recorded fixture went stale. % P2j
+\paragraph{Run agreement.} Agreement between two resampled induction runs: manufacturing 0.83 (free, coarse) and 1.00 (residual only); finance 0.36 to 0.42. The finance corpus is too small and form-dominated for this number to carry weight: 84 of 94 chunks are form chunks, which the anchored design leaves out of induction.
 
-\paragraph{Parallel calls.} Four workers cut link building on one held-out form from 67.0~s to 22.3~s, with no rate limit hit (implementer-reported). Total ingest did not fall in the two runs measured, because the definition-card embeddings on a new state took 37~s and 110~s. The time on a prepared state is not yet measured. % P8b (agent claims)
+\paragraph{Growth with the corpus.} The gates for additions keep the catalog from growing with the corpus. We added the 29 manufacturing documents in four steps and built the catalog at each step, once with and once without the gates. Without the gates the catalog shows 15, 46, 60 and 60 concepts, and 34 of the last 60 are document-only. With the gates it shows 11, 25, 32 and 34; only 1 or 2 are document-only at any step, and 23 additions wait as candidates. The 32 anchored concepts stay far below the 244 definitions that the model and the foundation offer. This is one corpus and one run per setting, so it is development evidence. % ontology-foundation progress, 27 Nov 03:48 (OF-26)
 
-\paragraph{Answer-path replays.} Table~\ref{tab:exam-posthoc} reports replays after rounds 5 and 6. All four exams were development data by then. These numbers show that the fixes hold on the questions that prompted them. They are not evidence of unseen performance. On exam 4, both remaining unrefused cases are now refused, and the score rises to 23 of 30. On \texttt{dev\_wide}, two older unsafe answers remain where the key refuses. Round 6 changed no question's status on any set. % P6m, P6n
+\section{The downstream answer path}\label{sec:answer}
+The downstream test uses a question-answering path that joins SQL facts with cited document clauses. Two routes answer a question (Appendix~\ref{sec:harness}). The single-plan path runs first; an agent loop runs as a fallback. Exams 1 to 4 ran on the single-plan path; exam 5 ran on the routing. This appendix first describes the single-plan path.
 
-\input{tables/exam_posthoc}
+The single-plan path makes two model calls: one writes a typed plan over offered ids, one reads clause values. Code computes every number and decides the status, the arithmetic and the citations. The path reads the record keys of Output~A and the approved concepts of the latest published release of Output~B. It does not read the ontology, given or added. A verify step, described in Appendix~\ref{sec:askcheck}, checks the stated conditions and answers that rest on documents.
+
+\paragraph{Output B as an input to the answer step.} Only approved concepts of the latest published release are read. A proposed or candidate concept never shapes an answer. A concept is left out for a principal when any one of its evidence passages is withheld from that principal, because its label and synonyms are written from all the passages. The given semantic model is always the base: an approved concept adds labels and synonyms that link to its definitions, and replaces none of them. With no published release, the answer step uses the model only. Each reply states which mode ran and which release it read. Appendix~\ref{sec:res-catalog} reports what the input changes. % P8g; V2_ASK_CATALOG; answer_path.published_catalog, catalog_mode
+
+\noindent\textbf{Input:} a question, the asking principal, the semantic model, the structured data, the readable chunks, Output A, and the approved concepts of the latest published release of Output B. \textbf{Output:} the answer.
+
+For a question $q$ and a principal with readable sources $\mathcal{S}$, the single-plan path runs seven stages. Two of them call a model. Code does the rest. % P6c; code answer_path.py module docstring
+\begin{enumerate}[nosep]
+\item \textbf{Gate} (code). The dataset and the model source must be readable by the principal. Every table the question touches is checked against the principal before any value, date range, name or key of it is read, so a withheld table never shapes a clarification, a hint or an error text.
+\item \textbf{Offer} (code). Code lists what the question states and data can resolve: entities $O_E(q)$ (exact identifiers, names that equal a span of the question in a name column, keys a referenced document states), periods $O_P(q)$ (parsed, never guessed) and plain numbers $O_N(q)$. When the question states the label or a synonym of an approved published concept, that name is offered beside the definitions the concept links to with \texttt{exactMatch}, or else with \texttt{closeMatch}. Table~\ref{tab:answer-guards} lists the rules that keep a name out.
+\item \textbf{Plan} (model call 1). A model $f_{\mathrm{plan}}$ writes a typed JSON plan $P$: the measure, its aggregate, entities, value filters, time, the answer kind, the document evidence needed, a comparison, and what no definition supports. Every id in $P$ must come from $\mathcal{D} \cup O_E(q) \cup O_P(q) \cup O_N(q)$. An invalid plan gets one repair that names the broken item. A second invalid plan is a refusal.
+\item \textbf{Bind} (code). Stated values are linked against the distinct values of their column. Entities are placed through declared relationships. A missing required parameter is a clarification that names it. An ambiguous value is a clarification. A party no record identifies is a refusal. A measure reached only through a catalog name that also names a definition on another table is a clarification.
+\item \textbf{Facts} (code). A guarded SQL compiler computes the facts $F(q)$. Joins follow declared many-to-one relationships of up to three hops. A distinct count crosses a bridge table from the base table. No model supplies a number.
+\item \textbf{Evidence} (code ranks, model call 2 reads). Code ranks clauses from sources in $\mathcal{S}$. A model $f_{\mathrm{read}}$ names, for each evidence need, a clause and copies its value. Code checks that the copy is verbatim, parses it, and checks that the clause's document is tied to the named party. This call is skipped when $P$ needs no document evidence.
+\item \textbf{Decide} (code). Code sets the status (answered, clarify, refused), does any comparison or arithmetic, writes the conclusion and selects at most four citations. The model writes the summary only.
+\end{enumerate}
+A clarification, and a refusal after two invalid plans, may carry choices built by code (Appendix~\ref{sec:harness}).
+A failed model call is a refusal, never a made-up answer. The plan and read model is \texttt{mistral-small-latest} by default. Table~\ref{tab:answer-guards} lists the guards of the path. % P6f, P6h; access: progress 2026-11-28-v2-ask-reliability-audio-upload.md (T1), tests_v2/test_ask_access.py
+
+\input{tables/answer_guards}
+
+\subsection{The question-time harness}\label{sec:harness}
+The Ask step is a small harness around the two routes: chat sessions, a router, the routing between the single-plan path and the agent loop, clarifications that offer choices, fact handles, identifier masking and a trace. The exams were asked as single questions, with no earlier turns and no offered choices. The chat sessions, the router's model fallback and the choices are described here, not evaluated. % P22, P24, P25 of docs/progress/2026-11-20-v2-outputs.md
+\begin{itemize}[nosep]
+\item \textbf{Router.} Code rules route each text first. A request for the meaning of a term goes to the explain tool, which shows the matching concepts, definitions and passages; any other question goes to the answer step. The system has further tools, outside the scope of this paper. The router names a tool and its arguments; it never runs one. One model call is made only when code finds that the text asks to act, not to know, and the rules leave that action incomplete. A plain question never causes this call. The model receives the fixed tool list, the sources the account may read and the declared tables, and replies with one tool and its arguments. Code checks every argument: the tool must be in the list, each source must be readable, and a table must resolve to exactly one declared table. The text itself must name each source, table and term the reply uses. An unusable reply falls back to the rules, and a request that code cannot complete gets a question back to the person. The trace states whether the rules or the model chose the route. % ask_router.route, routed, _checked, _says, ROUTE_SYSTEM
+\item \textbf{Chat sessions.} A session lasts until the person starts a new one. The browser keeps the sessions, per account and data source; the server keeps none. Each later request carries the last turns of its session as quoted data: at most six, each field cut to 300 characters, each with the request as the system understood it. These turns shape only the question text, never the data source, the account or a source gate. Code decides whether a text may lean on earlier turns: the last turn asked back, the text has at most six words, or it holds a word that points back, such as ``it'', ``that'' or ``also''. Only then does one model call rewrite it into one standalone request. Code checks that the rewrite keeps every identifier and number of the new text and stays within a length bound; otherwise the text is read as typed, and the trace says so. A rewrite that would turn a question into a request to act is dropped. A clicked choice is already standalone and is never rewritten. % ask_actions._history, _follow_up; ui_lang.follows, standalone, _kept, STANDALONE_SYSTEM
+\item \textbf{Clarification with choices.} An ambiguous question is not guessed; the app asks back. When the clarification is a choice among things the semantic layer already knows, the reply carries the candidates as choices: the definitions that one approved concept name links to, the records that share a stated name, or the recorded figure and the document's figure when the two differ. A required value from a short set, such as a business date, a currency or a year, is offered as the question completed with each value. A question asked per group is offered as one total, or as the total for each value of a short group. Code builds every choice from the published concepts, the model's definitions and the data, with no model call. Each choice is a complete question, sent as the next turn when clicked; the person can always type instead. Choices are built from what the account may read, restricted identifiers stay masked, and a choice that masking would change is not offered. % answer_path._hints and its builders; ask_actions._shown_hints
+\item \textbf{Fact handles.} Each answer returns an opaque, server-held handle per fact, bound to the dataset and the account. The rows behind a figure and a chart series are derived by the server from the compiler's own query. No SQL comes from the browser. % answer_detail.py
+\item \textbf{Identifier masking.} At the response boundary, every reply has the values of restricted identifier columns masked wherever they stand as a whole token, including identifiers that documents state but no table holds. % identifier_mask.py; workspace_server.masked
+\item \textbf{Trace.} The server records each stage of a request when it starts. The reply returns the trace, and the client can poll it while the request runs. Recording adds no model call and no query. A restricted principal's trace names no source beyond what the reply itself says. % ask_trace.py
+\end{itemize}
+
+\paragraph{Routing: single-plan path first, agent loop as fallback.} The single-plan path runs first; it takes about 8~s. An answer, or a refusal because a source is withheld, is final. A clarification, any other refusal, a rejection by the verify step or an internal error hands the question to the agent loop, which shares the time limit of 180~s. The loop is skipped when less than 10~s remain. One model call first states what the question asks: its kind, the concepts it names, its conditions and what is unclear. A code gate asks back when the question is unclear or names nothing in the layer. A model, \texttt{mistral-large-latest} by default, then picks one typed, read-only tool per step, and code runs it. The tools search concepts, values and passages, query and compare; the query tool takes a governed plan, and code compiles the SQL. A repeated page header counts once per source, and sources outside the registry are never searched. An evaluator lets a run end only when every condition is covered, every number comes from a query and every claim is cited. A loop that answers gives the answer. A loop that asks back gives its own clarification. A loop that refuses with a finding, such as no supported answer, gives that refusal. A loop that does not finish, through time, its tool budget or a model failure, returns the single-plan path's clarification if there was one. The agent loop stops after 30 steps. % pipeline_diagram_1128.md "Ask"; progress 2026-11-28-v2-ask-reliability-audio-upload.md 03:47, 04:23 (V2_ASK_FIRST=planner, V2_ASK_AGENT=1)
+
+\paragraph{Routing, regression check.} We ran 33 regression questions with recorded expected answers five times each (165 runs) on the final code. Four questions fail in every run on every route; their recorded keys are disputed (for two of them, the key expects an answer that the access policy withholds), so 29 questions are achievable. Of these 29, 27 pass at least four of five runs, and 26 pass all five. The two misses are questions on which the loop does not finish within the time limit. The mean time is 29.1~s per run. The single-plan path alone answers 114 of the 165 runs, at a mean of 8.3~s. As baselines, on three runs per question, the single-plan path alone was stable on 24 questions at 9.7~s per run, and the agent loop alone on 25 at 66.9~s; the two were unstable on different questions. The questions were used during development, so this is a regression check, not a held-out evaluation. % progress 2026-11-28-v2-ask-reliability-audio-upload.md, rows 01:14, 02:09, 05:04 (AR-A8)
+
+\paragraph{Engineering checks.} The following are checks on the two demo data sources. They are not an evaluation, and they do not measure accuracy. \emph{Router fallback:} 16 hand-written requests to act were sent to the live model; 15 behaved as intended, and a request whose sources cannot be confirmed now asks back. \emph{Follow-up rewrite:} 8 follow-up cases were run 3 times each; 24 of 24 rewrites passed the code check. \emph{Access:} offline tests cover the values, date ranges, names, keys and hints of withheld tables on both routes. \emph{Uploaded files:} server tests with fakes cover the upload, with a browser test at three widths. In one live run, a two-speaker M4A file was transcribed in 10~s and cut into 5 passages, 3 of them linked, and an uploaded call could be cited in Ask. \emph{Test suite:} 2493 offline tests passed on the frozen code. % P22-P25; progress 2026-11-28 (T1, AU, 05:21); session handoff 28 Nov 16:52
+
+\subsection{Verify step}\label{sec:askcheck}
+A planned query can be valid and still drop a condition of the question or add one. The verify step checks for both with a second model, \texttt{mistral-medium-latest}. It must stay on when the routing above is used. The check reads the question on its own, without the plan or the data, and lists its conditions, its limit and its order. Code keeps only conditions whose words stand in the question or in the request it follows, and only a limit that the text states. For a grouped query, code sets the limit and the order of the plan from this reading. For a plan with a measure, code then looks for conditions that no part of the plan states and for filter values that no condition supports. Words decide first; what they leave open is decided by one further model call, whose matches code verifies. A plan with a gap goes back to the planner once, and if the gap remains, the reply is a clarification. An answer that rests only on document passages, with no planned table fact, is put to one yes/no call: do these passages, on their own, answer this question? An unreadable reply from the check is never a pass. The step does not check a SQL figure itself, so a wrong figure from a valid plan passes. % F4; ask_verify.py; answer_path._verified, _gap; progress 28 Nov 03:54
+
+On an unseen set of 25 turns, each run 3 times (75 in total), the verify step gave 41 right, 26 safe (refused or clarified), 4 partly right and 4 wrong answers. With the step off, about 10 were wrong. This set was run on an earlier version of the answer path and not repeated. The set is small. One wrong answer is known: a question about an amount is answered by a count. % F4
+
+\paragraph{Entity report.} A separate view builds a report for one customer on request. Profile, holdings and activity come from guarded SQL. Evidence is the set of visible links that carry that customer's key. Concepts are those whose evidence passages belong to that customer. A stated value is compared with the recorded value by code. A short model summary is added; code drops any sentence without a valid citation or with a number or name that its cited items do not hold. This check is lexical, so the summary is labelled for review. The report is not evaluated against a gold set. One demo entity is known from documents only and has no row in the customer table; its report says so and shows no holdings. A customer identifier stated in a call transcript differs by one character from an identifier in the table; the two are shown as similar and are never merged. % entity_report.py; tests_v2/test_entity_report.py
+
+\subsection{Unseen exams}\label{sec:exam-protocol}
+Each exam was written by an AI author who did not build the answer path. Each has 30 questions, 15 per dataset: 4 database only, 4 documents only, 4 needing both, and 3 with no supported answer. The author of exam 4 did not read the answer code or the earlier sets. The evaluator ran exams 1 to 4 once each on the single-plan path, with product defaults and all 53 sources ingested. Exam 5 ran once on the full routing, on a copy of the demo state. After the run the exam became development data, and its failures were diagnosed and fixed, so each later measurement needed a new exam. % P6, P6d, P6g, P6i, P6j, P6l
+The pass bar is 14 of 15 per dataset, with every no-supported-answer question refused. % Work log 2026-11-20; exam README
+A broad development set, \texttt{dev\_wide}, has 166 questions in 29 classes, including 54 reworded variants with identical keys. % P6g
+
+An exam question passes when its status matches the key, its facts and conclusion match, and its citations overlap the key's spans. A question whose key has no supported answer passes only when it is refused. For exam 4, span overlap ignores punctuation; the rule was fixed before that exam was run. Words, digits and their order must still match. The rule exists because a field passage is cited as ``Label: value'' while the keys read ``Label value''. It is a leniency of the grader. % P2j
+
+Table~\ref{tab:exam-heldout} gives the five unseen exams. Scores were 11, 14, 18, 17 and 17 of 30. The pass bar was not met on any exam. % P6, P6d, P6i, P6l
+On exams 3 and 4, finance refused all three no-supported-answer questions. On exam 4, manufacturing refused one of three. One of those questions came from a restricted reader whose answer source was withheld. The reply gave a database figure and cited a readable contract of another customer; no withheld text was found in the reply (builder's inspection). Another asked about a period outside the data and got a request for a missing parameter instead of a refusal. On exam 3, one refusal passed by accident: the plan was invalid. % P6i, P6l, P6m
+
+\input{tables/exam_heldout}
+
+\paragraph{Using the published catalog in answers.}\label{sec:res-catalog} Table~\ref{tab:catalog-replay} replays every development set with the catalog off, with the switch on and no release, and with the switch on and every anchored concept approved and published. The numbers are builder-reported and rest on recorded replies with the default small model. % Output B hand-back, 2026-11-22
+No question changed status or answer in any set. With every anchored concept approved, a concept named a usable definition in 23 of 296 questions. The plan used that definition in 16. No question pair was found where the catalog turns a failure into a right answer. The reason is that the structured model already carries almost every useful synonym. This result shows that the mechanism is safe on these sets: it broke no answer. It does not show a benefit, which would need data whose business vocabulary differs from the model's names. An approved but doubtful link shapes answers; one example links ``sales tax'' to a purchase-order tax field. Approval, including the one-click ``Approve all'', is the only gate.
 
 \input{tables/catalog_replay}
+
+\paragraph{Where the gap comes from.}\label{sec:gap} The gap between the exam scores and the bar has three sources.
+
+\textit{(a) The planner picks the wrong measure, table or record.} On exam 3, four questions were answered with wrong definitions or facts. On exam 4, seven were answered with facts or a conclusion the key rejects. Fixes made from one exam's failures carried over to the next exam only in part: exam 4 did not improve on exam 3. % P6i, P6l, P6k, P6m
+
+\textit{(b) Right answers in another key shape.} Some answers carry the right status and figure, but state the fact in a different shape from the key: a date range that covers all data, or a named record shown by id. On a replay after the fixes (development data), exam 4 has 23 strict passes and 27 right regardless of shape; exam 3 has 18 and 23; \texttt{dev\_wide} has 111 and 128 of 166. The strict number is the reported one. % P6m, P6k
+
+\textit{(c) Capabilities not built.} One plan holds one measure, so a question that needs two measures fails. Several document-plus-database classes remain at 0 to 2 of 6 on \texttt{dev\_wide}: comparisons, differences and date order between a stated and a recorded value. % P6h, P6c
+
+\textit{The model is a factor, not the bottleneck.} On \texttt{dev\_wide}, \texttt{mistral-small-latest} answered 109 to 110 of 166 and \texttt{mistral-medium-latest} 115. Among 54 reworded variants, small changed outcome on 11 to 12 and medium on 5. \texttt{mistral-large-latest} was not measured on this path. % P6h
+
+\section{Further limits}\label{sec:limits-extra}
+\begin{itemize}[nosep]
+\item \textbf{Pipeline~A in use.} OCR output varies from run to run, so the same form can be cut into different passages. Documents unrelated to the data still receive some links; one long public document received 63. % session handoff, 28 Nov 00:22 (G.19)
+\item \textbf{Question answering.} No unseen exam reached its pass bar, the fifth (17 of 30, on the full routing) included, and all five exams are now development data. Questions that need a table fact and a document clause together fail most often. On the regression check of the final routing, 27 of the 29 achievable questions pass at least four of five runs; the two misses are questions on which the agent loop does not finish in time. These questions served in development, so this is a regression check, not an evaluation (Appendix~\ref{sec:harness}). A wrong SQL figure from the single-plan path is final, because the verify step checks only the stated conditions and answers that rest on documents. % progress 2026-11-28-v2-ask-reliability-audio-upload.md, 05:04 (AR-A8)
+\item \textbf{New entities and links.} Ask does not yet read the added entities and links; the ontology reaches answers only through the record keys that Pipeline~A puts on links. The additions are few, they vary between builds, and their quality was not scored against a reference (Section~\ref{sec:res-catalog-build}). On manufacturing, the added entity type came from three approved concepts, with 9 links in one build and 8 in the next. A build in which every model reply fails is still reported as accepted, with nothing added.
+\item \textbf{Unmeasured parts.} Agreement of the predicate rule with the gold's predicates has not been measured. The constants were chosen once and are untuned. One provider supplied every model. A benefit of the catalog to answers is not demonstrated (Appendix~\ref{sec:res-catalog}).
+\item \textbf{Fifth exam, per path.} The single-plan path answered 16 questions alone (10 right, 12.5~s on average). The agent loop ran on 14 (7 right, 117~s on average), and 7 of these runs reached the 180~s limit without a correct answer. The exam took 223 model calls. It scored 8 of 15 on finance and 9 of 15 on manufacturing. Three causes account for most of the gap to the pass bar. The planner picks the wrong measure, table or record for some questions. Some answers state the right fact in a different shape from the key. Some questions need capabilities the path does not have, such as two measures in one plan.
+\item \textbf{Second uses of sets.} The whole-document setting with forms cut per field was scored a second time on held-out set 2, whose faults it addresses; only its rows on sets 3 and 4 are held-out. The rarity and consistency tests of the record key rule were checked on set 5 after its first use.
+\item \textbf{Untuned constants.} The constants $k$, the score clips, the 0.90 similarity, the support minima, the vote threshold and the 2\% rarity threshold were chosen once. The rarity threshold has a margin on manufacturing data only.
+\item \textbf{Builder claims.} Several timings and inspections are builder claims; rows so marked were not re-run by the evaluator.
+\item \textbf{A choice that replicates only in part.} On held-out data the check per link alone again lowers wrong links, but it loses 14\% of the right links (Appendix~\ref{sec:bench-full}). On the Chinese held-out set, used once, recall is 0.43.
+\item \textbf{Record keys.} A rare combination of common facts can pass a chance key when the document labels no record. A hub entity type can win the document's entity when a document labels records of two branches that meet only at it. % ontology-foundation progress 27 Nov 15:25, limits A and F
+\item \textbf{Test state.} Fixtures built by tests hid several faults that appeared only on a state built by the product's own preparation path; each release is therefore checked on such a state. % former section "Failures found late" (P8c-P8f, P11g)
+\item \textbf{Narrow or unrun parts.} The sign-in by access key has not been run against a live service. % P9
+\item \textbf{Question time.} The exams do not cover grouped or ranked answers. In the Chinese interface, some clarification sentences and their choices stay in English. After a planning failure, a chain of two choices can still end in a refusal. The chat sessions, the router's model fallback and the choices were checked on the two demo data sources only (Appendix~\ref{sec:harness}). % P25 limits
+\end{itemize}
 
 \section{Reproduction}
 \begin{itemize}[nosep]\sloppy
 \item Environment: Python 3.12, \path{requirements-v2.lock}, private PostgreSQL, LanceDB 0.41.0.
-\item Models: \path{mistral-embed}; \path{mistral-small-latest} for the interpreter, induction and the answer path (selectable by \path{V2_ANSWER_MODEL}); \path{mistral-medium-latest} for merge confirmation in Pipeline B.
+\item Models: \path{mistral-embed}; \path{mistral-small-latest} for the interpreter, induction and the single-plan path by default (selectable by \path{V2_ANSWER_MODEL}); \path{mistral-medium-latest} for merge confirmation in Pipeline B, for the verify step and, in the setting described, for the shortlist and decision calls; \path{mistral-large-latest} for the agent loop; \path{voxtral-mini-latest} for transcription.
 \item Offline tests replay recorded embeddings and model replies. A missing recording raises; nothing is substituted.
 \item Evaluation: \texttt{python -m semantic\_pipeline\_v2.evaluate\_mapping -{}-gold FILE -{}-arm interpret -{}-variant METHOD}, and \texttt{python -m semantic\_pipeline\_v2.evaluate\_catalog -{}-gold FILE -{}-catalog FILE}. Exams: \path{tests_v2/exam_heldout_run.py}.
+\item Accuracy benchmark: \path{semantic_pipeline_v2/bench_links.py}. Switches: \path{V2_LINK_VERIFY} (check per link), \path{V2_ZH_LINKING} (Chinese rules), \path{V2_FOUNDATION}, \path{V2_RECORD_KEYS}, \path{V2_FORM_FIELDS}, \path{V2_TURN_PASSAGES}, \path{V2_CONCEPT_GATES}, \path{V2_ONTOLOGY} (new entities and links), \path{V2_ASK_VERIFY} (verify step), \path{V2_ASK_AGENT} and \path{V2_ASK_FIRST} (routing).
 \item Result files: \path{qualification/outputA-heldout-2026-11-20/}, \path{qualification/outputA-heldout-2026-11-21/}, \path{qualification/outputA-v4-2026-11-22/}, \path{qualification/outputB-heldout-2026-11-21/}, \path{qualification/outputB-heldout-2026-11-21b/}, \path{qualification/outputB-heldout-2026-11-21c/}, \path{qualification/search-verification-2026-11-21/}, \path{qualification/exam-heldout-2026-11-21/}, \path{qualification/exam-heldout2-2026-11-22/}, \path{qualification/exam-heldout3-2026-11-22/}, \path{qualification/exam-heldout4-2026-11-22/}.
 \end{itemize}
 

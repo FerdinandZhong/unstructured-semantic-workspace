@@ -118,7 +118,8 @@ They are not part of this repository.
 | AdventureWorks sample data and documents | MIT | Microsoft |
 | FIBO definitions | MIT | Enterprise Data Management Council |
 | Public chart-based review document | CC BY-SA 4.0 | See its Wikimedia Commons source page |
-| Synthetic documents and the mock-up workbook | — | Written for this project |
+| Synthetic documents | — | Written for this project |
+| The mock-up workbook | — | Mock-up data, shared for this project |
 
 ## What not to do
 

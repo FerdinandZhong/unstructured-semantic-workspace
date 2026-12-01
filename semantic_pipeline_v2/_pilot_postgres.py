@@ -40,7 +40,15 @@ class PilotPostgres:
         return result.stdout
 
     def sql(self, script: str, **params: str | int) -> str:
-        variables = [f"--set={key}={value}" for key, value in params.items()]
+        # A large value goes in as a \set line on stdin: Linux caps one argument at 128 KB, and a model file in hex is
+        # larger. Small values stay arguments, as before.
+        variables = []
+        for key, value in params.items():
+            if len(str(value)) < 60_000:
+                variables.append(f"--set={key}={value}")
+                continue
+            quoted = str(value).replace("\\", "\\\\").replace("'", "''").replace("\n", "\\n").replace("\r", "\\r")
+            script = f"\\set {key} '{quoted}'\n{script}"
         return self._run(
             "psql", "-X", "-w", "-qAt", "--set=ON_ERROR_STOP=1",
             f"--host={self._root}", "--port=5432", "--dbname=postgres", "--username=f42_owner",
