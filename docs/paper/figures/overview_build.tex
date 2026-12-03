@@ -1,0 +1,37 @@
+% Main-text overview: build time only (panel a of figures/overview.tex, unchanged font size; not resized).
+% Palette aligned with the deck: model call FFEEE5/FF550C, code white/8A8AA5,
+% output ECECFE/5555F9, given input F3F3F7, human decision DDD9EE/100045.
+\definecolor{pa}{HTML}{F6F6FB}\definecolor{pad}{HTML}{8A8AA5}
+\definecolor{pb}{HTML}{FFF6F1}\definecolor{pbd}{HTML}{8A8AA5}
+\definecolor{pc}{HTML}{F1F1FE}\definecolor{pcd}{HTML}{5555F9}
+\definecolor{ok}{HTML}{ECECFE}\definecolor{okd}{HTML}{5555F9}
+\definecolor{hum}{HTML}{DDD9EE}\definecolor{humd}{HTML}{100045}
+\definecolor{mdl}{HTML}{FFEEE5}\definecolor{mdld}{HTML}{FF550C}
+\definecolor{giv}{HTML}{F3F3F7}\definecolor{pbe}{HTML}{FF550C}
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\fontsize{7}{8.4}\selectfont,>=stealth,
+  box/.style={draw=#1,fill=white,rounded corners=2pt,align=center,inner sep=3pt,minimum height=0.95cm,text width=2.05cm},
+  box/.default=pad,
+  res/.style={box=okd,fill=ok},
+  tool/.style={draw=pbd,fill=white,rounded corners=2pt,align=center,inner sep=2pt,minimum height=0.55cm,text width=1.95cm},
+  note/.style={align=left,inner sep=2pt,text width=4.95cm,text=black!75},
+  arr/.style={->,line width=0.5pt,draw=black!60}]
+\fill[pa,rounded corners=5pt] (0,4.75) rectangle (11.7,9.25);
+\draw[pad!50,rounded corners=5pt] (0,4.75) rectangle (11.7,9.25);
+\node[anchor=west,font=\sffamily\fontsize{8}{9.6}\selectfont\bfseries] at (0.2,8.95) {Build time: from sources to a published vocabulary};
+% a: row 1
+\node[box] (src) at (1.45,7.85) {\textbf{Sources}\\letters, forms, calls};
+\node[box] (chk) at (4.25,7.85) {\textbf{Passages}\\read, cut, pinned by hash};
+\node[box=mdld,fill=mdl] (pA) at (7.05,7.85) {\textbf{Linking pipeline}\\retrieve, decide,\\check};
+\node[res] (oA) at (9.95,7.85) {\textbf{Output A}\\evidence links};
+% a: row 2
+\node[box=pad,fill=giv] (giv) at (1.45,5.6) {\textbf{Given}\\tables, semantic model, ontology};
+\node[box=mdld,fill=mdl] (pB) at (4.25,5.6) {\textbf{Concept pipeline}\\anchor, induce,\\merge, vote, gate,\\add entities};
+\node[res] (oB) at (7.05,5.6) {\textbf{Output B}\\new concepts; new entities and links};
+\node[box=humd,fill=hum] (pub) at (9.95,5.6) {\textbf{Person}\\approve links and\\concepts, publish};
+\draw[arr] (src)--(chk); \draw[arr] (chk)--(pA); \draw[arr] (pA)--(oA);
+\draw[arr] (pB)--(oB); \draw[arr] (oB)--(pub); \draw[arr] (oA.south)--(pub.north);
+\draw[arr] ([xshift=-0.55cm]oA.south) -- ++(0,-0.87) -| ([xshift=0.45cm]pB.north);
+\draw[arr] (giv.north) -- ++(0,0.92) -| ([xshift=-0.55cm]pA.south);
+\draw[arr] (giv)--(pB);
+\node[font=\sffamily\fontsize{5}{6}\selectfont,text=black!65,anchor=south east] at (9.3,6.5) {links become evidence for concepts};
+\end{tikzpicture}

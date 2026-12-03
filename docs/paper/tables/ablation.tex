@@ -1,0 +1,30 @@
+% Reduced ablation for the main text: test sets 1 to 4 rows of tables/wholedoc_heldout.tex (runs of 26 to 28 November 2026,
+% builds without the added rules). Numbers copied unchanged; the document-only column is dropped (all dashes).
+\begin{table}[tb]
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{What each part contributes: our pipeline without the added rules (Section~\ref{sec:setup}), on test sets 1 to 4, read through OCR. Ranges over three runs per setting. Each setting includes the one above it. Right, strict wrong and keys (right links with the correct record key) count links to table fields; precision and recall as in Section~\ref{sec:setup}; calls are model calls per file. Test sets 1 to 3 were scored during development; test set 4 was unseen. On test set 3, the record key rule ran with its agreement test only. Best value per column and set in bold, compared by the midpoint of a range; ties are all bold. Table~\ref{tab:wholedoc} in Appendix~\ref{sec:polish} adds two development sets.}
+\label{tab:ablation}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Setting & Right & Wrong & Keys & Precision & Recall & Calls\\\midrule
+\multicolumn{7}{@{}l}{\textit{Test set 1: 270 expected links}}\\\midrule
+Passage by passage (baseline) & 96 & 11--15 & 7 & 0.87--0.90 & 0.36 & $\approx$35\\
+Document-level steps, foundation first & 117--119 & 6 & 49--55 & 0.95 & 0.43--0.44 & \textbf{$\approx$33}\\
+The same, forms cut per entry & \textbf{199--209} & \textbf{3} & \textbf{73--84} & \textbf{0.96--0.97} & \textbf{0.74--0.77} & $\approx$42\\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Test set 2: 242 expected links}}\\\midrule
+Passage by passage (baseline) & 75--78 & 13--14 & 7 & 0.81--0.82 & 0.31--0.32 & $\approx$33\\
+Steps, foundation, forms cut per entry & \textbf{167--169} & \textbf{9--10} & \textbf{69--71} & \textbf{0.94} & \textbf{0.69--0.70} & \textbf{$\approx$18}\\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Test set 3: 228 expected links}}\\\midrule
+Passage by passage (baseline) & 70--73 & \textbf{3} & 0 & 0.93--0.94 & 0.31--0.32 & $\approx$22\\
+Steps, foundation, forms cut per entry & 132--135 & 8 & 59--60 & 0.92--0.93 & 0.58--0.59 & $\approx$17\\
+The same, record key rule & \textbf{151--152} & 4--7 & \textbf{68} & \textbf{0.93--0.96} & \textbf{0.66--0.67} & \textbf{$\approx$16}\\
+\midrule
+\multicolumn{7}{@{}l}{\textit{Test set 4: 177 expected links, unseen}}\\\midrule
+Passage by passage (baseline) & 54--56 & 12--13 & 2 & 0.81--0.82 & 0.31--0.32 & \textbf{$\approx$17}\\
+Steps, foundation, forms cut per entry & 112--114 & 7 & 48--52 & 0.94 & 0.63--0.64 & \textbf{$\approx$17}\\
+The same, record key rule & \textbf{115--120} & \textbf{5} & \textbf{61--66} & \textbf{0.96} & \textbf{0.65--0.68} & \textbf{$\approx$17}\\
+\bottomrule
+\end{tabular}
+\end{table}

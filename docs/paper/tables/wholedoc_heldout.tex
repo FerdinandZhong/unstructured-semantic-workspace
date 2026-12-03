@@ -1,39 +1,39 @@
 % Sources: runs of 26 to 28 November 2026. Test set 4 wrong column: strict wrong links (HT report, results table; score file TOTAL lines, column wrong_strict).
 % To add a setting: one row in the block. To add a test set: one \midrule, one block header, its rows.
 \begin{table}[!tbp]
-\centering\small\setlength{\tabcolsep}{4pt}
-\caption{Whole documents, early sets A and B and test sets 1 to 4, three live runs per setting (ranges), input as stated per set. Right and wrong count links to table definitions, and wrong counts strict wrong links in every row. Precision is the scorer's own value; its denominator holds more links than the right and wrong columns shown, so it is lower than those two columns alone would give; document-only counts links to approved concepts with no field in the layer, none of them wrong. Baseline: Pipeline~A without the whole-document stages and the foundation. Calls: model calls per file. A dash: the set has none. Each setting includes the one above it. Field cut: forms cut into one passage per field, calls batched. Test set 3 measured the record key rule with its agreement test only.}
+\centering\small\setlength{\tabcolsep}{3pt}
+\caption{Every setting of the ablation: early sets A and B (development sets) and test sets 1 to 4, builds without the added rules, three live runs per setting (ranges), input as stated per set. Right and wrong count links to table definitions, and wrong counts strict wrong links in every row. Precision is the scorer's own value; its denominator holds more links than the right and wrong columns shown, so it is lower than those two columns alone would give; document-only counts links to approved concepts with no field in the layer, none of them wrong. Each setting includes the one above it (settings as listed in Appendix~\ref{sec:polish}). Baseline: passage by passage, each passage linked on its own. Steps: the document-level steps. Foundation: each passage is offered the fields of the document's entity type. Cut per entry: forms cut into one passage per form entry, calls batched. Record key rule: on test set 3 with its agreement test only. Calls: model calls per file. Test sets 1 to 3 were scored during development. A dash: the set has none. Best value per column and set in bold, compared by the midpoint of a range; ties are all bold.}
 \label{tab:wholedoc}
 \begin{tabular}{@{}lccccccc@{}}
 \toprule
 Setting & Right & Wrong & With key & Doc.-only & Precision & Recall & Calls\\\midrule
 \multicolumn{8}{@{}l}{\textit{Early set A: ten one-page synthetic files, 179 table links, 35 document-only links}}\\\midrule
-Pipeline A alone (baseline) & 32--34 & 0--1 & 2--3 & 0 & 0.97--1.00 & 0.18--0.19 & $\approx$8\\
-Whole-document stages & 53--58 & 6--7 & 25--28 & 34 & 0.88--0.91 & 0.30--0.32 & $\approx$35\\
+Passage by passage (baseline) & 32--34 & \textbf{0--1} & 2--3 & 0 & \textbf{0.97--1.00} & 0.18--0.19 & \textbf{$\approx$8}\\
+Document-level steps & \textbf{53--58} & 6--7 & \textbf{25--28} & \textbf{34} & 0.88--0.91 & \textbf{0.30--0.32} & $\approx$35\\
 \midrule
 \multicolumn{8}{@{}l}{\textit{Early set B: twelve one-page files, forms and amendments, 244 and 9 links, OCR input}}\\\midrule
-Pipeline A alone (baseline) & 101--104 & 15--19 & 0 & 0 & 0.84--0.87 & 0.41--0.43 & $\approx$43\\
-Whole-document stages & 128--129 & 11--12 & 33--34 & 8 & 0.91--0.92 & 0.53 & $\approx$52\\
-The same, foundation first & 132--133 & 12--13 & 35--38 & 8 & 0.91--0.92 & 0.54--0.55 & $\approx$42\\
+Passage by passage (baseline) & 101--104 & 15--19 & 0 & 0 & 0.84--0.87 & 0.41--0.43 & $\approx$43\\
+Document-level steps & 128--129 & \textbf{11--12} & 33--34 & \textbf{8} & \textbf{0.91--0.92} & 0.53 & $\approx$52\\
+The same, foundation first & \textbf{132--133} & 12--13 & \textbf{35--38} & \textbf{8} & \textbf{0.91--0.92} & \textbf{0.54--0.55} & \textbf{$\approx$42}\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Test set 1: twelve one-page files, nine forms and two amendments, 270 links, OCR input}}\\\midrule
-Pipeline A alone (baseline) & 96 & 11--15 & 7 & --- & 0.87--0.90 & 0.36 & $\approx$35\\
-Stages, foundation first & 117--119 & 6 & 49--55 & --- & 0.95 & 0.43--0.44 & $\approx$33\\
-The same, field cut, batched & 199--209 & 3 & 73--84 & --- & 0.96--0.97 & 0.74--0.77 & $\approx$42\\
+\multicolumn{8}{@{}l}{\textit{Test set 1: twelve one-page files, among them nine forms and two amendments, 270 links, OCR input}}\\\midrule
+Passage by passage (baseline) & 96 & 11--15 & 7 & --- & 0.87--0.90 & 0.36 & $\approx$35\\
+Steps, foundation first & 117--119 & 6 & 49--55 & --- & 0.95 & 0.43--0.44 & \textbf{$\approx$33}\\
+The same, cut per entry & \textbf{199--209} & \textbf{3} & \textbf{73--84} & --- & \textbf{0.96--0.97} & \textbf{0.74--0.77} & $\approx$42\\
 \midrule
 \multicolumn{8}{@{}l}{\textit{Test set 2: twelve files, other layouts, 242 links, OCR input}}\\\midrule
-Pipeline A alone (baseline) & 75--78 & 13--14 & 7 & --- & 0.81--0.82 & 0.31--0.32 & $\approx$33\\
-Stages, foundation, field cut & 167--169 & 9--10 & 69--71 & --- & 0.94 & 0.69--0.70 & $\approx$18\\
+Passage by passage (baseline) & 75--78 & 13--14 & 7 & --- & 0.81--0.82 & 0.31--0.32 & $\approx$33\\
+Steps, foundation, cut per entry & \textbf{167--169} & \textbf{9--10} & \textbf{69--71} & --- & \textbf{0.94} & \textbf{0.69--0.70} & \textbf{$\approx$18}\\
 \midrule
 \multicolumn{8}{@{}l}{\textit{Test set 3: twelve files, unfamiliar record labels, 228 links, OCR input}}\\\midrule
-Pipeline A alone (baseline) & 70--73 & 3 & 0 & --- & 0.93--0.94 & 0.31--0.32 & $\approx$22\\
-Stages, foundation, field cut & 132--135 & 8 & 59--60 & --- & 0.92--0.93 & 0.58--0.59 & $\approx$17\\
-The same, record key rule & 151--152 & 4--7 & 68 & --- & 0.93--0.96 & 0.66--0.67 & $\approx$16\\
+Passage by passage (baseline) & 70--73 & \textbf{3} & 0 & --- & 0.93--0.94 & 0.31--0.32 & $\approx$22\\
+Steps, foundation, cut per entry & 132--135 & 8 & 59--60 & --- & 0.92--0.93 & 0.58--0.59 & $\approx$17\\
+The same, record key rule & \textbf{151--152} & 4--7 & \textbf{68} & --- & \textbf{0.93--0.96} & \textbf{0.66--0.67} & \textbf{$\approx$16}\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Test set 4: twelve files, six in Chinese, 177 links, OCR input, made for the final record key rule}}\\\midrule
-Pipeline A alone (baseline) & 54--56 & 12--13 & 2 & --- & 0.81--0.82 & 0.31--0.32 & $\approx$17\\
-Stages, foundation, field cut & 112--114 & 7 & 48--52 & --- & 0.94 & 0.63--0.64 & $\approx$17\\
-The same, record key rule & 115--120 & 5 & 61--66 & --- & 0.96 & 0.65--0.68 & $\approx$17\\
+\multicolumn{8}{@{}l}{\textit{Test set 4: twelve files, six in Chinese, 177 links, OCR input, unseen, made for the final key rule}}\\\midrule
+Passage by passage (baseline) & 54--56 & 12--13 & 2 & --- & 0.81--0.82 & 0.31--0.32 & \textbf{$\approx$17}\\
+Steps, foundation, cut per entry & 112--114 & 7 & 48--52 & --- & 0.94 & 0.63--0.64 & \textbf{$\approx$17}\\
+The same, record key rule & \textbf{115--120} & \textbf{5} & \textbf{61--66} & --- & \textbf{0.96} & \textbf{0.65--0.68} & \textbf{$\approx$17}\\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -57,6 +57,8 @@ Text-to-SQL 工具和仪表板都建立在这一层之上。
 
 *系统概览。(a) 构建阶段把来源变成证据链接和概念目录。(b) 提问阶段把每个请求路由到一个工具；回答先走单计划路径，必要时回退到代理循环。右栏跟随一个问题，直到带引用的回答。*
 
+架构的交互式讲解可在线查看：[English](https://ai-data-architecture.pages.dev/semantic-workspace/)、[简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html)和[繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)。
+
 ### 构建阶段
 
 1. **摄取。** PDF、可填写表单、音频和文本变成段落。每个段落以哈希固定到它的来源。

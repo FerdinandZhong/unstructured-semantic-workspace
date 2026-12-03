@@ -1,0 +1,15 @@
+% Source: docs/research/2026-12-03-bm2-baseline-comparison.md, section "Ablation on test set 5, 3 December 2026".
+% Runs made after test set 5 was scored (analysis; the set was no longer unseen). Scored with the set's own scorers.
+\begin{table}[tb]
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Ablation on test set 5 (421 expected links). Means of three runs per setting, made after the set had been scored, so this is an analysis and not an unseen test. Columns as in Table~\ref{tab:baselines-ts5}. Trap links: links to a forbidden record on the trap documents, range over the runs. Best value per column in bold; for wrong links, trap links and requests the lowest is best.}
+\label{tab:ablation-ts5}
+\begin{tabular}{@{}lrrrccccr@{}}
+\toprule
+Setting & Right & Wrong & Keys & Precision & Recall & F1 & Trap links & Requests\\\midrule
+Our pipeline & \textbf{335.3} & \textbf{10.7} & \textbf{204.0} & 0.938 & \textbf{0.797} & \textbf{0.861} & \textbf{3} & 680\\
+Foundation-first step off & 251.7 & 14.7 & 133.3 & 0.882 & 0.598 & 0.712 & 12--15 & 1,481\\
+Record key rule off & 333.3 & 11.3 & \textbf{204.0} & \textbf{0.939} & 0.792 & 0.859 & \textbf{3} & \textbf{678}\\
+\bottomrule
+\end{tabular}
+\end{table}

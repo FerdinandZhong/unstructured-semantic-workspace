@@ -104,6 +104,7 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | `V2_FIELD_PASSAGES` | on | `0` turns field passages off |
 | `V2_ASK_CATALOG` | `published` | Any other value stops answers from reading the published catalog |
 | `V2_LINK_FIXES` | off | `1` turns on newer passage cutting and record-key rules for linking. It is not in the version profile |
+| `V2_LINK_P2` | off | Unset is off. `1` turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of `prose`, `cap`, `linekeys`, `verify` turns on only those. It is not in the version profile |
 
 ## Version profile
 

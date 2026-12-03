@@ -157,10 +157,42 @@ They can be exported as JSON lines from `/api/evidence-links/export`.
 | | Downgrades or withdraws relations by rule |
 | | Resolves canonical definitions and entity keys |
 
+## Improvement rounds, off by default { #link-improvements }
+
+Two rounds of linking improvements sit behind two switches.
+Both are off by default. Neither is in the version profile.
+They came from the error analysis of a lost comparison. See [Evaluation](evaluation.md#linking-baselines).
+The given semantic model and ontology are never changed.
+
+### `V2_LINK_FIXES`
+
+`1` turns on newer passage cutting and record-key rules.
+
+- A table column that only counts rows is not read as a value.
+- A second header row inside a table, or the labels of a totals row, starts a new header for the rows below it.
+- A cell that holds a label and its value becomes one field passage.
+- Each item of a list becomes its own passage.
+- In a document or section whose title says change, a table of old and new values is cut by its shape.
+- A record whose key has several columns is named by every key column.
+
+### `V2_LINK_P2`
+
+`1` turns on all four items. A comma list of `prose`, `cap`, `linekeys` and `verify` turns on only those.
+
+| Item | What it does |
+| --- | --- |
+| `prose` | Code lists the values a prose passage states. A passage with a value that no link holds is cut at sentences and line ends. Only the parts with such a value are asked again. A follow-up question then names the values still without a link, for at most 2 rounds. A round that adds no link ends the part |
+| `cap` | A reply may hold one link per stated value, up to 8, when code counts more than 3 values in the passage. Otherwise the limit stays 3 |
+| `linekeys` | Record keys for line items. After the document's record key is set, code looks up the lines of that order in the data. When exactly one line agrees with every value a table row states, its full key is written on every link of the row, noted as looked up. A tie or no agreeing line gives no key |
+| `verify` | A softer "no" from the check per link, in flag mode. The link is kept and flagged when the foundation offered the field, the stated value is written in the passage and no other link of the passage claims that value |
+
+Every added link passes the same code checks as any other link.
+
 ## Results in brief
 
 On the held-out gold set A2 (82 anchors, run once), the model decision step reached precision 0.70.
 Thresholds and rules reached 0.29.
 On unseen synthetic packs, two-step reached a false-link rate of 0.03 (finance) and 0.01 (manufacturing).
 Commitments are the weakest category.
+On test set 5, unseen by every system, the pipeline with both improvement rounds on found 335.3 of 421 expected links, against 278.0 for a long-context LLM. It made 10.7 wrong links per run against 3.3.
 See [Evaluation](evaluation.md).

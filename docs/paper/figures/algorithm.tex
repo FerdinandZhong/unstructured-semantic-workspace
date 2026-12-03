@@ -5,7 +5,7 @@
 \definecolor{outp}{HTML}{ECECFE}\definecolor{outpd}{HTML}{5555F9}
 \definecolor{giv}{HTML}{F3F3F7}\definecolor{humc}{HTML}{DDD9EE}\definecolor{humcd}{HTML}{100045}
 \definecolor{panA}{HTML}{F6F6FB}\definecolor{panB}{HTML}{F1F1FE}
-\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\scriptsize,>=stealth,
+\begin{tikzpicture}[x=1cm,y=1cm,font=\sffamily\fontsize{7}{8.4}\selectfont,>=stealth,
   stp/.style={draw=codd,fill=cod,rounded corners=2pt,align=center,inner sep=3pt,minimum height=1.25cm,text width=2.0cm},
   model/.style={stp,draw=mdld,fill=mdl},
   given/.style={stp,draw=codd,fill=giv},
@@ -13,29 +13,29 @@
   human/.style={stp,draw=humcd,fill=humc,minimum height=0.8cm},
   arr/.style={->,line width=0.5pt,draw=black!65},
   quiet/.style={->,line width=0.4pt,draw=black!45,dashed},
-  lab/.style={font=\sffamily\tiny,text=black!70,align=center}]
+  lab/.style={font=\sffamily\fontsize{5}{6}\selectfont,text=black!70,align=center}]
 % ---------------- panels
 \fill[panA,rounded corners=5pt] (-0.5,3.45) rectangle (15.6,9.9);
 \fill[panB,rounded corners=5pt] (-0.5,-1.2) rectangle (15.6,3.3);
 % ---------------- Pipeline A
-\node[anchor=west,font=\sffamily\footnotesize\bfseries] at (0,9.55) {Pipeline A: one passage $\rightarrow$ evidence links (Output A)};
-\node[given]  (pas) at (1.1,8.2)  {\textbf{Passage} $c$\\cut per field, table cell, speaker turn or clause};
-\node[stp]   (sco) at (3.75,8.2) {\textbf{1 Score}\\keyword and embedding, combined as $r(c,d)$};
-\node[model]  (sho) at (6.4,8.2)  {\textbf{2 Offer}\\model shortlist of 5, or the fields of the known entity};
-\node[model]  (dec) at (9.05,8.2) {\textbf{3 Decide}\\at most 3 links: relation, value, unit, period};
-\node[stp]   (gua) at (11.7,8.2) {\textbf{4 Guard}\\G1--G6 check value, unit, allegation, key};
-\node[stp]   (key) at (14.35,8.2){\textbf{5 Resolve}\\canonical definition $\kappa(d)$, entity keys $E(c)$};
-\node[model,dashed] (chk) at (14.35,6.35){\textbf{Check} (switch)\\yes/no call per link; ``no'' drops or flags it};
-\node[result] (oa)  at (14.35,4.55){\textbf{Output A}\\$(c,d,\rho,v,u,p)$ with $E(c)$};
-\node[given]  (lay) at (1.1,5.85){\textbf{Given foundation}\\semantic model $\mathcal{D}$, $\mathcal{R}$; ontology; key values};
-\node[stp,dashed] (rk) at (3.75,5.85){\textbf{Record key} (switch)\\row agrees with 2 stated values, and is rare};
+\node[anchor=west,font=\sffamily\fontsize{8}{9.6}\selectfont\bfseries] at (0,9.55) {Linking pipeline: one passage $\rightarrow$ evidence links (Output A)};
+\node[given]  (pas) at (1.1,8.2)  {\textbf{Passage}\\cut per form entry, table cell, speaker turn or clause};
+\node[stp]   (sco) at (3.75,8.2) {\textbf{1 Score}\\keyword and embedding scores, combined};
+\node[model]  (sho) at (6.4,8.2)  {\textbf{2 Offer}\\model shortlist of 5, or the fields of the known entity type};
+\node[model]  (dec) at (9.05,8.2) {\textbf{3 Decide}\\3 links (up to 8 for many values): relation, value, unit, period};
+\node[stp]   (gua) at (11.7,8.2) {\textbf{4 Checks in code}\\value, unit, allegation, key};
+\node[stp]   (key) at (14.35,8.2){\textbf{5 Resolve}\\canonical field, record keys};
+\node[model,dashed] (chk) at (14.35,6.35){\textbf{Check} (optional)\\yes/no call per link; ``no'' drops or flags it};
+\node[result] (oa)  at (14.35,4.55){\textbf{Output A}\\links with values and record keys};
+\node[given]  (lay) at (1.1,5.85){\textbf{Given foundation}\\semantic model, ontology, key values of the data};
+\node[stp,dashed] (rk) at (3.75,5.85){\textbf{Record key}\\row agrees with 2 stated values, and is rare};
 \node[stp,draw=black!40,dashed,text width=3.1cm,minimum height=0.8cm] (abs) at (7.72,6.05) {\textbf{Abstain}: the passage keeps no link};
 \draw[arr] (pas) -- (sco); \draw[arr] (sco) -- (sho); \draw[arr] (sho) -- (dec);
 \draw[arr] (dec) -- (gua); \draw[arr] (gua) -- (key); \draw[arr] (key) -- (chk); \draw[arr] (chk) -- (oa);
 \draw[arr] (lay.north) -- ++(0,0.3) -| ([xshift=-0.6cm]sco.south);
 \draw[arr] (lay) -- (rk);
 \draw[quiet] (rk.east) -| ([xshift=-1.0cm]sho.south);
-\node[lab,anchor=west] at (5.45,6.3) {entity};
+\node[lab,anchor=west] at (5.45,6.62) {entity};
 \draw[quiet] (sho.south) -- (6.4,6.95) -- (7.2,6.95) -- (7.2,6.45);
 \draw[quiet] (dec.south) -- (9.05,6.95) -- (8.25,6.95) -- (8.25,6.45);
 \node[lab,anchor=east] at (6.33,7.22) {empty\\shortlist};
@@ -44,17 +44,17 @@
 \node[lab,anchor=west] at (11.8,5.9) {key values,\\units};
 % ---------------- Pipeline B
 \begin{scope}[yshift=-1.5cm] % moved down to make room for the optional check
-\node[anchor=west,font=\sffamily\footnotesize\bfseries] at (0,4.5) {Pipeline B: all links $\rightarrow$ new concepts, new entities and links (Output B)};
+\node[anchor=west,font=\sffamily\fontsize{8}{9.6}\selectfont\bfseries] at (0,4.5) {Concept pipeline: all links $\rightarrow$ new concepts, new entities and links (Output B)};
 \node[human]  (cor) at (1.1,2.35)  {\textbf{Human corrections}\\approve, correct, reject};
-\node[stp]   (spl) at (3.75,2.35) {\textbf{6 Split}\\passages with no stated value form the residual};
-\node[stp]   (anc) at (6.4,3.2)  {\textbf{7 Anchor}\\aggregate evidence per layer concept};
-\node[stp]   (pre) at (9.05,3.2) {\textbf{8 Predicate}\\exact, close or related, from counts and names};
-\node[model]  (ind) at (6.4,1.3) {\textbf{9 Induce}\\model proposes concepts from the residual};
+\node[stp]   (spl) at (3.75,2.35) {\textbf{6 Select}\\business passages; templated and public files left out};
+\node[stp]   (anc) at (6.4,3.2)  {\textbf{7 Group}\\evidence per field and its concept};
+\node[stp]   (pre) at (9.05,3.2) {\textbf{8 Mapping}\\exact, close or related, from counts and names};
+\node[model]  (ind) at (6.4,1.3) {\textbf{9 Induce}\\model proposes concepts the links leave unexplained};
 \node[model]  (mer) at (9.05,1.3){\textbf{10 Merge}\\confirmed, complete groups only};
-\node[stp]   (vot) at (11.7,1.3){\textbf{11 Vote, gate}\\found in 2 of 4 runs; gates for additions (switch)};
-\node[result] (ob)  at (11.7,3.2){\textbf{Output B: concepts}\\new concepts linked to definitions};
+\node[stp]   (vot) at (11.7,1.3){\textbf{11 Vote, gate}\\found in 2 of 4 runs; gates for new terms};
+\node[result] (ob)  at (11.7,3.2){\textbf{Output B: concepts}\\new concepts, mapped to fields};
 \node[model]  (ont) at (14.35,3.2){\textbf{12 Entities and links}\\from approved concepts only};
-\node[result] (ob2) at (14.35,1.3){\textbf{Output B: skeleton}\\new ontology\\files};
+\node[result] (ob2) at (14.35,1.3){\textbf{Output B: entities and links}\\new ontology files};
 \draw[arr] (oa.south) -- (14.35,5.05) -- (-0.3,5.05) -- (-0.3,2.35) -- (cor.west);
 \draw[arr] (cor) -- (spl);
 \draw[arr] (spl.east) -- (5.0,2.35) -- (5.0,3.2) -- (anc.west);

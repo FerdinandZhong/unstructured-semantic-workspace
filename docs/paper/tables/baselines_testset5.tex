@@ -1,0 +1,19 @@
+% Source for every number: docs/research/2026-12-03-bm2-baseline-comparison.md,
+%   section "Second round, 3 December 2026: improvements and test set 5", table under "Test set 5".
+% Test set 5 frozen 13:06, 3 December 2026. Our pipeline = both rounds of added rules switched on (see the reproduction list).
+\begin{table}[!tbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Comparison with outside baselines on test set 5, unseen by every system: 24 synthetic one-page documents (12 English, 12 Chinese), read through OCR, 421 expected links. Means of three runs per system, scored once after all runs were in. Right: links that match an expected link. Wrong: links that the set's scorer rejects. Keys: right links that carry the expected record key. Precision: the scorer's value (Section~\ref{sec:setup}). F1 range: lowest and highest F1 of the three runs. Requests: chat requests per run of 24 documents. Added rules off: our pipeline without the rules added after the first comparison (Section~\ref{sec:setup}). Best value per column in bold; for wrong links and requests the lowest is best; a system with no right links is not ranked.}
+\label{tab:baselines-ts5}
+\begin{tabular}{@{}lrrrccccr@{}}
+\toprule
+System & Right & Wrong & Keys & Precision & Recall & F1 & F1 range & Requests\\\midrule
+Our pipeline & \textbf{335.3} & 10.7 & \textbf{204.0} & 0.938 & \textbf{0.797} & \textbf{0.861} & 0.857--0.867 & 680\\
+Our pipeline, added rules off & 281.0 & 9.7 & 152.7 & \textbf{0.956} & 0.667 & 0.786 & 0.780--0.791 & 444\\
+Long-context LLM & 278.0 & \textbf{3.3} & 203.7 & 0.945 & 0.660 & 0.778 & 0.772--0.786 & 24\\
+Semantic join & 193.7 & 44.0 & 101.7 & 0.697 & 0.460 & 0.554 & 0.546--0.560 & 2,315\\
+Vector search, top column & 5.0 & 4.0 & 1.0 & 0.556 & 0.012 & 0.023 & same & \textbf{0}\\
+Vector search, all columns & 0 & 0 & 0 & 0 & 0 & 0 & same & 0\\
+\bottomrule
+\end{tabular}
+\end{table}

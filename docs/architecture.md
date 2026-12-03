@@ -10,6 +10,8 @@ Both phases run in one Python server process with a private PostgreSQL and a loc
 *Figure 1 of the paper. The right panel shows one demo question answered from a letter and its amendment.
 A refusal replaces the three result parts when no answer is supported.*
 
+An interactive walkthrough of the architecture is online in [English](https://ai-data-architecture.pages.dev/semantic-workspace/), [简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html) and [繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html).
+
 ## Build time
 
 ```mermaid

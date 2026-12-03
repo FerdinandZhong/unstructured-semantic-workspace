@@ -42,6 +42,12 @@ def on(name):
     return os.environ.get(name, "").strip().lower() in ("1", "on", "true", "yes")
 
 
+def p2(item):
+    """V2_LINK_P2 (task P2, 3 December 2026), off by default: `1` turns on every item of the batch, a comma list of
+    `prose`, `cap`, `linekeys`, `verify` only those, so each can be measured alone."""
+    return on("V2_LINK_P2") or item in {v.strip() for v in os.environ.get("V2_LINK_P2", "").lower().split(",")}
+
+
 def round2():
     return on("V2_LINK_ROUND2")
 

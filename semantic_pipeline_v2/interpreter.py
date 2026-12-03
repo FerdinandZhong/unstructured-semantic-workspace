@@ -30,6 +30,8 @@ RELATIONS = ("states_value_of", "is_about", "none")
 KEYS = {"interpretation", "links"}
 LINK_KEYS = {"definition_id", "relation", "stated_value", "unit", "period", "entity", "reason"}
 MAX_LINKS = 3
+MAX_CAP = 8   # V2_LINK_P2 (cap): a passage with more than MAX_LINKS value mentions may get one link per mention, at most this
+_CAP_AT = "Use two or three links, at most three, only when"
 SHORTLIST_VERSION = "shortlist-v2"  # prompt of the first step of variant V2S; the decision keeps PROMPT_VERSION
 RESTATE_VERSION = "restate-v1"  # prompt of the first step of variant `expanded`
 MAX_SHORTLIST, MAX_LABEL, MAX_LINE = 5, 60, 100
@@ -351,13 +353,18 @@ class Interpreter:
         with commitment wording; any other passage keeps interp-v3."""
         return self.version if self.version == PROMPT_VERSION or COMMITMENT.search(passage) else PROMPT_VERSION
 
-    def prompt(self, passage, context, cards, labelled=False):
+    def prompt(self, passage, context, cards, labelled=False, limit=MAX_LINKS):
         user = json.dumps({
             "passage": passage[:MAX_PASSAGE], "context": context[:MAX_CONTEXT],
             "candidates": [{"id": c["id"], "definition": c["context"]} for c in cards],
         }, ensure_ascii=False, sort_keys=True)
         version = self.version_for(passage)
         system = GROUPED[version] if self.groups else PROMPTS[version][0]
+        if limit != MAX_LINKS:   # V2_LINK_P2 (cap)
+            wider = system.replace(_CAP_AT, f"Use two or more links, at most {limit} (one per value the passage states), "
+                                   "only when", 1)
+            assert wider != system
+            system = wider
         return (with_label_rule(system) if labelled else system), user
 
     def _ask(self, system, user, *, model="", sample=0):
@@ -369,22 +376,23 @@ class Interpreter:
         chat = self._chats[model] if model else self.chat
         return chat.complete(system, user, sample=sample) if sample else chat.complete(system, user)
 
-    def interpret(self, passage, context, cards, labelled=False):
+    def interpret(self, passage, context, cards, labelled=False, limit=MAX_LINKS):
         """Validated reply (interpretation and up to three links) for one passage. Raises `InterpreterError`, `ChatError` or `ChatMiss`.
-        `labelled` adds the rule for a labelled field (`with_label_rule`)."""
-        system, user = self.prompt(passage, context, cards, labelled)
+        `labelled` adds the rule for a labelled field (`with_label_rule`). `limit`: V2_LINK_P2 (cap), links one reply may hold."""
+        system, user = self.prompt(passage, context, cards, labelled, limit)
         if self.agree == 1:
-            return validate_reply(self._ask(system, user, model=self.decision_model), {c["id"] for c in cards}, groups=self.groups)
+            return validate_reply(self._ask(system, user, model=self.decision_model), {c["id"] for c in cards},
+                                  groups=self.groups, limit=limit)
         replies = []
         for n in range(self.agree):   # an unusable reply is an empty vote
             try:
                 replies.append(validate_reply(self._ask(system, user, model=self.decision_model, sample=n),
-                                              {c["id"] for c in cards}, groups=self.groups))
+                                              {c["id"] for c in cards}, groups=self.groups, limit=limit))
             except InterpreterError:
                 pass
         if not replies:
             raise InterpreterError("no usable reply")
-        return lm.agree_links(replies, self.need, MAX_LINKS, _norm)
+        return lm.agree_links(replies, self.need, limit, _norm)
 
     def interpret_batch(self, items, cards):
         """V2_FOUNDATION (round 3b): one call for several passages ({"text", "context"}) over one list of cards. A list
@@ -497,7 +505,7 @@ def _link(item, offered, groups=False):
                                                                      "relation": item["relation"]}
 
 
-def validate_reply(reply, offered, groups=False):
+def validate_reply(reply, offered, groups=False, limit=MAX_LINKS):
     """{"interpretation", "links", "dropped"}. A bad link is dropped and noted; the good ones stay.
 
     The reply as a whole is refused when it is not the expected object, or when it has links and none is usable.
@@ -524,8 +532,8 @@ def validate_reply(reply, offered, groups=False):
         same = [k for k in links if k["definition_id"] == link["definition_id"]]
         if same and not (groups and all(type(k.get("group")) is int for k in [*same, link])):
             dropped.append(f"link {n}: duplicate definition")
-        elif len(links) >= MAX_LINKS:
-            dropped.append(f"link {n}: over the limit of {MAX_LINKS} links")
+        elif len(links) >= limit:
+            dropped.append(f"link {n}: over the limit of {limit} links")
         else:
             links.append(link)
     if data["links"] and not links and dropped:

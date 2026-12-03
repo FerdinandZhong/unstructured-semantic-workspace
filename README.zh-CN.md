@@ -8,6 +8,7 @@
 
 它以 AMP 的形式随附，运行在 Cloudera AI 上。
 文档站点：<https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh/>，由 `mkdocs.yml` 和 `docs/` 构建（见[文档](#文档)）。
+架构讲解页：<https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html>，一个交互页面，包含架构图、两条流水线和实测结果（另有 [English](https://ai-data-architecture.pages.dev/semantic-workspace/) 和[繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)）。
 
 ## 为什么重要
 

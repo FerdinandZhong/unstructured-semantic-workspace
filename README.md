@@ -8,6 +8,7 @@ A question-answering workspace reads those outputs, computes every number with S
 
 It ships as an AMP for Cloudera AI.
 Documentation site: <https://ferdinandzhong.github.io/unstructured-semantic-workspace/>, built from `mkdocs.yml` and `docs/` (see [Documentation](#documentation)).
+Architecture walkthrough: <https://ai-data-architecture.pages.dev/semantic-workspace/>, one interactive page with the architecture map, the two pipelines and the measured results (also in [简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html) and [繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)).
 
 ## Why it matters
 

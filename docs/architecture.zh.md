@@ -10,6 +10,8 @@
 *论文的图 1。右侧面板显示一个演示问题，它由一封信函及其修订函回答。
 当没有可支持的回答时，拒答会替换三个结果部分。*
 
+架构的交互式讲解可在线查看：[English](https://ai-data-architecture.pages.dev/semantic-workspace/)、[简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html)和[繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)。
+
 ## 构建时
 
 ```mermaid

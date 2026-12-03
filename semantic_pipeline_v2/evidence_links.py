@@ -23,8 +23,8 @@ import threading
 
 import yaml
 
-from .interpreter import (BATCH_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_GROUP, MAX_LINKS, PROMPT_VERSION, PROMPTS, RESTATE_VERSION, ROLES, SHORTLIST_VERSION,
-                          ChatError, InterpreterError, _norm, apply_guards)
+from .interpreter import (BATCH_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_CAP, MAX_GROUP, MAX_LINKS, PROMPT_VERSION, PROMPTS, RESTATE_VERSION, ROLES, SHORTLIST_VERSION,
+                          ChatError, InterpreterError, _in_passage, _norm, apply_guards)
 from . import foundation as fd
 from . import key_match
 from . import link_measures as lm
@@ -458,7 +458,7 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
     batched, size = {}, batch or form_batch()   # V2_FOUNDATION (round 3b): field passages of a form whose entity is known
     asked, offered = {}, {}   # V2_LINK_FIXES (I-1): the shortlist of each item of a list, and the cards of a batch of items
     if size > 1 and _batches(interpreter):
-        form = [n for n, i in enumerate(items) if _batchable(i)]
+        form = [n for n, i in enumerate(items) if _batchable(i) and not i.get("hint")]   # V2_LINK_P2: a hinted part alone
 
         def ask(ns):
             ids = offered.get(ns[0]) or list(dict.fromkeys(list(items[ns[0]]["offer"]) + list(targets)))
@@ -502,6 +502,8 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
             notes["restatePrompt"] = RESTATE_VERSION
             notes["expandedFallback"] = bool(items) and restated.get(n) is None
         spoken = item.get("source_kind") in ("audio", "video") or bool(item.get("spoken"))   # its identifiers match exactly or not
+        # V2_LINK_P2 (prose): a part's hint is read by the shortlist and the decision only, never by the verification
+        said_context = f"{item['context']}\n{item['hint']}" if item.get("hint") else item["context"]
         own = item.get("own_context", item["context"])   # without the document line of V2_DOC_CONTEXT: not this passage's keys
         keys = entity_keys.chunk_keys(f"{item['text']}\n{own}")
         unknown = entity_keys.unknown(item["text"]) if lm.on("V2_RECORD_KEYS") else []
@@ -557,7 +559,7 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
                 if not whole:
                     step1["ids"] = wide
                 notes["step1"] = step1
-                short = asked[n] if n in asked else interpreter.shortlist(item["text"], item["context"], [cards[i] for i in wide])
+                short = asked[n] if n in asked else interpreter.shortlist(item["text"], said_context, [cards[i] for i in wide])
                 step1["shortlist"] = short
                 ids = short + [i for i in ranked if i not in short][:setting["extra"]] if short else []
                 method = f"interpret:{vtag}+{result['arm']}+{tag}>{len(short)}"
@@ -566,8 +568,10 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
                     return [{**base, "method": method, "model_revision": interpreter.model, "status": "proposed",
                                  "interpretation": "No definition of the semantic layer is about this passage.",
                                  "notes": {**notes, "dropped": [], "withdrawn": []}}]
-            reply = batched.get(n) or interpreter.interpret(item["text"], item["context"], [cards[i] for i in ids],
-                                                            **({"labelled": True} if match is not None else {}))
+            limit = _cap(item["text"])   # V2_LINK_P2 (cap): more than three value mentions, one link per mention
+            reply = batched.get(n) or interpreter.interpret(item["text"], said_context, [cards[i] for i in ids],
+                                                            **({"labelled": True} if match is not None else {}),
+                                                            **({"limit": limit} if limit != MAX_LINKS else {}))
             method += f"+{BATCH_VERSION}:{size}" if n in batched else ""
         except (InterpreterError, ChatError) as error:
             if strict and not (degrade_bad_replies and isinstance(error, InterpreterError)):
@@ -601,11 +605,12 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
                 removed.append({"definition_id": ident, "rule": "guard:zh_value_not_held",
                                 "detail": f"{guarded['stated_value']} is no value of {cards[ident]['name']}"})
                 continue
-            if prose and _reference_only(guarded["stated_value"], item["text"]):   # V2_PROSE_PASS: "Incoterms 2020", "section 4.2"
+            whole_text = item.get("whole", item["text"])   # V2_LINK_P2 (prose): a part is checked on its whole passage
+            if prose and _reference_only(guarded["stated_value"], whole_text):   # V2_PROSE_PASS: "Incoterms 2020", "section 4.2"
                 removed.append({"definition_id": ident, "rule": "value_is_a_reference",
                                 "detail": f"{guarded['stated_value']} is written only inside a reference or a name"})
                 continue
-            if prose and (whole := _whole_number(guarded["stated_value"], item["text"])) != guarded["stated_value"]:
+            if prose and (whole := _whole_number(guarded["stated_value"], whole_text)) != guarded["stated_value"]:
                 if whole is None:   # F1: written only inside several longer numbers
                     removed.append({"definition_id": ident, "rule": "value_is_part_of_a_number",
                                     "detail": f"{guarded['stated_value']} is written only inside longer numbers"})
@@ -671,7 +676,8 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
                 why = []
                 answer = lm.verify_link(interpreter, item["text"], item["context"], cards[ident], guarded, why)
                 extra["verify"] = answer
-                if answer == "no" and flagging:
+                kept = interpreter.verify == "flag" and _kept_on_no(item, ident, guarded, reply["links"])   # V2_LINK_P2
+                if answer == "no" and (flagging or kept):
                     flags.append({"rule": "verify", "answer": answer, "detail": why[0] if why else ""})
                 elif answer == "no" and interpreter.verify in ("drop", "flag"):
                     removed.append({"definition_id": ident, "rule": "verify", "detail": f"{answer}: {why[0] if why else ''}"})
@@ -706,6 +712,14 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
     return decided
 
 
+def _kept_on_no(item, ident, link, others):
+    """V2_LINK_P2 (verify), flag mode: a verification no keeps the link, flagged, when the foundation offered the field,
+    the stated value is written in the passage and no other link of the passage claims that value."""
+    value = link.get("stated_value")
+    return lm.p2("verify") and ident in (item.get("offer") or ()) and bool(value) and _in_passage(value, item["text"]) \
+        and not any(o.get("definition_id") != ident and _same(o.get("stated_value") or "", value) for o in others)
+
+
 def _batches(interpreter):
     """V2_FOUNDATION (round 3b): form fields are batched only with one plain deciding call per passage."""
     return interpreter is not None and interpreter.available and not getattr(interpreter, "groups", False) \
@@ -721,13 +735,14 @@ def _list_item(item):
 
 def _lists(items):
     """V2_LINK_FIXES (I-1): runs (two or more neighbours) of list items whose document entity is not known and that are
-    not asked by label: the items of one list. A list item here may carry change wording."""
+    not asked by label: the items of one list. A list item here may carry change wording. V2_LINK_P2 (prose): a part
+    with a hint is asked alone, so that its shortlist and decision read the hint."""
     if not (lm.on("V2_LINK_FIXES") and lm.on("V2_AMENDMENTS")):
         return []
     runs, run = [], []
     for n, item in enumerate(items):
         if item.get("offer") is None and item.get("label_match") is None and item.get("element_kind") in (None, "text") \
-                and sum(bool(_LIST_ITEM.match(line)) for line in item["text"].split("\n")) == 1:
+                and not item.get("hint") and sum(bool(_LIST_ITEM.match(line)) for line in item["text"].split("\n")) == 1:
             run.append(n)
         else:
             runs, run = [*runs, run], []
@@ -755,7 +770,9 @@ def _verify_batched(interpreter, items, decided, groups, cards):
             (items[n]["text"], items[n]["context"], cards[d["definition_id"]], d) for n, d in found]) if found else [], todo)):
         for (n, d), (answer, why) in zip(found, answers):
             d["notes"]["verify"] = answer
-            if answer == "no" and interpreter.verify == "flag" and lm.labelled_field(items[n]["text"], items[n].get("element_kind")):
+            kept = lm.labelled_field(items[n]["text"], items[n].get("element_kind")) \
+                or _kept_on_no(items[n], d["definition_id"], d, decided[n])   # V2_LINK_P2 (verify)
+            if answer == "no" and interpreter.verify == "flag" and kept:
                 d["notes"]["flag"] = [*d["notes"].get("flag", []), {"rule": "verify", "answer": answer, "detail": why}]
             elif answer == "no" and interpreter.verify in ("drop", "flag"):
                 gone.append((n, d, {"definition_id": d["definition_id"], "rule": "verify", "detail": f"{answer}: {why}"}))
@@ -828,6 +845,30 @@ def _values(text):
     return _VALUE_RE.findall(_REFERENCE.sub(" ", text))
 
 
+# V2_LINK_P2 (prose, cap): a name the text sets apart: bold or quoted; or the value after a label word and a colon
+_SET_APART = re.compile(r"\*\*([^*\n]{1,80}?)\*\*|[\"“「『«]([^\"”」』»\n]{1,80})[\"”」』»]")
+_AFTER_LABEL = re.compile(r"(?m)(?:^|(?<=[.;。；]\s))[^\W\d_][^\n:：.;。；]{0,30}[:：]\s*([A-Z㐀-鿿][^\n,;:，；。：]{0,60}?)"
+                          r"(?=\s*$|[,;，；。]|\.(?:\s|$))")
+
+
+def _mentions(text):
+    """V2_LINK_P2: the value mentions of a text, in order and each once: numbers and dates (`_values`), letter-digit
+    codes, and names the text sets apart (`_SET_APART`, `_AFTER_LABEL`). A number or code inside such a name is the name."""
+    names = [(m[1] or m[2]).strip() for m in _SET_APART.finditer(text)]
+    names += [m[1].strip() for m in _AFTER_LABEL.finditer(text.replace("**", ""))]
+    names = [n for n in dict.fromkeys(names) if n and not n.endswith((":", "："))]
+    found = [*_values(text), *_IDENT.findall(text), *names]
+    inside = lambda m: any(m != n and re.search(rf"(?<![\w.,]){re.escape(m)}(?![\w]|[.,]\d)", n) for n in names)   # noqa: E731
+    return [m for m in dict.fromkeys(found) if not inside(m)]
+
+
+def _cap(text):
+    """V2_LINK_P2 (cap): the links one reply may hold, one per value mention when code counts more than MAX_LINKS,
+    at most MAX_CAP; else MAX_LINKS."""
+    count = len(_mentions(text)) if lm.p2("cap") else 0
+    return min(MAX_CAP, count) if count > MAX_LINKS else MAX_LINKS
+
+
 def _whole_number(value, passage):
     """V2_PROSE_PASS (F1): a number the passage writes only inside one longer number ("28" of "28,794.15", "2.5" of
     "2.5万") becomes that number; inside several, None; any other value is returned unchanged."""
@@ -861,16 +902,19 @@ def _labelled_sibling(ident, value, passage, cards):
     return named[0] if len(named) == 1 else None
 
 
-def _value_parts(text):
+def _value_parts(text, found=_values, lines=False):
     """The parts of a prose passage that state values: its sentences, and a sentence with more values than one reply
-    may link cut at its commas. A part without a value joins the next one (the last joins the one before)."""
+    may link cut at its commas. A part without a value joins the next one (the last joins the one before).
+    V2_LINK_P2 (prose): `found` counts the values (`_mentions`), and with `lines` a line end also ends a part."""
     parts = []
-    for sentence in re.split(r"(?<=[。；;！？!?])|(?<=[a-z0-9)]\.)\s+(?=[A-Z])", text):
-        pieces = re.split(r"(?<=[，,])(?!(?<=\d[，,])\d)\s*", sentence) if len(_values(sentence)) > MAX_LINKS else [sentence]
-        parts += [p for p in pieces if p.strip()]
+    for line in text.split("\n") if lines else [text]:
+        for sentence in re.split(r"(?<=[。；;！？!?])|(?<=[A-Za-z0-9)*\"”]\.)\s+(?=[A-Z])" if lines else
+                                 r"(?<=[。；;！？!?])|(?<=[a-z0-9)]\.)\s+(?=[A-Z])", line):   # P2: also after bold, a quote or a capital
+            pieces = re.split(r"(?<=[，,])(?!(?<=\d[，,])\d)\s*", sentence) if len(found(sentence)) > MAX_LINKS else [sentence]
+            parts += [p for p in pieces if p.strip()]
     out, carry = [], ""
     for part in parts:
-        if _values(part):
+        if found(part):
             out.append(carry + part)
             carry = ""
         else:
@@ -880,24 +924,49 @@ def _value_parts(text):
     return [p.strip() for p in out]
 
 
+def _held(mention, records):
+    """V2_LINK_P2 (prose): a link of the records states this mention (the same value, or one holds the other)."""
+    m = _norm(zh_text.normalise(mention))
+    for r in records:
+        v = _norm(zh_text.normalise(r["stated_value"])) if r["definition_id"] and r["stated_value"] else ""
+        if v and (v == m or min(len(v), len(m)) > 2 and (v in m or m in v)):
+            return True
+    return False
+
+
 def _prose_pass(mapper, interpreter, entity_keys, items, decided, strict, options):
     """V2_PROSE_PASS (A4). A prose passage whose decision left some of its values unlinked (one reply holds at most three
     links, one link per definition) is asked again part by part (`_value_parts`), with the same context. A part's link
     that states a value no link of the passage holds is added to the passage, which it still cites whole; a second value
-    of one definition gets its own record. Code checks run on every part as on any passage."""
-    again, asked = [], []
+    of one definition gets its own record. Code checks run on every part as on any passage.
+    V2_LINK_P2 (prose), in place of the above. A passage with a value mention (`_mentions`) that no link of its decision
+    holds, whatever the cap, is cut at sentences and line ends too (one part: the passage, whose decision is round 0);
+    only its parts with such a mention are asked. A part with mentions no link holds is asked again with them named
+    in a hint (`item["hint"]`, read by the shortlist and decision, not by the verification), at most 2 more rounds; a round that adds no link ends the part. Each part's decision
+    (mentions linked, declined, the rules that withdrew a link) is in `notes.proseParts` of every record of the passage."""
+    again, asked, rounds = [], [], {}
     for n, (item, ds) in enumerate(zip(items, decided)):
         if lm.labelled_field(item["text"], item.get("element_kind")) or item.get("element_kind") in ("table", "field") \
                 or ds[0]["status"] != "proposed":
             continue
+        if lm.p2("prose"):   # whatever the cap: only a passage, and only its parts, with a mention no link holds
+            if [m for m in _mentions(item["text"]) if not _held(m, ds)]:
+                parts = _value_parts(item["text"], _mentions, lines=True)
+                rounds[n] = [{"part": part, "rounds": 0, "added": True, "withdrawn": []} for part in parts]
+                left = [r for r in rounds[n] if [m for m in _mentions(r["part"]) if not _held(m, ds)]]
+                if len(parts) > 1:
+                    again += [(n, r) for r in left]
+                    asked += [{**item, "text": r["part"], "whole": item["text"]} for r in left]
+            continue
         parts = _value_parts(item["text"])
         held = {_norm(zh_text.normalise(d["stated_value"])) for d in ds if d["definition_id"] and d["stated_value"]}
         if len(parts) > 1 and {_norm(zh_text.normalise(v)) for v in _values(item["text"])} - held:
-            again += [n] * len(parts)
+            again += [(n, None)] * len(parts)
             asked += [{**item, "text": part} for part in parts]
     decided = [list(ds) for ds in decided]
-    for n, part, ds in zip(again, asked, interpret_items(mapper, interpreter, entity_keys, asked, strict=strict, **options)
-                           if asked else ()):
+
+    def add(n, part, ds):
+        added = False
         for d in ds:
             have = [x for x in decided[n] if x["definition_id"]]
             if not d["definition_id"] or not d["stated_value"] or any(
@@ -907,7 +976,40 @@ def _prose_pass(mapper, interpreter, entity_keys, items, decided, strict, option
             if any(x["definition_id"] == d["definition_id"] for x in have):
                 table = _group_table(d)
                 extra["record_group"] = f"{table}#{1 + sum(x['definition_id'] == d['definition_id'] for x in have)}"
-            decided[n] = [*have, {**d, **extra, "notes": {**d["notes"], "prosePart": part["text"]}}]
+            decided[n] = [*have, {**d, **extra, "notes": {**d["notes"], "prosePart": part}}]
+            added = True
+        return added
+
+    def withdrawn(r, ds):
+        r["withdrawn"] += [w for w in ({"definition_id": w["definition_id"], "rule": w["rule"]}
+                                       for d in ds for w in d["notes"].get("withdrawn", ())) if w not in r["withdrawn"]]
+
+    def ask(todo):   # [(n, part record or None, its asked item)]: one decision per part, as on any passage
+        for (n, r, part), ds in zip(todo, interpret_items(mapper, interpreter, entity_keys, [i for *_, i in todo],
+                                                          strict=strict, **options) if todo else ()):
+            added = add(n, part["text"], ds)
+            if r is not None:
+                r["added"] = added
+                withdrawn(r, ds)
+    for n, records in rounds.items():   # one part: the passage's own decision is its round 0
+        withdrawn(records[0], decided[n]) if len(records) == 1 else None
+    ask([(n, r, part) for (n, r), part in zip(again, asked)])
+    for step in (1, 2):   # V2_LINK_P2 (prose): the mentions no link holds yet, named in the context
+        todo = []
+        for n, records in rounds.items():
+            for r in records:
+                left = [m for m in _mentions(r["part"]) if not _held(m, decided[n])]
+                if left and r["rounds"] == step - 1 and (step == 1 or r["added"]):
+                    r["rounds"] = step
+                    hint = (f"Values of this part that no link holds yet: {'; '.join(left)}. Link each one that a "
+                            "candidate records; leave out one that no candidate records.")
+                    todo.append((n, r, {**items[n], "text": r["part"], "whole": items[n]["text"], "hint": hint}))
+        ask(todo)
+    for n, records in rounds.items():
+        notes = [{"part": r["part"], "linked": [m for m in _mentions(r["part"]) if _held(m, decided[n])],
+                  "declined": [m for m in _mentions(r["part"]) if not _held(m, decided[n])], "rounds": r["rounds"],
+                  **({"withdrawn": r["withdrawn"]} if r["withdrawn"] else {})} for r in records]
+        decided[n] = [{**d, "notes": {**d["notes"], "proseParts": notes}} for d in decided[n]]
     return decided
 
 
@@ -1031,6 +1133,87 @@ def _composite_keys(links, entity_keys_obj):
     return links
 
 
+_ROW_HEAD = re.compile(r"^## (?:.+ · )?(?:Row \d+|第\d+行): ")   # the heading the chunker writes before a table row's cells
+
+
+def _agrees(held, said):
+    """V2_LINK_P2 (linekeys): a value of the data and a stated value are one: the same text, number or date."""
+    held, said = (held or "").strip(), zh_text.normalise((said or "").strip())
+    if not held or not said:
+        return False
+    if held.lower() == said.lower():
+        return True
+    if all(re.fullmatch(r"\d[\d,]*(?:\.\d+)?", v) for v in (held, said)):
+        return fd.Decimal(held.replace(",", "")) == fd.Decimal(said.replace(",", ""))
+    return bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", said)) and held[:10] == said
+
+
+def _line_keys(links, entity_keys_obj):
+    """V2_LINK_P2 (linekeys), after the document key is set. The cells of one table row (the row heading of the chunker,
+    then its cell passages) whose links sit on a child table of a keyed record (an order line, a purchase line, a
+    routing step: a primary key of several columns, one a foreign key to that record) are matched against the child
+    rows of that record in the data. Each cell states a value: of the child row itself (quantity, price, dates, cost),
+    or of a record the child row refers to (the product, by its key or by a value only one of its rows holds). A value
+    that a change replaced matches by its old value too. When exactly one child row agrees with every stated value,
+    its full primary key, in primary-key order, is written on every link of the table row, noted as looked up. A tie,
+    no agreeing row, a row with no stated value, or no keyed record: no key."""
+    primary = {d["name"]: d.get("primary_key") or [] for d in entity_keys_obj.model.get("datasets", [])}
+    rows, row = [], None
+    for r in links:
+        text = r["span"]["text"].strip()
+        if _ROW_HEAD.match(text):
+            row = []
+            rows.append(row)
+        elif row is not None and lm.labelled_field(text, "field"):
+            row.append(r)
+        else:
+            row = None
+    for row in rows:
+        named = [r for r in row if "/field/" in (r.get("definition_id") or "")]
+        for child in dict.fromkeys(r["definition_id"].rsplit("/", 2)[1] for r in named):
+            columns = primary.get(child) or []
+            refers = {c: entity_keys_obj._canon(child, c) for c in entity_keys_obj.fields.get(child, ())
+                      if (child, c) in entity_keys_obj.parents}
+            owner = [c for c in columns if c in refers]
+            if len(columns) < 2 or not owner or len(owner) == len(columns):   # no line table (K1: an association table)
+                continue
+            said = {}   # child column -> the values the row states for it
+            for c, (table, key) in refers.items():
+                found = {k["key"].split("=", 1)[1] for r in named for k in r["entity_keys"] if k["key"].startswith(f"{table}.{key}=")}
+                if c not in owner and not found:   # a record named by a value only one of its rows holds (a product name)
+                    for r in named:
+                        home, column = r["definition_id"].rsplit("/", 2)[1:]
+                        hits = {x.get(key) for x in entity_keys_obj.rows(table)
+                                if _agrees(x.get(column), r.get("stated_value"))} if home == table else set()
+                        found |= hits if len(hits) == 1 else set()
+                if len(found) == 1:
+                    said[c] = found
+                elif c in owner:   # the keyed record is not known, or not one
+                    break
+            else:
+                for r in named:   # the cells of the child row itself; a changed value also by its old value
+                    column = r["definition_id"].rsplit("/", 1)[1]
+                    if r["definition_id"].rsplit("/", 2)[1] == child and r.get("stated_value") and column not in owner:
+                        old = (r["notes"].get("amendment") or {}).get("old")
+                        said.setdefault(column, set()).update(v for v in (r["stated_value"], old) if v)
+            if not all(c in said for c in owner) or not set(said) - set(owner):
+                continue
+            agree = [x for x in entity_keys_obj.rows(child)
+                     if all(any(_agrees(x.get(c), v) for v in values) for c, values in said.items())]
+            if len(agree) != 1:
+                continue
+            note = (f"looked up: the one row of {child} under " + ", ".join(f"{c}={next(iter(said[c]))}" for c in owner)
+                    + " that agrees with " + ", ".join(c for c in said if c not in owner))
+            for r in named:
+                have = {k["key"] for k in r["entity_keys"]}
+                add = [{"key": f"{child}.{c}={agree[0][c]}", "how": "derived", "note": note} for c in columns
+                       if f"{child}.{c}={agree[0][c]}" not in have]
+                if add:
+                    r["entity_keys"] = [*r["entity_keys"], *add]
+                    r["entity_key"] = _joined(r["entity_keys"])
+    return links
+
+
 def _record(chunk, decision):
     return {"chunk_id": chunk["chunk_id"], "source_id": chunk["source_id"], "source_revision": chunk["source_revision"],
             "span": {"start": chunk["start_offset"], "end": chunk["end_offset"], "page": chunk["page"],
@@ -1137,6 +1320,7 @@ def build_links(workspace, chunks, mapper, interpreter, entity_keys, *, title=No
     links = _composite_keys(links, entity_keys) if lm.on("V2_LINK_FIXES") else links
     links = assign_records(links, entity_keys) if getattr(interpreter, "groups", False) else links
     links = amend(links, earlier or ()) if lm.on("V2_AMENDMENTS") else links
+    links = _line_keys(links, entity_keys) if lm.p2("linekeys") else links
     return checked(links, foundation, mapper.cards) if foundation is not None else links
 
 

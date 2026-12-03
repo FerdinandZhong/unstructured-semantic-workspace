@@ -57,6 +57,8 @@ It does not build a second model beside it, and it never edits it.
 
 *The system at a glance. (a) Build time turns sources into evidence links and a concept catalog. (b) Question time routes each request to a tool; answers use a single-plan path with an agent loop as fallback. The right column follows one question to its cited answer.*
 
+An interactive walkthrough of the architecture is online in [English](https://ai-data-architecture.pages.dev/semantic-workspace/), [简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html) and [繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html).
+
 ### Build time
 
 1. **Ingest.** PDFs, fill-in forms, audio and text become passages. Each passage is pinned to its source by hash.
