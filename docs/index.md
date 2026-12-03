@@ -6,6 +6,12 @@ The Semantic Workspace links unstructured sources to a governed semantic model.
 It then answers questions across tables and documents, with a citation behind every answer.
 It is packaged as an Applied ML Prototype (AMP) for Cloudera AI.
 
+!!! warning "Sample data only"
+    The two datasets that ship with the workspace are sample datasets for demonstration.
+    They are synthetic or public sample data. They contain no real customer, account or transaction.
+    Every result on this site was measured on this sample data and on synthetic test documents.
+    The results do not describe a production system.
+
 <div class="grid cards" markdown>
 
 -   **Link**
@@ -106,7 +112,7 @@ This keeps results explainable and auditable.
 - **Cloudera Lakehouse Engine (Trino)** is the direct write path for table rows to Iceberg.
 - **Semantic Hub** is the target of the release export: an Ossie file that passes its schema check and lint.
 
-## Two ready-made examples
+## Two sample datasets
 
 | Dataset | Structured data | Unstructured sources |
 | --- | --- | --- |

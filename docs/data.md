@@ -5,6 +5,12 @@ All shipped data is synthetic or carries a public licence.
 Synthetic files say so inside the file.
 Public files keep their attribution and scope `extraction_only`.
 
+!!! warning "Sample data only"
+    The two datasets that ship with the workspace are sample datasets for demonstration.
+    They are synthetic or public sample data. They contain no real customer, account or transaction.
+    Every result on this site was measured on this sample data and on synthetic test documents.
+    The results do not describe a production system.
+
 !!! note "Data leaves the process"
     Mistral receives the content of every processed file.
     Load only data you may send to that provider.

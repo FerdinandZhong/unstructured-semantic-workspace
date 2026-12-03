@@ -7,6 +7,9 @@ It produces evidence links from passages to definitions, new concepts linked to 
 A question-answering workspace reads those outputs, computes every number with SQL, and cites the passages behind each answer.
 
 It ships as an AMP for Cloudera AI.
+
+> **Sample data only.** The two datasets that ship with the workspace are sample datasets for demonstration. They are synthetic or public sample data and contain no real customer, account or transaction. Every reported result was measured on this sample data and on synthetic test documents, not on a production system.
+
 Documentation site: <https://ferdinandzhong.github.io/unstructured-semantic-workspace/>, built from `mkdocs.yml` and `docs/` (see [Documentation](#documentation)).
 Architecture walkthrough: <https://ai-data-architecture.pages.dev/semantic-workspace/>, one interactive page with the architecture map, the two pipelines and the measured results (also in [简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html) and [繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)).
 
@@ -157,6 +160,8 @@ Run `prepare_demo` before the server: both take the one lock of the state direct
 `prepare_demo` also takes `--dataset`, `--hold-out SOURCE_ID` and `--source`.
 
 ## Data and licences
+
+> **Sample data only.** The two datasets that ship with the workspace are sample datasets for demonstration. They are synthetic or public sample data and contain no real customer, account or transaction. Every reported result was measured on this sample data and on synthetic test documents, not on a production system.
 
 All shipped data is synthetic or carries a public licence.
 

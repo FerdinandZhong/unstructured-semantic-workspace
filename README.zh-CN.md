@@ -7,6 +7,9 @@
 问答工作区读取这些输出，用 SQL 计算每个数字，并引用每个回答背后的段落。
 
 它以 AMP 的形式随附，运行在 Cloudera AI 上。
+
+> **仅为示例数据。** 随工作区提供的两个数据集都是用于演示的示例数据集。它们是合成数据或公开的示例数据，不包含任何真实客户、账户或交易。所有结果都是在这些示例数据和合成测试文档上测得的，不代表任何生产系统。
+
 文档站点：<https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh/>，由 `mkdocs.yml` 和 `docs/` 构建（见[文档](#文档)）。
 架构讲解页：<https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html>，一个交互页面，包含架构图、两条流水线和实测结果（另有 [English](https://ai-data-architecture.pages.dev/semantic-workspace/) 和[繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)）。
 
@@ -66,7 +69,7 @@ AI 助手和智能体现在处理企业数据。
 
 ## 架构
 
-![概览：构建时、提问时和一个问题](docs/assets/overview.png)
+![概览：构建时、提问时和一个问题](docs/assets/overview.zh.png)
 
 构建时，管线 A 把段落链接到语义模型（输出 A）。
 管线 B 把这些证据归并为概念（输出 B）。
@@ -74,7 +77,7 @@ AI 助手和智能体现在处理企业数据。
 提问时，由一个代理循环自行选择工具，最多执行 30 步。UI 会实时显示每一步的动作日志。
 给定的语义模型和本体从不被修改。
 
-![映射算法](docs/assets/algorithm.png)
+![映射算法](docs/assets/algorithm.zh.png)
 
 需要阅读判断的选择由小型语言模型完成，其余由代码完成。
 
@@ -157,6 +160,8 @@ STATE="$HOME/.semantic-workspace-state"
 `prepare_demo` 还接受 `--dataset`、`--hold-out SOURCE_ID` 和 `--source`。
 
 ## 数据与许可
+
+> **仅为示例数据。** 随工作区提供的两个数据集都是用于演示的示例数据集。它们是合成数据或公开的示例数据，不包含任何真实客户、账户或交易。所有结果都是在这些示例数据和合成测试文档上测得的，不代表任何生产系统。
 
 所有随附数据都是合成的，或带有公开许可。
 

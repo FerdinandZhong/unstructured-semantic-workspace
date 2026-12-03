@@ -12,6 +12,12 @@ The question-answering path does not meet its pass bar on any unseen exam.
     Differences of a few points are not meaningful. No confidence intervals are reported.
     The sets cover two demo datasets. The paper does not claim state-of-the-art results.
 
+!!! warning "Sample data only"
+    The two datasets that ship with the workspace are sample datasets for demonstration.
+    They are synthetic or public sample data. They contain no real customer, account or transaction.
+    Every result on this site was measured on this sample data and on synthetic test documents.
+    The results do not describe a production system.
+
 ## Metrics
 
 Each gold row has a passage, a set of acceptable definitions (empty when none fits), a relation, and optionally a value and an entity.
