@@ -25,8 +25,8 @@
 \node[res] (oA) at (9.95,7.85) {\textbf{Output A}\\evidence links};
 % a: row 2
 \node[box=pad,fill=giv] (giv) at (1.45,5.6) {\textbf{Given}\\tables, semantic model, ontology};
-\node[box=mdld,fill=mdl] (pB) at (4.25,5.6) {\textbf{Concept pipeline}\\anchor, induce,\\merge, vote, gate,\\add entities};
-\node[res] (oB) at (7.05,5.6) {\textbf{Output B}\\new concepts; new entities and links};
+\node[box=mdld,fill=mdl] (pB) at (4.25,5.6) {\textbf{Concept pipeline}\\group, induce,\\merge, vote, gate,\\add entities};
+\node[res] (oB) at (7.05,5.6) {\textbf{Output B}\\concept catalog;\\new entities\\and links};
 \node[box=humd,fill=hum] (pub) at (9.95,5.6) {\textbf{Person}\\approve links and\\concepts, publish};
 \draw[arr] (src)--(chk); \draw[arr] (chk)--(pA); \draw[arr] (pA)--(oA);
 \draw[arr] (pB)--(oB); \draw[arr] (oB)--(pub); \draw[arr] (oA.south)--(pub.north);

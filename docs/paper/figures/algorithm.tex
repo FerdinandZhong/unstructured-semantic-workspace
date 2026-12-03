@@ -44,7 +44,7 @@
 \node[lab,anchor=west] at (11.8,5.9) {key values,\\units};
 % ---------------- Pipeline B
 \begin{scope}[yshift=-1.5cm] % moved down to make room for the optional check
-\node[anchor=west,font=\sffamily\fontsize{8}{9.6}\selectfont\bfseries] at (0,4.5) {Concept pipeline: all links $\rightarrow$ new concepts, new entities and links (Output B)};
+\node[anchor=west,font=\sffamily\fontsize{8}{9.6}\selectfont\bfseries] at (0,4.5) {Concept pipeline: all links $\rightarrow$ concept catalog, new entities and links (Output B)};
 \node[human]  (cor) at (1.1,2.35)  {\textbf{Human corrections}\\approve, correct, reject};
 \node[stp]   (spl) at (3.75,2.35) {\textbf{6 Select}\\business passages; templated and public files left out};
 \node[stp]   (anc) at (6.4,3.2)  {\textbf{7 Group}\\evidence per field and its concept};
@@ -52,7 +52,7 @@
 \node[model]  (ind) at (6.4,1.3) {\textbf{9 Induce}\\model proposes concepts the links leave unexplained};
 \node[model]  (mer) at (9.05,1.3){\textbf{10 Merge}\\confirmed, complete groups only};
 \node[stp]   (vot) at (11.7,1.3){\textbf{11 Vote, gate}\\found in 2 of 4 runs; gates for new terms};
-\node[result] (ob)  at (11.7,3.2){\textbf{Output B: concepts}\\new concepts, mapped to fields};
+\node[result] (ob)  at (11.7,3.2){\textbf{Output B: concept catalog}\\layer's and new concepts, mapped to fields};
 \node[model]  (ont) at (14.35,3.2){\textbf{12 Entities and links}\\from approved concepts only};
 \node[result] (ob2) at (14.35,1.3){\textbf{Output B: entities and links}\\new ontology files};
 \draw[arr] (oa.south) -- (14.35,5.05) -- (-0.3,5.05) -- (-0.3,2.35) -- (cor.west);

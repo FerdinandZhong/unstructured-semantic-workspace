@@ -6,7 +6,7 @@ Code computes each mapping predicate from evidence counts.
 Only passages the layer cannot explain reach an induction model.
 
 **Input:** Output A after human corrections, the chunks, the semantic model.
-**Output:** Output B: new concepts linked to the semantic layer, and new entities and links in new Ossie files beside the given ontology. The given semantic model and ontology are never changed.
+**Output:** Output B: a concept catalog (the layer's own concepts with document evidence, plus new concepts induced from the documents), and new entities and links in new Ossie files beside the given ontology. The given semantic model and ontology are never changed.
 
 The input links exclude rejected, degraded and unprocessed records.
 

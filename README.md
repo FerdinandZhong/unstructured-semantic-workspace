@@ -3,7 +3,7 @@ English | [简体中文](README.zh-CN.md)
 # Semantic Workspace for Unstructured Data
 
 The Semantic Workspace maps documents, fill-in forms and recorded calls onto a semantic layer that is given and never edited.
-It produces evidence links from passages to definitions, new concepts linked to the semantic layer, new entities and links in new Ossie files beside the given ontology, and rows of predefined tables.
+It produces evidence links from passages to definitions, a concept catalog (the layer's own concepts with document evidence, plus new concepts induced from the documents), new entities and links in new Ossie files beside the given ontology, and rows of predefined tables.
 A question-answering workspace reads those outputs, computes every number with SQL, and cites the passages behind each answer.
 
 It ships as an AMP for Cloudera AI.
