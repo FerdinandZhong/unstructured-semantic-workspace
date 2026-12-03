@@ -912,6 +912,66 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#linking-baselines" class="md-nav__link">
+    <span class="md-ellipsis">
+      Linking, comparison with outside baselines
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linking, comparison with outside baselines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-systems" class="md-nav__link">
+    <span class="md-ellipsis">
+      The systems
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-set-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Test set 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-first-round-test-sets-1-to-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      The first round, test sets 1 to 4
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ablation-on-test-set-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Ablation on test set 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-not-measured" class="md-nav__link">
+    <span class="md-ellipsis">
+      What is not measured
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pipeline-b-concept-gold-set" class="md-nav__link">
     <span class="md-ellipsis">
       Pipeline B, concept gold set
@@ -1167,6 +1227,66 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#linking-baselines" class="md-nav__link">
+    <span class="md-ellipsis">
+      Linking, comparison with outside baselines
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Linking, comparison with outside baselines">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-systems" class="md-nav__link">
+    <span class="md-ellipsis">
+      The systems
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#test-set-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Test set 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#the-first-round-test-sets-1-to-4" class="md-nav__link">
+    <span class="md-ellipsis">
+      The first round, test sets 1 to 4
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#ablation-on-test-set-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      Ablation on test set 5
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#what-is-not-measured" class="md-nav__link">
+    <span class="md-ellipsis">
+      What is not measured
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#pipeline-b-concept-gold-set" class="md-nav__link">
     <span class="md-ellipsis">
       Pipeline B, concept gold set
@@ -1236,6 +1356,7 @@
 <h1 id="evaluation">Evaluation<a class="headerlink" href="#evaluation" title="Permanent link">&para;</a></h1>
 <p>This page reports the paper's results with their scope.
 Evidence links reach useful precision with a low false-link rate on unseen synthetic packs.
+On one unseen set of 24 synthetic documents, the linking pipeline with its improvements on finds more right links than a long-context LLM. It makes more wrong links and sends far more requests.
 The catalog is below a usable level on recall.
 The question-answering path does not meet its pass bar on any unseen exam.</p>
 <div class="admonition warning">
@@ -1445,6 +1566,267 @@ Synthetic packs, second use (development data).</p>
 </tbody>
 </table>
 <p>The commitment gap stays open.</p>
+<h2 id="linking-baselines">Linking, comparison with outside baselines<a class="headerlink" href="#linking-baselines" title="Permanent link">&para;</a></h2>
+<p>On test set 5, which no system had seen, the linking pipeline with its improvements on found the most right links.
+The long-context LLM made fewer wrong links and sent far fewer requests.
+Runs of 3 December 2026. Every number is the mean of 3 runs.</p>
+<h3 id="the-systems">The systems<a class="headerlink" href="#the-systems" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>What it is</th>
+<th>LLM calls</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ours</td>
+<td>The linking pipeline: the given semantic model and ontology, passage cutting, record keys and a check per link</td>
+<td>about 15 to 19 per document in the first round</td>
+</tr>
+<tr>
+<td>Long-context LLM</td>
+<td>One call per document with the raw schema: tables, columns, types, keys and declared foreign keys</td>
+<td>1 per document</td>
+</tr>
+<tr>
+<td>Semantic join</td>
+<td>An embedding filter keeps 30 columns; one LLM question per passage and column</td>
+<td>about 80 to 125 per document in the first round</td>
+</tr>
+<tr>
+<td>Vector search</td>
+<td>The column with the nearest embedding, per passage</td>
+<td>none</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The three baselines use neither the semantic layer's descriptions nor the ontology.</li>
+<li>All LLM systems use the same hosted model and the same embedding model.</li>
+<li>The two LLM baselines also receive the table rows whose cell values occur word for word in the document. Our pipeline does not.</li>
+<li>The documents were written from these rows. This favours word-for-word matching.</li>
+<li>We built the baselines. They were tuned on a development set only: 19 documents, 296 expected links.</li>
+<li>Prompts, calibration and code were frozen before the first scored run.</li>
+</ul>
+<h3 id="test-set-5">Test set 5<a class="headerlink" href="#test-set-5" title="Permanent link">&para;</a></h3>
+<p>Test set 5 has 24 synthetic one-page documents, 12 in English and 12 in Chinese, read through OCR.
+It has 421 expected links, 6 amendments, 8 trap documents and 2 documents with no key.
+An independent evaluator built it and froze it before any run.
+The improved pipeline was frozen before any score on this set was computed.
+The set was scored once, after all runs were in.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Right</th>
+<th>Wrong</th>
+<th>Keys right</th>
+<th>Precision</th>
+<th>Recall</th>
+<th>F1</th>
+<th>Requests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ours, improved</td>
+<td><strong>335.3</strong></td>
+<td>10.7</td>
+<td><strong>204.0</strong></td>
+<td>0.938</td>
+<td><strong>0.797</strong></td>
+<td><strong>0.861</strong></td>
+<td>680</td>
+</tr>
+<tr>
+<td>Ours, before the improvements</td>
+<td>281.0</td>
+<td>9.7</td>
+<td>152.7</td>
+<td><strong>0.956</strong></td>
+<td>0.667</td>
+<td>0.786</td>
+<td>444</td>
+</tr>
+<tr>
+<td>Long-context LLM</td>
+<td>278.0</td>
+<td><strong>3.3</strong></td>
+<td>203.7</td>
+<td>0.945</td>
+<td>0.660</td>
+<td>0.778</td>
+<td>24</td>
+</tr>
+<tr>
+<td>Semantic join</td>
+<td>193.7</td>
+<td>44.0</td>
+<td>101.7</td>
+<td>0.697</td>
+<td>0.460</td>
+<td>0.554</td>
+<td>2,315</td>
+</tr>
+<tr>
+<td>Vector search</td>
+<td>5.0</td>
+<td>4.0</td>
+<td>1.0</td>
+<td>0.556</td>
+<td>0.012</td>
+<td>0.023</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<p>Requests are chat requests per run of 24 documents.
+A second vector-search variant, which keeps every column above a threshold, produced no links on this set.</p>
+<p><strong>The result.</strong>
+The improved pipeline found 335.3 right links against 278.0 for the long-context LLM.
+Its F1 was 0.861 against 0.778.
+The F1 ranges of the three runs do not overlap: 0.857 to 0.867 against 0.772 to 0.786.</p>
+<p><strong>The limits beside it.</strong></p>
+<ul>
+<li>The long-context LLM makes fewer wrong links: 3.3 per run against 10.7.</li>
+<li>It needs 24 requests per run against 680.</li>
+<li>Right record keys are level: 204.0 against 203.7.</li>
+<li>Before the improvements, our pipeline was level with the long-context LLM: F1 0.786 against 0.778. The lead comes from the improvements.</li>
+<li>The improvements raise our requests by about half, from 444 to 680.</li>
+<li>One trap kind catches both systems: a document that names a superseded or cancelled order. Each system attached 3 links with a forbidden record key in every run, all in the two documents of this kind.</li>
+<li>On the other six trap documents and the two documents with no key, neither system attached a forbidden key.</li>
+<li>This is one set of 24 synthetic documents, written from the table rows.</li>
+<li>The improvements are off by default. See <a href="../pipeline-a/#link-improvements">Pipeline A</a>.</li>
+</ul>
+<h3 id="the-first-round-test-sets-1-to-4">The first round, test sets 1 to 4<a class="headerlink" href="#the-first-round-test-sets-1-to-4" title="Permanent link">&para;</a></h3>
+<p>The first round ran before the improvements existed.
+Each of the four sets has 12 synthetic documents. Together they have 917 expected links.</p>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Right</th>
+<th>Wrong</th>
+<th>Recall</th>
+<th>Requests for the 48 documents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Ours</td>
+<td>704.7</td>
+<td>14.3</td>
+<td>0.768</td>
+<td>796</td>
+</tr>
+<tr>
+<td>Long-context LLM</td>
+<td>603.3</td>
+<td>4.3</td>
+<td>0.658</td>
+<td>48</td>
+</tr>
+<tr>
+<td>Semantic join</td>
+<td>356.0</td>
+<td>94.3</td>
+<td>0.388</td>
+<td>4,925</td>
+</tr>
+<tr>
+<td>Vector search</td>
+<td>18.0</td>
+<td>2.0</td>
+<td>0.020</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Vector search, every column above a threshold</td>
+<td>4.0</td>
+<td>7.0</td>
+<td>0.004</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>The long-context LLM was ahead on test set 4: F1 0.83 against 0.77, and 100.7 right record keys against 60.3.</li>
+<li>Test set 4 was the only set of this round that our development had not seen.</li>
+<li>Our pipeline led on test sets 1 and 2: F1 0.91 and 0.93 against 0.73 and 0.81.</li>
+<li>Earlier versions of our pipeline were scored on those sets. Part of that lead may be adaptation.</li>
+<li>Test set 3 was level: F1 0.77 against 0.79.</li>
+<li>On the three trap documents of test set 4, our pipeline attached no forbidden record in any run. The long-context LLM attached 2 in every run.</li>
+</ul>
+<p>This round was a lost comparison on its one unseen set.
+The improvements and test set 5 followed from it.
+Test sets 3 and 4 were used for the error analysis. They are not unseen any more and were not scored again.</p>
+<h3 id="ablation-on-test-set-5">Ablation on test set 5<a class="headerlink" href="#ablation-on-test-set-5" title="Permanent link">&para;</a></h3>
+<p>These runs were made after test set 5 was scored.
+The set was no longer unseen for them.
+Each setting is the improved pipeline with one switch off, 3 runs each.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Right</th>
+<th>Wrong</th>
+<th>Keys right</th>
+<th>Precision</th>
+<th>Recall</th>
+<th>F1</th>
+<th>Forbidden-key links per run</th>
+<th>Requests</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Improved pipeline</td>
+<td>335.3</td>
+<td>10.7</td>
+<td>204.0</td>
+<td>0.938</td>
+<td>0.797</td>
+<td>0.861</td>
+<td>3, 3, 3</td>
+<td>680</td>
+</tr>
+<tr>
+<td>Foundation switch off</td>
+<td>251.7</td>
+<td>14.7</td>
+<td>133.3</td>
+<td>0.882</td>
+<td>0.598</td>
+<td>0.712</td>
+<td>12, 15, 12</td>
+<td>1,481</td>
+</tr>
+<tr>
+<td>Record-key switch off</td>
+<td>333.3</td>
+<td>11.3</td>
+<td>204.0</td>
+<td>0.939</td>
+<td>0.792</td>
+<td>0.859</td>
+<td>3, 3, 3</td>
+<td>678</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Reading the given foundation first (the given ontology and its model mapping) carries most of the result on this set. Without it the pipeline finds 84 fewer right links and 71 fewer right keys, and sends more than twice the requests.</li>
+<li>The record-key switch made no measurable difference on this set. No measure moved by more than the spread between runs. The cause was not analysed.</li>
+</ul>
+<h3 id="what-is-not-measured">What is not measured<a class="headerlink" href="#what-is-not-measured" title="Permanent link">&para;</a></h3>
+<ul>
+<li>No run removes the semantic layer's descriptions.</li>
+<li>No run gives the long-context LLM the semantic layer.</li>
+<li>The baselines differ from our pipeline in more than the semantic layer. The comparison does not show which difference produces the lead.</li>
+<li>Scale to a large schema is untested. The schema here has 25 tables.</li>
+</ul>
 <h2 id="pipeline-b-concept-gold-set">Pipeline B, concept gold set<a class="headerlink" href="#pipeline-b-concept-gold-set" title="Permanent link">&para;</a></h2>
 <p>39 concepts. Manufacturing has 21 gold concepts and 17 gold links.
 The first row is held-out. Later rows are development data.</p>
@@ -1574,6 +1956,7 @@ About one in five reworded questions changed outcome on the small model (11 to 1
 <li>Two demo datasets. The manufacturing documents total about 7 KB. The unseen packs are generated from data rows, so their wording is more regular than real documents.</li>
 <li>The constants (k, the score clips, the 0.90 similarity, the support minima and the vote threshold) were chosen once and are untuned.</li>
 <li>Several timings and inspections are implementer claims.</li>
+<li>The outside comparison rests on synthetic one-page documents from one dataset. Only test sets 4 and 5 were unseen by every system when they were scored. We built the baselines.</li>
 </ul>
 
 

@@ -681,6 +681,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#link-improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Improvement rounds, off by default
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Improvement rounds, off by default">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_FIXES
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_p2" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_P2
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#results-in-brief" class="md-nav__link">
     <span class="md-ellipsis">
       Results in brief
@@ -1185,6 +1218,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#link-improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      Improvement rounds, off by default
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Improvement rounds, off by default">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_FIXES
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_p2" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_P2
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#results-in-brief" class="md-nav__link">
     <span class="md-ellipsis">
       Results in brief
@@ -1445,11 +1511,56 @@ They can be exported as JSON lines from <code>/api/evidence-links/export</code>.
 </tr>
 </tbody>
 </table>
+<h2 id="link-improvements">Improvement rounds, off by default<a class="headerlink" href="#link-improvements" title="Permanent link">&para;</a></h2>
+<p>Two rounds of linking improvements sit behind two switches.
+Both are off by default. Neither is in the version profile.
+They came from the error analysis of a lost comparison. See <a href="../evaluation/#linking-baselines">Evaluation</a>.
+The given semantic model and ontology are never changed.</p>
+<h3 id="v2_link_fixes"><code>V2_LINK_FIXES</code><a class="headerlink" href="#v2_link_fixes" title="Permanent link">&para;</a></h3>
+<p><code>1</code> turns on newer passage cutting and record-key rules.</p>
+<ul>
+<li>A table column that only counts rows is not read as a value.</li>
+<li>A second header row inside a table, or the labels of a totals row, starts a new header for the rows below it.</li>
+<li>A cell that holds a label and its value becomes one field passage.</li>
+<li>Each item of a list becomes its own passage.</li>
+<li>In a document or section whose title says change, a table of old and new values is cut by its shape.</li>
+<li>A record whose key has several columns is named by every key column.</li>
+</ul>
+<h3 id="v2_link_p2"><code>V2_LINK_P2</code><a class="headerlink" href="#v2_link_p2" title="Permanent link">&para;</a></h3>
+<p><code>1</code> turns on all four items. A comma list of <code>prose</code>, <code>cap</code>, <code>linekeys</code> and <code>verify</code> turns on only those.</p>
+<table>
+<thead>
+<tr>
+<th>Item</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prose</code></td>
+<td>Code lists the values a prose passage states. A passage with a value that no link holds is cut at sentences and line ends. Only the parts with such a value are asked again. A follow-up question then names the values still without a link, for at most 2 rounds. A round that adds no link ends the part</td>
+</tr>
+<tr>
+<td><code>cap</code></td>
+<td>A reply may hold one link per stated value, up to 8, when code counts more than 3 values in the passage. Otherwise the limit stays 3</td>
+</tr>
+<tr>
+<td><code>linekeys</code></td>
+<td>Record keys for line items. After the document's record key is set, code looks up the lines of that order in the data. When exactly one line agrees with every value a table row states, its full key is written on every link of the row, noted as looked up. A tie or no agreeing line gives no key</td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td>A softer "no" from the check per link, in flag mode. The link is kept and flagged when the foundation offered the field, the stated value is written in the passage and no other link of the passage claims that value</td>
+</tr>
+</tbody>
+</table>
+<p>Every added link passes the same code checks as any other link.</p>
 <h2 id="results-in-brief">Results in brief<a class="headerlink" href="#results-in-brief" title="Permanent link">&para;</a></h2>
 <p>On the held-out gold set A2 (82 anchors, run once), the model decision step reached precision 0.70.
 Thresholds and rules reached 0.29.
 On unseen synthetic packs, two-step reached a false-link rate of 0.03 (finance) and 0.01 (manufacturing).
 Commitments are the weakest category.
+On test set 5, unseen by every system, the pipeline with both improvement rounds on found 335.3 of 421 expected links, against 278.0 for a long-context LLM. It made 10.7 wrong links per run against 3.3.
 See <a href="../evaluation/">Evaluation</a>.</p>
 
 

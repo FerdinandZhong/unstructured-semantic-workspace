@@ -1554,6 +1554,11 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td>off</td>
 <td><code>1</code> turns on newer passage cutting and record-key rules for linking. It is not in the version profile</td>
 </tr>
+<tr>
+<td><code>V2_LINK_P2</code></td>
+<td>off</td>
+<td>Unset is off. <code>1</code> turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of <code>prose</code>, <code>cap</code>, <code>linekeys</code>, <code>verify</code> turns on only those. It is not in the version profile</td>
+</tr>
 </tbody>
 </table>
 <h2 id="version-profile">Version profile<a class="headerlink" href="#version-profile" title="Permanent link">&para;</a></h2>

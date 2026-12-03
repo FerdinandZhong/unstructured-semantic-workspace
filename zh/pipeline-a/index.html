@@ -681,6 +681,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#link-improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      改进轮次，默认关闭
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="改进轮次，默认关闭">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_FIXES
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_p2" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_P2
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       结果简述
@@ -1185,6 +1218,39 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#link-improvements" class="md-nav__link">
+    <span class="md-ellipsis">
+      改进轮次，默认关闭
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="改进轮次，默认关闭">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_fixes" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_FIXES
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#v2_link_p2" class="md-nav__link">
+    <span class="md-ellipsis">
+      V2_LINK_P2
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#_6" class="md-nav__link">
     <span class="md-ellipsis">
       结果简述
@@ -1445,11 +1511,56 @@
 </tr>
 </tbody>
 </table>
+<h2 id="link-improvements">改进轮次，默认关闭<a class="headerlink" href="#link-improvements" title="Permanent link">&para;</a></h2>
+<p>两轮链接改进分别由两个开关控制。
+两个开关默认都关闭，也都不在版本配置中。
+它们来自一次输掉的比较之后的错误分析。见<a href="../evaluation/#linking-baselines">评估</a>。
+给定的语义模型和本体始终不被更改。</p>
+<h3 id="v2_link_fixes"><code>V2_LINK_FIXES</code><a class="headerlink" href="#v2_link_fixes" title="Permanent link">&para;</a></h3>
+<p><code>1</code> 开启较新的段落切分和记录键规则。</p>
+<ul>
+<li>只用来给行计数的表列不会被读作值。</li>
+<li>表内的第二个表头行，或合计行的标签，为它下面的各行开启新的表头。</li>
+<li>同时含有标签和值的单元格成为一个字段段落。</li>
+<li>列表的每一项成为单独的段落。</li>
+<li>在标题表明是变更的文档或章节中，新旧值的表按其形状切分。</li>
+<li>键由多个列组成的记录，用每一个键列来指明。</li>
+</ul>
+<h3 id="v2_link_p2"><code>V2_LINK_P2</code><a class="headerlink" href="#v2_link_p2" title="Permanent link">&para;</a></h3>
+<p><code>1</code> 开启全部四项。用逗号分隔的 <code>prose</code>、<code>cap</code>、<code>linekeys</code> 和 <code>verify</code> 列表只开启列出的各项。</p>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>prose</code></td>
+<td>代码列出一段叙述性文字陈述的值。如果有的值没有任何链接持有，该段落会在句子和行尾处切开。只有含这类值的部分会被再问一次。随后的追问点名仍然没有链接的值，最多 2 轮。某一轮没有新增链接，该部分即结束</td>
+</tr>
+<tr>
+<td><code>cap</code></td>
+<td>当代码在段落中数出超过 3 个值时，一次答复可以为每个陈述的值给出一条链接，最多 8 条。否则上限仍为 3</td>
+</tr>
+<tr>
+<td><code>linekeys</code></td>
+<td>行项目的记录键。在文档的记录键确定之后，代码在数据中查找该订单的各行。当恰好有一行与表格行陈述的每个值都一致时，它的完整键会写到该行的每条链接上，并注明是查找得到的。出现并列或没有一致的行时，不给键</td>
+</tr>
+<tr>
+<td><code>verify</code></td>
+<td>在标记模式下，对每条链接的检查给出的“否”更宽松。当 foundation 提供了该字段、陈述的值写在段落中、且该段落没有其他链接主张这个值时，链接被保留并标记</td>
+</tr>
+</tbody>
+</table>
+<p>每条新增的链接都通过与其他链接相同的代码检查。</p>
 <h2 id="_6">结果简述<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
 <p>在留出的金标准集 A2（82 个锚点，运行一次）上，模型决策步骤的精确率达到 0.70。
 阈值和规则达到 0.29。
 在未见的合成数据包上，两步法的误链接率为 0.03（金融）和 0.01（制造）。
 承诺是最弱的类别。
+在没有任何系统见过的测试集 5 上，开启两轮改进的管线找到 421 条预期链接中的 335.3 条，长上下文 LLM 为 278.0 条。它每次运行有 10.7 条错误链接，对方为 3.3 条。
 见<a href="../evaluation/">评估</a>。</p>
 
 
