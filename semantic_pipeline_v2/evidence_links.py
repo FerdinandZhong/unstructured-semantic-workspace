@@ -28,7 +28,7 @@ from .interpreter import (BATCH_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_GROU
 from . import foundation as fd
 from . import key_match
 from . import link_measures as lm
-from .chunk_index import field_passages_enabled
+from .chunk_index import _LIST_ITEM, field_passages_enabled
 from . import zh_text
 from .semantic_store import _jsonb, _lit, _opt
 
@@ -456,16 +456,38 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
     targets = concept_cards(concepts) if lm.on("V2_DOC_CONCEPTS") else {}
     cards = {**mapper.cards, **targets} if targets else mapper.cards
     batched, size = {}, batch or form_batch()   # V2_FOUNDATION (round 3b): field passages of a form whose entity is known
+    asked, offered = {}, {}   # V2_LINK_FIXES (I-1): the shortlist of each item of a list, and the cards of a batch of items
     if size > 1 and _batches(interpreter):
         form = [n for n, i in enumerate(items) if _batchable(i)]
 
         def ask(ns):
-            ids = list(dict.fromkeys(list(items[ns[0]]["offer"]) + list(targets)))
+            ids = offered.get(ns[0]) or list(dict.fromkeys(list(items[ns[0]]["offer"]) + list(targets)))
             try:
                 return ns, interpreter.interpret_batch([items[n] for n in ns], [cards[i] for i in ids])
             except (InterpreterError, ChatError):   # the passages are asked one by one
                 return ns, [None] * len(ns)
         groups = [g for g in (form[a:a + size] for a in range(0, len(form), size)) if len(g) > 1]
+        for run in _lists(items):   # V2_LINK_FIXES (I-1): no known entity, the items of one list
+            order = [[r["id"] for r in sorted(results[n]["candidates"], key=lambda r: r["retrievalRank"])] for n in run]
+            if variant == "two_step":   # one shortlist call for the whole list, over the union of the candidates
+                whole = len(cards) <= setting["whole_max"]
+                wide = list(dict.fromkeys([i for r in order for i in (r if whole else r[:pool])] + list(cards if whole else targets)))
+                try:
+                    short = interpreter.shortlist("\n\n".join(items[n]["text"] for n in run), items[run[0]]["context"],
+                                                  [cards[i] for i in wide])
+                except (InterpreterError, ChatError):   # the items are asked one by one, as without the fix
+                    continue
+                if not short:   # the shared text has more values than one item: an abstention here says nothing of the items
+                    continue
+                asked.update(dict.fromkeys(run, short))
+                ids = short + [i for r in order for i in [x for x in r if x not in short][:setting["extra"]]]
+            else:
+                ids = [i for r in order for i in r[:VARIANTS[variant] or K]] + list(targets)
+            alone = [n for n in run if _list_item(items[n])]
+            for a in range(0, len(alone), size) if ids else ():
+                if len(alone[a:a + size]) > 1:
+                    groups.append(alone[a:a + size])
+                    offered[alone[a]] = list(dict.fromkeys(ids))
         for ns, replies in _pool_map(ask, groups):
             batched.update((n, r) for n, r in zip(ns, replies) if r is not None)
 
@@ -535,7 +557,7 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
                 if not whole:
                     step1["ids"] = wide
                 notes["step1"] = step1
-                short = interpreter.shortlist(item["text"], item["context"], [cards[i] for i in wide])
+                short = asked[n] if n in asked else interpreter.shortlist(item["text"], item["context"], [cards[i] for i in wide])
                 step1["shortlist"] = short
                 ids = short + [i for i in ranked if i not in short][:setting["extra"]] if short else []
                 method = f"interpret:{vtag}+{result['arm']}+{tag}>{len(short)}"
@@ -690,10 +712,37 @@ def _batches(interpreter):
         and getattr(interpreter, "agree", 1) == 1
 
 
+def _list_item(item):
+    """V2_LINK_FIXES (1a): a text passage with exactly one list item line, as `chunk_index._list_units` cuts a list (a
+    lead-in may share the passage of the first item), and no change wording. With V2_AMENDMENTS, which cuts the list."""
+    return lm.on("V2_LINK_FIXES") and lm.on("V2_AMENDMENTS") and item.get("element_kind") in (None, "text") \
+        and sum(bool(_LIST_ITEM.match(line)) for line in item["text"].split("\n")) == 1 and not _CHANGE.search(item["text"])
+
+
+def _lists(items):
+    """V2_LINK_FIXES (I-1): runs (two or more neighbours) of list items whose document entity is not known and that are
+    not asked by label: the items of one list. A list item here may carry change wording."""
+    if not (lm.on("V2_LINK_FIXES") and lm.on("V2_AMENDMENTS")):
+        return []
+    runs, run = [], []
+    for n, item in enumerate(items):
+        if item.get("offer") is None and item.get("label_match") is None and item.get("element_kind") in (None, "text") \
+                and sum(bool(_LIST_ITEM.match(line)) for line in item["text"].split("\n")) == 1:
+            run.append(n)
+        else:
+            runs, run = [*runs, run], []
+    return [r for r in [*runs, run] if len(r) > 1]
+
+
 def _batchable(item):
-    """A field passage of a form whose entity is known, not asked by label, and no change row (asked alone)."""
-    return item.get("offer") is not None and item.get("label_match") is None and item.get("element_kind") == "field" \
-        and not _CHANGE.search(item["text"])
+    """A field passage of a form whose entity is known, not asked by label, and no change row (asked alone).
+    V2_LINK_FIXES (1a): also a list item (`_list_item`), so that the items of a list are decided in the calls of the
+    fields and a list cut into its items costs no call more."""
+    if item.get("offer") is None or item.get("label_match") is not None:
+        return False
+    if item.get("element_kind") == "field":
+        return not _CHANGE.search(item["text"])
+    return _list_item(item)
 
 
 def _verify_batched(interpreter, items, decided, groups, cards):
@@ -956,6 +1005,32 @@ def _inherit_entity(records, entity_keys_obj, foundation, entity):
     return records
 
 
+def _composite_keys(links, entity_keys_obj):
+    """V2_LINK_FIXES (K1). A link on a field of a table whose primary key has several columns, each a foreign key (an
+    association table: a product and its vendor), that carries exactly one key of each parent gets the key of its own
+    row: one key per key column, in primary-key order. Only when that row is in the data."""
+    primary = {d["name"]: d.get("primary_key") or [] for d in entity_keys_obj.model.get("datasets", [])}
+    for r in links:
+        ident = r.get("definition_id") or ""
+        table = ident.rsplit("/", 2)[1] if "/field/" in ident else None
+        columns = primary.get(table) or []
+        if len(columns) < 2 or not all((table, c) in entity_keys_obj.parents for c in columns):
+            continue
+        have = [k["key"] for k in r["entity_keys"]]
+        said = [{k.split("=", 1)[1] for k in have if k.startswith("{}.{}=".format(*entity_keys_obj._canon(table, c)))}
+                for c in columns]
+        if any(len(v) != 1 for v in said):
+            continue
+        values = [v.pop() for v in said]
+        if not any(all(row.get(c) == v for c, v in zip(columns, values)) for row in entity_keys_obj.rows(table)):
+            continue
+        r["entity_keys"] = [*r["entity_keys"], *({"key": f"{table}.{c}={v}", "how": "derived",
+                                                  "note": f"the row of {table} that the keys of its parents name"}
+                                                 for c, v in zip(columns, values) if f"{table}.{c}={v}" not in have)]
+        r["entity_key"] = _joined(r["entity_keys"])
+    return links
+
+
 def _record(chunk, decision):
     return {"chunk_id": chunk["chunk_id"], "source_id": chunk["source_id"], "source_revision": chunk["source_revision"],
             "span": {"start": chunk["start_offset"], "end": chunk["end_offset"], "page": chunk["page"],
@@ -1051,11 +1126,15 @@ def build_links(workspace, chunks, mapper, interpreter, entity_keys, *, title=No
             row = entity_keys.row(t, c, v) or {}
             add += [{"key": f"{parent}.{key}={row[fk]}", "how": "derived", "note": f"{t}.{c}={v} -> {fk}"}
                     for fk, parent, key in entity_keys.children.get(t, ()) if row.get(fk) in entity_keys.values(parent, key)]
+        if lm.on("V2_LINK_FIXES"):   # K2: a key the link already carries is not written twice
+            have = {k["key"] for k in r["entity_keys"]}
+            add = [k for n, k in enumerate(add) if k["key"] not in have | {x["key"] for x in add[:n]}]
         if add:
             r["entity_keys"] = [*r["entity_keys"], *add]
             r["entity_key"] = _joined(r["entity_keys"])
     links = _inherit(links, entity_keys)
     links = _inherit_entity(links, entity_keys, foundation, entity) if entity else links
+    links = _composite_keys(links, entity_keys) if lm.on("V2_LINK_FIXES") else links
     links = assign_records(links, entity_keys) if getattr(interpreter, "groups", False) else links
     links = amend(links, earlier or ()) if lm.on("V2_AMENDMENTS") else links
     return checked(links, foundation, mapper.cards) if foundation is not None else links
@@ -1184,6 +1263,22 @@ _NEXT = re.compile(r"(?i)(?:第[一二三四五六七八九十百零\d]+条|[一
 _IDENT = re.compile(r"[A-Za-z][A-Za-z0-9-]*\d[A-Za-z0-9-]*")
 
 
+_ROW_VALUE = re.compile(r"(?:[A-Z]{3}\s?|[$€£¥￥]\s?)?" + _VALUE + r"(?:\s?[A-Za-z%㐀-鿿]{1,6})?")
+
+
+def _change_row(text):
+    """V2_LINK_FIXES: (old, new) of a change row as the chunker writes it, "label | <header>: old | <header>: new" on
+    one line (`chunk_index._change_rows`, by header words or by shape); else None. A cell that is a number or a date,
+    with or without a currency or a unit, gives that number or date; any other cell is its own value."""
+    text = text.strip()
+    parts = [p.strip() for p in text.split(" | ")]
+    cells = [re.fullmatch(r"[^:：]{1,40}[:：]\s*(\S.*)", p) for p in parts[-2:]]
+    if "\n" in text or text.startswith(("#", "|")) or len(parts) < 3 or not all(cells):
+        return None
+    old, new = ((m := _ROW_VALUE.fullmatch(c[1])) and m[1] or c[1] for c in cells)
+    return None if _same(old, new) else (old, new)
+
+
 def _same(a, b):
     return _norm(zh_text.normalise(a)) == _norm(zh_text.normalise(b))
 
@@ -1252,7 +1347,11 @@ def amend(links, earlier):
     its one value), flagged `amended_clause`. (2) In a passage that changes a value ("由 A 变更为 B", "from A to B"), a
     link that carries A or B ends with B as its stated value, and A is linked to the same definition with the role
     `earlier` in its own record, never the reverse. A change no link carries takes the one definition the original
-    document states its old value for, flagged `amended_value`."""
+    document states its old value for, flagged `amended_value`.
+    V2_LINK_FIXES. A change row (`_change_row`) is a change also when its values are words or its headers are not on
+    the lists. (6a) When the one link of a change row names a definition without a value, the row's new value is
+    written on it, flagged `change_row_value`; step (2) then adds the old value as `earlier`. No model call."""
+    fixes = lm.on("V2_LINK_FIXES")
     own_tokens = {t for k in links for t in _IDENT.findall(k["span"]["text"])}
     ordered = _original(earlier, own_tokens) if earlier else None
     out = []
@@ -1260,6 +1359,12 @@ def amend(links, earlier):
         group = [k for k in links if k["chunk_id"] == chunk]
         text = group[0]["span"]["text"]
         pairs = [tuple(g for g in m.groups() if g) for m in _CHANGE.finditer(text)]
+        row = _change_row(text) if fixes else None
+        pairs = pairs or ([row] if row else [])
+        named = [k for k in group if k["definition_id"]]
+        if row and len(named) == 1 and named[0].get("stated_value") is None and named[0].get("status") == "proposed":
+            named[0].update(stated_value=row[1], notes={**named[0]["notes"], "flag": [*named[0]["notes"].get("flag", []), {
+                "rule": "change_row_value", "detail": f"the model gave no value; {row[1]} is the new value of the change row"}]})
         made, target = [], _replaced_clause(text, ordered)
         if target:
             values = [new for _, new in pairs] or _VALUE_RE.findall(_CLAUSE_WORDS.sub(" ", _CLAUSE_REF.sub(" ", text)))

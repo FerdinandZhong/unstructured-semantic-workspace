@@ -659,7 +659,7 @@ def test_the_reply_names_a_conversation_and_a_reply_with_it_continues_without_br
     ws = load_workspace(FIN)
     server = SimpleNamespace(review_store=answer_pg, chunk_index=Index({}), evidence_links=None, chunk_embedder=None,
                              releases=None, answer_details=SimpleNamespace(register=lambda r, d, p: r))
-    req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]})
+    req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]}, masked=lambda v: v)
     who = {"id": "p", "role": "admin", "datasets": [FIN], "withheld": []}
     monkeypatch.setattr(workspace_server, "entity_keys_of", lambda *_: EntityKeys(ws))
     first = ask_agent.answer(req, who, None, FIN, "How many customers?", [])
@@ -894,7 +894,9 @@ def test_calls_that_bring_nothing_new_stop_the_search_after_a_fixed_number(answe
     s = session(answer_pg, "What is the service level of the pilot?")
     assert s.call("find_concepts", words="customers")["concepts"]           # new candidates: the count starts at zero
     assert s.call("find_concepts", words="customers").get("note")            # a repeat brings nothing new (1)
-    assert s.call("values_of", field="field/Customers/Nickname").get("error")  # an error brings nothing new (2)
+    # A11 (2 December 2026): a call its checks refuse ran nothing and no longer counts (was: "an error brings nothing new")
+    assert s.call("values_of", field="field/Customers/Nickname").get("error") and s._stale == 1
+    assert s.call("find_concepts", words="customer").get("note")             # another repeat brings nothing new (2)
     cut = s.call("search_passages", words="service level pilot")
     assert "passages" not in cut and "nothing new" in cut["error"] and "Refuse" in cut["error"], cut
     assert "nothing new" not in json.dumps(s.call("read_passage", passage_id="P1"))   # reading is never cut
@@ -1131,7 +1133,7 @@ def test_ask_reads_the_ontology_of_the_release_it_answers_from_and_an_earlier_re
         ws = load_workspace(FIN)
         server = SimpleNamespace(review_store=None, chunk_index=Index({}), evidence_links=None, chunk_embedder=None,
                                  releases=releases, answer_details=SimpleNamespace(register=lambda r, d, p: r))
-        req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]})
+        req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]}, masked=lambda v: v)
         who = {"id": "p", "role": "admin", "datasets": [FIN], "withheld": []}
         monkeypatch.setattr(workspace_server, "entity_keys_of", lambda *_: EntityKeys(ws))
         monkeypatch.delenv("V2_ONTOLOGY", raising=False)

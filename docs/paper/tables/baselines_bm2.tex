@@ -1,0 +1,71 @@
+% Source for every number: docs/research/2026-12-03-bm2-baseline-comparison.md, run of 3 December 2026.
+%   Per-set rows: its table "Results (mean of 3 runs)"; requests: its table "Cost per run of 12 documents (mean)".
+%   Pooled rows: its table under "Claims we make from this run". The source gives no pooled record keys, precision or F1: dashes.
+%   Trap table: its section "Trap documents".
+% Test sets 1 to 4 here are test sets 1 to 4 of tables/wholedoc_heldout.tex (formerly held-out sets 3 to 6) (internal codes HW, HV, HU, HT).
+% To add a test set: one \midrule, one block header and five rows before the pooled block; then update the five pooled rows,
+% the count of sets and of expected links in both captions, and the note under the table.
+\begin{table}[!tbp]
+\centering\small\setlength{\tabcolsep}{4pt}
+\caption{Comparison with outside baselines on four test sets of twelve synthetic documents each (917 expected links), read through OCR. Means of three runs per system. Right and wrong count links; keys counts right links that carry the expected record key. Precision is each scorer's own value, so it is not right divided by right plus wrong. Requests: chat requests per run of twelve documents, retries included; in the pooled rows, for the 48 documents. A dash: not reported. Vector search alone calls no LLM; its second variant keeps every column above a threshold. The long-context LLM gets the raw schema.}
+\label{tab:baselines}
+\begin{tabular}{@{}lrrrcccr@{}}
+\toprule
+System & Right & Wrong & Keys & Precision & Recall & F1 & Requests\\\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 1 (270 expected links)$^{\mathrm{b}}$}}\\\midrule
+Our pipeline & 231.7 & 5.0 & 122.3 & 0.967 & 0.858 & 0.909 & 227\\
+Long-context LLM & 156.7 & 1.0 & 110.0 & 0.969 & 0.580 & 0.726 & 12\\
+Semantic join & 97.3 & 27.0 & 63.0 & 0.727 & 0.360 & 0.482 & 1,502\\
+Vector search, top column & 7.0 & 1.0 & 3.0 & 0.875 & 0.026 & 0.050 & 0\\
+Vector search, all columns & 4.0 & 7.0 & 2.0 & 0.364 & 0.015 & 0.028 & 0\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 2 (242 expected links)$^{\mathrm{b}}$}}\\\midrule
+Our pipeline & 208.7 & 0.0 & 85.7 & 1.000 & 0.863 & 0.926 & 177\\
+Long-context LLM & 167.7 & 0.0 & 93.7 & 0.976 & 0.693 & 0.811 & 12\\
+Semantic join & 98.0 & 24.0 & 46.0 & 0.710 & 0.405 & 0.516 & 1,261\\
+Vector search, top column & 5.0 & 0.0 & 0.0 & 0.833 & 0.021 & 0.040 & 0\\
+Vector search, all columns & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 3 (228 expected links)$^{\mathrm{b}}$}}\\\midrule
+Our pipeline & 149.7 & 6.3 & 68.7 & 0.941 & 0.656 & 0.773 & 189\\
+Long-context LLM & 150.7 & 1.3 & 109.3 & 0.978 & 0.661 & 0.789 & 12\\
+Semantic join & 87.3 & 19.3 & 42.3 & 0.714 & 0.383 & 0.498 & 1,170\\
+Vector search, top column & 4.0 & 0.0 & 2.0 & 1.000 & 0.018 & 0.034 & 0\\
+Vector search, all columns & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 4 (177 expected links), never seen during development$^{\mathrm{a}}$}}\\\midrule
+Our pipeline & 114.7 & 3.0 & 60.3 & 0.958 & 0.648 & 0.773 & 203\\
+Long-context LLM & 128.3 & 2.0 & 100.7 & 0.965 & 0.725 & 0.828 & 12\\
+Semantic join & 73.3 & 24.0 & 37.0 & 0.617 & 0.414 & 0.495 & 992\\
+Vector search, top column & 2.0 & 1.0 & 1.0 & 0.500 & 0.011 & 0.022 & 0\\
+Vector search, all columns & 0 & 0 & 0 & 0 & 0 & 0 & 0\\
+\midrule
+\multicolumn{8}{@{}l}{\textit{Pooled over the four test sets (917 expected links, 48 documents)}}\\\midrule
+Our pipeline & 704.7 & 14.3 & --- & --- & 0.768 & --- & 796\\
+Long-context LLM & 603.3 & 4.3 & --- & --- & 0.658 & --- & 48\\
+Semantic join & 356.0 & 94.3 & --- & --- & 0.388 & --- & 4,925\\
+Vector search, top column & 18.0 & 2.0 & --- & --- & 0.020 & --- & 0\\
+Vector search, all columns & 4.0 & 7.0 & --- & --- & 0.004 & --- & 0\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+\begin{minipage}{\linewidth}\footnotesize
+$^{\mathrm{a}}$ Test set 4 is the only set that the development of our pipeline never saw. The final code scored it once, and no change followed.
+$^{\mathrm{b}}$ Test sets 1, 2 and 3 were scored during development. Earlier versions of our pipeline were scored on them, and on test sets 1 and 2 later development rounds followed. Test sets 1 to 4 are the sets of the same names in Table~\ref{tab:wholedoc}.
+\end{minipage}
+\end{table}
+
+\begin{table}[!tbp]
+\centering\small
+\caption{Trap documents: three documents of test set 4 that must not get a record. Links that carry a forbidden record, per run. Vector search is not reported. Three documents are a small sample.}
+\label{tab:baselines-trap}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+System & Run 1 & Run 2 & Run 3\\\midrule
+Our pipeline & 0 & 0 & 0\\
+Long-context LLM & 2 & 2 & 2\\
+Semantic join & 2 & 2 & 3\\
+\bottomrule
+\end{tabular}
+\end{table}

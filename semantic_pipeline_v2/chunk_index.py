@@ -14,6 +14,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from hashlib import sha256
 from importlib import metadata
+import contextvars
 import json
 import math
 import os
@@ -70,6 +71,12 @@ def form_fields_enabled():
     return os.environ.get("V2_FORM_FIELDS", "").strip().lower() in ("1", "on", "true", "yes")
 
 
+def link_fixes():
+    """V2_LINK_FIXES (task P1, 3 December 2026), off by default: the first batch of cutting fixes. Each one extends a
+    cut that has its own switch (V2_FORM_FIELDS, V2_ZH_LINKING, V2_AMENDMENTS) and acts only where that cut is on."""
+    return os.environ.get("V2_LINK_FIXES", "").strip().lower() in ("1", "on", "true", "yes")
+
+
 def units_from_pages(pages, *, fields=None):
     """OCR pages, local text and XFA field listings: pages of markdown.
 
@@ -78,18 +85,24 @@ def units_from_pages(pages, *, fields=None):
     fields = field_passages_enabled() if fields is None else fields
     zh, section, forms = zh_text.enabled("rows"), "", form_fields_enabled()
     amendments = os.environ.get("V2_AMENDMENTS", "").strip().lower() in ("1", "on", "true", "yes")
+    fixes, title = link_fixes(), None   # V2_LINK_FIXES; the first line of the document is its title
     units = []
     for page in pages:
         markdown = _inline_tables(page) if fields else page.get("markdown") or ""
+        if fixes and (zh or forms):
+            markdown = _fix_lines(markdown, forms)
         least = MIN_PAIRS   # V2_FORM_FIELDS: on a page of a form, a short block of fields under its line table is cut too
         if forms and sum(bool(_pair(x) or _ZH_PAIR.match(x.strip())) for x in markdown.split("\n")) >= MIN_PAIRS:
             least = 1
         for is_table, text in _split_tables(markdown):
             if text.strip():
-                found = _change_rows(text) if amendments and is_table else None
-                found = found or (_zh_units(text, is_table, section, forms, amendments, least) if zh or forms else None)
+                title = text.strip().split("\n")[0] if title is None else title
+                marked = fixes and bool(_CHANGE_MARK.search(f"{title}\n{section}"))   # 2f: a change, by its wording
+                found = _change_rows(text, marked) if amendments and is_table else None
+                found = found or (_zh_units(text, is_table, section, forms, amendments, least, fixes) if zh or forms else None)
                 found = found or (_zh_clauses(text) if zh and not is_table else None)
                 found = found or (_numbered_clauses(text) if amendments and not is_table else None)
+                found = found or (_list_units(text) if fixes and amendments and not is_table else None)
                 if not is_table:   # the last heading seen names the section of a table that follows
                     section = ([m[1] for m in re.finditer(r"(?m)^#{1,6}\s+(.+?)\s*$", text)] or [section])[-1]
                 found = found or (_field_units(text, is_table) if fields else None)
@@ -222,7 +235,108 @@ def _plain_pairs(rows):
                    for i in range(1, width, 2))
 
 
-def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN_PAIRS):
+def _is_pair(line, forms):
+    """The form cut of `_zh_units` reads this line as a label and its value."""
+    m = _ZH_PAIR.match(line.strip())
+    return bool(m and not re.search(r"[。，；,;]", m[1]) and not _BLANK.match(m[2])) or bool(forms and _pair(line))
+
+
+_BOLD_LABEL = re.compile(r"\*\*([^*\n]{1,60}?)\s*[:：]\s*\*\*\s*|\*\*([^*\n]{1,60}?)\*\*\s*[:：]\s*")
+# a label of words without a digit, then the value from the first word with a digit; no colon anywhere
+_SPACED = re.compile(r"^([^\s\d:：|#*>-][^\d:：|]{0,39}?)\s+(\S*\d[^:：|]{0,59})$")
+_STOP = {"on", "in", "of", "the", "was", "by", "to", "and", "at", "for", "is", "are", "were", "has", "have", "be", "a", "an"}
+# a value: one code with a digit, or a number, date or amount (currency first, a unit or currency code of up to four letters after)
+_VALUE_ONLY = re.compile(r"(?=\S*\d)[A-Za-z0-9]+(?:[-_/.][A-Za-z0-9]+)*|(?:[A-Z]{3}\s?|[$€£¥￥]\s?)?\d[\d,.\-/:年月日 ]*(?:\s?[A-Za-z%㐀-鿿]{1,4})?")
+
+
+def _label_line(m):
+    """1a: the label starts upper-case (or is Chinese), holds no stop word; the value is only a number, date, amount or code."""
+    label = m[1].strip()
+    return (label[0].isupper() or "㐀" <= label[0] <= "鿿") and not _STOP & set(label.lower().split()) \
+        and bool(_VALUE_ONLY.fullmatch(m[2].strip()))
+
+
+def _counts(cells):
+    """V2_LINK_FIXES (2a): small integers that start at 1 and strictly increase."""
+    # ponytail: a first column of rising quantities from 1 (price breaks 1, 10, 50) also reads as a counter
+    # and is dropped, as with the switch off; cap the step between values if such tables appear.
+    nums = [int(c.strip()) if re.fullmatch(r"\d{1,3}", c.strip()) else 0 for c in cells]
+    return nums[:1] == [1] and all(a < b for a, b in zip(nums, nums[1:]))
+
+
+def _fix_lines(markdown, forms):
+    """V2_LINK_FIXES, the lines of a page before the form cut; a table line is never touched.
+    2d: a line that starts with a bold label and holds a second one becomes one "Label: value" line per bold label.
+    1a: `MIN_PAIRS` or more lines in a row (blank lines apart) that read label, space, value with no colon, each with
+    another label, become "Label: value" lines. A line is rewritten only when the form cut then reads it as a pair.
+    ponytail: without a colon only a value that starts at the first word with a digit is told from its label
+    ("Order date 2024-07-30"); "Vendor Northwind Cycles" stays as it is, and "Ship method CARGO 5" gets the label
+    "Ship method CARGO". A model call that splits label and value would lift this limit."""
+    lines = []
+    for line in markdown.split("\n"):
+        marks = [] if _TABLE_LINE.match(line) else list(_BOLD_LABEL.finditer(line))
+        parts = [f"{(m[1] or m[2]).strip()}: {line[m.end():(n.start() if n else len(line))].strip()}"
+                 for m, n in zip(marks, [*marks[1:], None])]
+        split = len(marks) > 1 and not line[:marks[0].start()].strip() and all(_is_pair(x, forms) for x in parts)
+        lines += parts if split else [line]
+    run = []   # indices of the label and value lines of the run that is open
+
+    def close():
+        found = [_SPACED.match(lines[i].strip()) for i in run]
+        if len(run) >= MIN_PAIRS and len({m[1].strip().lower() for m in found}) == len(run):
+            for i, m in zip(run, found):
+                new = f"{m[1].strip()}: {m[2].strip()}"
+                lines[i] = new if _is_pair(new, forms) and not _is_pair(lines[i], forms) else lines[i]
+        run.clear()
+    for i, line in enumerate(lines):
+        m = None if _TABLE_LINE.match(line) or _LIST_ITEM.match(line) else _SPACED.match(line.strip())
+        if m and len(m[1].split()) <= 6 and not re.search(r"[.;!?。；！？]$", m[2].strip()) and _label_line(m):
+            run.append(i)
+        elif line.strip():
+            close()
+    close()
+    return "\n".join(lines)
+
+
+_CELL = re.compile(r"^(?:\*\*([^*]{1,60}?)\s*[:：]?\s*\*\*\s*[:：]?|([^:：\d*]{1,40})[:：])\s*(\S.*)$")
+
+
+def _label_cells(rows):
+    """V2_LINK_FIXES (2d, 2e): one `field` unit per filled cell when every filled cell of the table holds a label
+    marked off from its value (a bold label, or a label without a digit and a colon); else None. A cell above an
+    empty cell is kept: no cell is the label of the cell under it."""
+    cells = [c.strip() for r in rows for c in r if not _BLANK.match(c)]
+    found = [_CELL.match(c) for c in cells]
+    if len(cells) < 2 or not all(found):
+        return None
+    return [{"text": f"{(m[1] or m[2]).strip()}: {m[3].strip()}", "element": "field"} for m in found]
+
+
+def _header_rows(head, data):
+    """V2_LINK_FIXES (2b, 2c): {index in `data`: its cells} for each row that is a new header row of the rows after it
+    (a stacked header, the labels of a totals row). Its filled cells are all short and without a digit, they are not
+    the header before, the next row holds a digit and fills no column this row leaves empty, and one of its cells
+    stands in a column where a row above it, under the header before, holds a digit; a cell under each of its filled
+    cells holds a digit, and the next row holds numbers and dates only (a word such as "pending" in a number column).
+    ponytail: shape cues. A data row of words only ("Cap | Blue | to be agreed") above a row with a number, in a
+    column that held numbers, is read as a header row."""
+    out, numeric, head = {}, set(), [" ".join(c.split()) for c in head]
+    for at, row in enumerate(data):
+        cells = [" ".join(c.split()) for c in row]
+        filled = {i for i, c in enumerate(cells) if not _BLANK.match(c)}
+        after = data[at + 1] if at + 1 < len(data) else []
+        if filled and cells != head and numeric & filled and any(re.search(r"\d", c) for c in after) \
+                and all(i < len(after) and re.search(r"\d", after[i]) for i in filled) \
+                and all(_cell_kind(c) != "text" for c in after if not _BLANK.match(c)) \
+                and all(len(cells[i]) <= 30 and len(cells[i].split()) <= 6 and not re.search(r"\d", cells[i]) for i in filled) \
+                and all(i in filled for i, c in enumerate(after) if not _BLANK.match(c)):
+            out[at], head, numeric = cells, cells, set()
+        else:
+            numeric |= {i for i, c in enumerate(cells) if re.search(r"\d", c)}
+    return out
+
+
+def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN_PAIRS, fixes=False):
     """For a Chinese block, else None. A table with a Chinese header row becomes, per data row, a `## 第N行: ...`
     heading (its first two filled cells) and one `field` unit per filled cell, "header: cell": one stated value per
     passage, so a row of six values is not cut to the three links of one passage. A text block with at least
@@ -236,6 +350,8 @@ def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN
         rows = [r for r in rows if r and not all(_SEPARATOR.match(c) for c in r)]
         cjk = zh_text.has_cjk(" ".join(rows[0])) if rows else False
         bold = [[_BOLD.fullmatch(c.strip()) for c in r] for r in rows]
+        if fixes and (forms or cjk) and (cells := _label_cells(rows)):
+            return cells
         if forms and rows and all(len(r) >= 2 and len(r) % 2 == 0 and all(b[0::2]) and not any(b[1::2])
                                   for r, b in zip(rows, bold)):
             # round 3e: a header printed as label, value, label, value with bold labels gives one field per pair
@@ -260,8 +376,16 @@ def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN
         if not data:
             return None
         counter = [n for n in range(len(head)) if all(re.fullmatch(r"\d{1,3}", r[n].strip()) for r in data)][:1]
-        units = []
-        for n, row in enumerate(data, 1):
+        heads = _header_rows(head, data) if fixes else {}
+        if fixes:   # 2a: a counter is the first column, small integers from 1 that increase (1, 2, 6) down to the next header row
+            first = data[:min(heads, default=len(data))]
+            counter = [0] if len(first) > 1 and _counts(r[0] for r in first) else []
+        units, n = [], 0
+        for at, row in enumerate(data):
+            if at in heads:
+                head, counter = heads[at], []
+                continue
+            n += 1
             cells = [(head[i], row[i].strip()) for i in range(len(head))
                      if i not in counter and head[i] and not _BLANK.match(row[i])]
             if not cells:
@@ -284,7 +408,9 @@ def _zh_units(text, is_table, section="", forms=False, numbered=False, least=MIN
     def flush():
         if "\n".join(prose).strip():
             units.extend(_zh_clauses("\n".join(prose)) or (_numbered_clauses("\n".join(prose)) if forms and numbered
-                                                             else None) or [{"text": "\n".join(prose).strip(), "element": "text"}])
+                                                             else None)
+                         or (_list_units("\n".join(prose)) if fixes and numbered else None)
+                         or [{"text": "\n".join(prose).strip(), "element": "text"}])
         prose.clear()
     for line, match in zip(text.split("\n"), matches):
         if match:
@@ -321,25 +447,81 @@ def _numbered_clauses(text):
     return [{"text": p.strip(), "element": "text", "clause": True} for p in parts]
 
 
+# V2_LINK_FIXES (1a): a list item by its marker, in any script: a bullet, a number or letter in brackets, a number
+# (also a Chinese one) and a dot or a pause mark. Not a decimal number ("1.5 kg") and not a heading.
+_LIST_ITEM = re.compile(r"^\s*(?:[-*+•·●○▪■◦‣–—]\s+|[(（]?(?:\d{1,2}|[一二三四五六七八九十]{1,3}|[A-Za-z])[)）]\s*"
+                        r"|(?:\d{1,2}|[一二三四五六七八九十]{1,3})[.．、](?!\d)\s*)(?=\S)")
+
+
+def _list_units(text):
+    """V2_LINK_FIXES (1a): a block with two or more list items gives one text unit per item, as a numbered clause
+    does; an item runs to the next item. Each item is its own passage (`item` ends the passage after it), except that
+    the lines before the first item, a unit of their own, share the passage of the first item: a lead-in costs no
+    model call of its own. A list of at most three items that all change a value is not cut (its one passage holds the
+    three links of a reply, as today). Else None."""
+    groups = []
+    for line in text.split("\n"):
+        if _LIST_ITEM.match(line) or not groups:
+            groups.append([line])
+        else:
+            groups[-1].append(line)
+    groups = [g for g in groups if "\n".join(g).strip()]
+    if sum(bool(_LIST_ITEM.match(g[0])) for g in groups) < 2:
+        return None
+    from .evidence_links import _CHANGE
+    items = [g for g in groups if _LIST_ITEM.match(g[0])]
+    if len(items) <= 3 and all(_CHANGE.search("\n".join(g)) for g in items):   # up to three changes: one passage, one call, as today
+        return None
+    lead = not _LIST_ITEM.match(groups[0][0])
+    return [{"text": "\n".join(g).strip(), "element": "text", **({"clause": True} if n != int(lead) else {}),
+             **({"item": True} if n >= lead else {})} for n, g in enumerate(groups)]
+
+
 _BEFORE_HEAD = re.compile(r"(?i)^(?:变更前|修改前|调整前|更改前|原|before|original|old|previous|prior|current)")
 _AFTER_HEAD = re.compile(r"(?i)^(?:变更后|修改后|调整后|更改后|现|新|after|amended|new|revised|updated)")
 
 
-def _change_rows(text):
+# V2_LINK_FIXES (2f): wording that marks a document or a section as a change
+_CHANGE_MARK = re.compile(r"(?i)\b(?:amend\w*|chang\w*|variation|addendum)\b|变更|修改|调整|更改|修订|"
+                          r"補充協議|补充协议|變更|調整|修訂")
+
+
+def _cell_kind(cell):
+    return "date" if re.search(r"\d{4}\D\d{1,2}\D\d{1,2}|\d{1,2}\D\d{1,2}\D\d{4}", cell) else \
+        "number" if _NUMBER.fullmatch(cell.strip()) else "text"
+
+
+def _change_rows(text, marked=False):
     """V2_AMENDMENTS (F3): a table with one "before" and one "after" column gives one `field` unit per data row: its
     other cells, then "<before header>: <cell> | <after header>: <cell>", so a change and both its values are one
-    passage. Else None."""
+    passage. Else None.
+    With `marked` (V2_LINK_FIXES, 2f: the title or the section heading says change) the same cut applies by shape, to a
+    table whose header words are not on the lists: three columns, a first column of labels without a digit, and two
+    value columns that are both filled and of one kind (date, number or text) in every row and differ in some row.
+    A header word that names the old column (or the new one) sets the order; with none, the two cells of a row are joined
+    with " ; " (one passage, no old and new value, no `earlier` role)."""
     from .ocr_tables import _SEPARATOR, _pipe_cells
     rows = [_pipe_cells(line) for line in text.split("\n") if line.strip()]
     rows = [r for r in rows if r and not all(_SEPARATOR.match(c) for c in r)]
     head = [c.strip() for c in rows[0]] if rows else []
     before = [i for i, c in enumerate(head) if _BEFORE_HEAD.match(c)]
     after = [i for i, c in enumerate(head) if _AFTER_HEAD.match(c)]
+    joint = " | "
+    if len(rows) >= 2 and marked and (len(before) != 1 or len(after) != 1 or before == after):
+        data = [[c.strip() for c in r] for r in rows[1:]]
+        if len(head) != 3 or not all(head) or not all(
+                len(r) == 3 and all(r) and not re.search(r"\d", r[0]) and _cell_kind(r[1]) == _cell_kind(r[2]) for r in data) \
+                or all(r[1] == r[2] for r in data):
+            return None
+        first = bool(_BEFORE_HEAD.match(head[1]) or _AFTER_HEAD.match(head[2]))
+        second = bool(_BEFORE_HEAD.match(head[2]) or _AFTER_HEAD.match(head[1]))
+        before, after = ([2], [1]) if second and not first else ([1], [2])
+        joint = " | " if first != second else " ; "   # no header word names the old column: no old and new value, no `earlier`
     if len(rows) < 2 or len(before) != 1 or len(after) != 1 or before == after:
         return None
     (b,), (a,) = before, after
     units = [{"text": " | ".join([c.strip() for i, c in enumerate(r) if i not in (a, b) and c.strip()]
-                                 + [f"{head[b]}: {r[b].strip()}", f"{head[a]}: {r[a].strip()}"]), "element": "field"}
+                                 + [f"{head[b]}: {r[b].strip()}{joint}{head[a]}: {r[a].strip()}"]), "element": "field"}
              for r in rows[1:] if len(r) == len(head) and r[a].strip() and r[b].strip()]
     return units or None
 
@@ -408,7 +590,8 @@ def chunk_units(units, config, *, document_id, name, kind):
         run.clear()
 
     for i, unit in enumerate(kept):
-        if run and (unit.get("segment") != kept[run[-1]].get("segment") or unit.get("clause") or i in turns):   # V2_CALL_SEGMENTS: cut at a topic change; V2_ZH_LINKING: a numbered clause starts a passage; V2_TURN_PASSAGES: a turn
+        if run and (unit.get("segment") != kept[run[-1]].get("segment") or unit.get("clause") or i in turns
+                    or kept[run[-1]].get("item")):   # V2_CALL_SEGMENTS: cut at a topic change; V2_ZH_LINKING: a numbered clause starts a passage; V2_TURN_PASSAGES: a turn; V2_LINK_FIXES (1a): a list item ends its passage
             flush()
         element = unit.get("element")
         if element not in ("table", "field"):   # a `field` unit exists only with V2_FIELD_PASSAGES
@@ -458,7 +641,7 @@ class MistralEmbedder:
     def embed(self, texts):
         if self._client is None:
             from mistralai.client import Mistral
-            self._client = Mistral(api_key=self._key)
+            self._client = Mistral(api_key=self._key, timeout_ms=INGEST_TIMEOUT_MS)   # mistralai 3.8: per-call default
         vectors = []
         for i in range(0, len(texts), BATCH):
             batch = texts[i:i + BATCH]
@@ -472,10 +655,14 @@ class MistralEmbedder:
 
     def _create(self, batch):
         """One provider call, repeated after a dropped connection, a timeout or a provider error (bounded: the waits
-        of EMBED_BACKOFF). The last error is raised unchanged."""
-        for wait in (*EMBED_BACKOFF, None):
+        of EMBED_BACKOFF). The last error is raised unchanged. An Ask-time embedding (`ASK_TIME`, set by
+        `answer_path.query_vector` and `descriptors.load`) gets QUESTION_TIMEOUT_MS per call and the waits of
+        QUESTION_BACKOFF instead (A10)."""
+        question = ASK_TIME.get()
+        limit = {"timeout_ms": QUESTION_TIMEOUT_MS} if question else {}     # else the client's INGEST_TIMEOUT_MS
+        for wait in (*(QUESTION_BACKOFF if question else EMBED_BACKOFF), None):
             try:
-                return self._client.embeddings.create(model=EMBED_MODEL, inputs=batch)
+                return self._client.embeddings.create(model=EMBED_MODEL, inputs=batch, **limit)
             except Exception as error:  # noqa: BLE001 - the SDK raises several types; the message is never logged
                 if wait is None:
                     raise
@@ -484,6 +671,10 @@ class MistralEmbedder:
 
 
 EMBED_BACKOFF = (2, 10, 30)   # seconds before each repeat of one embedding batch
+# A10: every provider call has a time limit (mistralai 3.8 `timeout_ms`): documents 120 s per call with EMBED_BACKOFF; a
+# question at Ask time 20 s and one repeat after 1 s (worst case about 41 s, inside the 180 s Ask limit)
+INGEST_TIMEOUT_MS, QUESTION_TIMEOUT_MS, QUESTION_BACKOFF = 120_000, 20_000, (1,)
+ASK_TIME = contextvars.ContextVar("ask_time_embedding", default=False)    # set while Ask waits: the short limit
 
 
 def configured_embedder(environ):
@@ -753,8 +944,10 @@ class ChunkIndex:
             # Two legs fused with LanceDB's RRFReranker. The built-in hybrid query fails on rows whose
             # vector is null (not embedded), so the legs run separately and never select the vector.
             from lancedb.rerankers import RRFReranker
-            fused = RRFReranker().rerank_hybrid(text, by_vector, by_text).slice(0, limit)
-            return {"mode": "hybrid", "rows": self._clean(fused.to_pylist())}
+            fused = RRFReranker().rerank_hybrid(text, by_vector, by_text).to_pylist()
+            # N1 S4: equal fused scores are ordered by source id, then chunk id, the same on every call
+            fused.sort(key=lambda r: (-(r.get("_relevance_score") or 0), str(r.get("source_id")), str(r.get("chunk_id"))))
+            return {"mode": "hybrid", "rows": self._clean(fused[:limit])}
         if by_text is None:
             return {"mode": "none", "rows": [], **extra}
         return {"mode": "keyword", "rows": self._clean(by_text.to_pylist())}

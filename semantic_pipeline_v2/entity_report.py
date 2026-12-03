@@ -33,6 +33,7 @@ import sqlglot
 import sqlglot.expressions as sge
 
 from . import answer_detail
+from . import link_measures as lm
 from ._pilot_postgres import PilotDatabaseError
 from .chunk_index import visible as chunk_visible
 from .extracted_fields import mask_extracted
@@ -382,15 +383,18 @@ def _recorded(model, pg, entity, link):
     table, column = _parts(link["definition_id"])
     if table not in model.columns:
         return None, "The field's table is not in the model."
-    filt = next(((e["key"].split("=", 1)[0].split(".", 1)[1], e["key"].split("=", 1)[1])
-                 for e in link.get("entity_keys") or [] if e.get("key", "").startswith(table + ".") and "=" in e["key"]), None)
+    own = [(e["key"].split("=", 1)[0].split(".", 1)[1], e["key"].split("=", 1)[1])
+           for e in link.get("entity_keys") or [] if e.get("key", "").startswith(table + ".") and "=" in e["key"]]
+    filt = own[:1] if own else None
+    if filt and lm.on("V2_LINK_FIXES"):   # P1 (K1): a row of a composite key is named by every key column, not by the first
+        filt = own
     if filt is None and "CustomerID" in model.columns[table]:
-        filt = ("CustomerID", entity["value"])
+        filt = [("CustomerID", entity["value"])]
     if filt is None:
         return None, "No key in the passage identifies a row of this table."
     try:
         date = model.latest(pg, table)
-        fact = query_field(model.ws, link["definition_id"], [Filter(field=filt[0], value=filt[1])], pg,
+        fact = query_field(model.ws, link["definition_id"], [Filter(field=c, value=v) for c, v in filt], pg,
                            dates=(date,) if date else ())
     except ClarificationNeeded:
         return None, "Several rows match, so there is no one recorded value."

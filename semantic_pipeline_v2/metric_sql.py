@@ -1487,6 +1487,21 @@ def table_date_field(defs: list, table: str) -> tuple[Optional[str], list[str]]:
     return (pick[0] if len(pick) == 1 else None), times
 
 
+def snapshot_field(defs: list, table: str) -> Optional[str]:
+    """The date field of a table kept per business date, as the model DECLARES it: the table's date field
+    (`table_date_field`) carries the concept ``snapshot_date`` and is part of the table's primary key. None otherwise.
+    Read from the declaration only, never from the data; every engine asks this one function (K2)."""
+    snap = table_date_field(defs, table)[0]
+    if not snap:
+        return None
+    field = next((f for f in defs if f.get("kind") == "field" and [s.lower() for s in f["source_id"].split("/")[-2:]]
+                  == [table.lower(), snap.lower()]), {})
+    ds = next((d for d in defs if d.get("kind") == "dataset"
+               and str((d.get("source_metadata") or {}).get("name") or "").lower() == table.lower()), None)
+    primary = {str(c).lower() for c in ((ds or {}).get("source_metadata") or {}).get("primary_key") or ()}
+    return snap if field.get("concept_id") == "snapshot_date" and snap.lower() in primary else None
+
+
 def table_key(defs: list, table: str) -> Optional[str]:
     """The one column that identifies a row of `table` within a snapshot: its declared primary key without the batch
     and the snapshot date. None when the key has several such columns."""
@@ -1635,3 +1650,139 @@ def query_field(workspace: dict, field_id: str, filters: list[Filter], pg, dates
     return {"label": label, "value": value, "aggregate": aggregate, "sql": out[0][0], "batchHash": _latest_batch_hash(pg, dataset, table),
             "modelRevision": revision, "summary": f"{label}: {value}.", "definitionId": field_id,
             "filters": [f.model_dump() for f in plan_filters], "kind": "field"}
+
+
+def record_sql(dataset: str, table: str, key: dict, attributes: list[dict], metric_defs: list[dict]) -> dict:
+    """One guarded SELECT of several attributes of one record (plan docs/plans/2026-12-01-v2-ask-ontology-lookup.md, A3).
+
+    ``key`` {column: value} selects the record: a column of ``table``, or ``Table.Column`` of a table the statement
+    joins (a batch filter). Each attribute ({"path", "field": "Table.Column", "cast": "DATE" or None, "joins"}, as
+    ``ontology_paths.paths`` gives it) is one column ``a1``, ``a2`` ... An attribute's own ``joins`` are followed hop by
+    hop, each hop checked again by ``_declared_join`` (declared, many-to-one, whole primary key of its target): the
+    ontology's route is what the path means, never replaced by a shorter one. An attribute without ``joins`` joins along
+    the one shortest declared path (``_declared_path``; several equal paths raise ``ClarificationNeeded`` naming them).
+    No aggregate; LIMIT 2, so that a key that does not identify one record shows. Returns {"sql", "tables" (lower case),
+    "columns": {alias: path}}."""
+    columns = _model_columns(metric_defs)
+    base = table.lower()
+    if not _IDENT.match(table) or base not in columns:
+        raise ValueError(f"{table!r} is not a table of the model")
+    if not key or any(v is None for v in key.values()):
+        raise ValueError("A record lookup needs a value for every key column")
+    if not attributes:
+        raise ValueError("A record lookup needs at least one attribute")
+    joined: dict[str, tuple[str, list]] = {}
+    projections, aliases = [], {}
+    for i, attr in enumerate(attributes, 1):
+        tbl, _, col = str(attr.get("field") or "").partition(".")
+        if not _IDENT.match(tbl) or not _IDENT.match(col) or col.lower() not in columns.get(tbl.lower(), set()):
+            raise ValueError(f"Attribute field {attr.get('field')!r} is not a column of the model")
+        if attr.get("cast") not in (None, "DATE"):
+            raise ValueError(f"Attribute cast {attr.get('cast')!r} is not allowed")
+        if attr.get("joins") is None:
+            hops = _declared_path(table, tbl, metric_defs)
+        else:
+            hops, here = [], table
+            for frm, to, pairs in attr["joins"]:
+                if str(frm).lower() != here.lower():
+                    raise ValueError(f"The hops of {attr.get('path')} do not form one route from {table}")
+                declared = _declared_join(str(frm), str(to), metric_defs)
+                if [[str(a).lower(), str(b).lower()] for a, b in pairs] != [[a.lower(), b.lower()] for a, b in declared]:
+                    raise ValueError(f"The hops of {attr.get('path')} are not on the declared columns")
+                hops.append((str(frm), str(to), declared))
+                here = str(to)
+            if here.lower() != tbl.lower():
+                raise ValueError(f"The hops of {attr.get('path')} do not reach the table of its field")
+        for frm, to, pairs in hops:
+            # ponytail: one join per table, so two routes to one table are refused, not aliased; alias tables if needed
+            if joined.setdefault(to.lower(), (frm.lower(), pairs)) != (frm.lower(), pairs):
+                routes = f"{joined[to.lower()][0]} > {to}; {frm} > {to}"
+                raise ClarificationNeeded("join", "", set(), message=(
+                    f"{table} reaches {to} through more than one declared path ({routes}), so I did not choose."))
+        ref = f"{tbl.lower()}.{col.lower()}"
+        projections.append(f"CAST({ref} AS DATE)" if attr.get("cast") else ref)
+        aliases[f"a{i}"] = attr.get("path")
+    tables = {base, *joined}
+    where = []
+    for column, value in key.items():
+        tbl, _, col = column.rpartition(".")
+        tbl = (tbl or table).lower()
+        if not _IDENT.match(tbl) or not _IDENT.match(col) or tbl not in tables or col.lower() not in columns.get(tbl, set()):
+            raise ValueError(f"The key {column!r} is not a column of a table of this lookup")
+        where.append(f"{tbl}.{col.lower()} = '{str(value).replace(chr(39), chr(39) * 2)}'")
+    schema = _dataset_schema(dataset)
+    tail = [f"FROM {schema}.{base}",
+            *(f"JOIN {schema}.{tbl} ON " + " AND ".join(f"{frm}.{a.lower()} = {tbl}.{b.lower()}" for a, b in pairs)
+              for tbl, (frm, pairs) in joined.items()),
+            "WHERE " + " AND ".join(where), "LIMIT 2"]
+    plan = MetricPlan(metric=table, filters=[Filter(field=c, value=str(v)) for c, v in key.items()], limit=2)
+    # ponytail: guard_sql allows one projection, so each projection is guarded in the same statement shape, and
+    # `_record_checked` then checks the statement that runs; a record shape of the guard is the upgrade
+    for expr in projections:
+        synthetic = {"expression": [{"dialect": "ANSI_SQL", "expression": expr}]}
+        limits = guard_limits_for(synthetic, plan, metric_defs, tables)
+        guard_sql("\n".join([f"SELECT {expr} AS metric_value", *tail]), allowed_tables=tables, schema=schema,
+                  columns=limits[0], literals=limits[1], funcs=limits[2])
+    sql = "\n".join(["SELECT " + ", ".join(f"{p} AS {a}" for p, a in zip(projections, aliases)), *tail])
+    _record_checked(sql, len(projections), tables, metric_defs)
+    return {"sql": sql, "tables": tables, "columns": aliases}
+
+
+def _record_checked(sql: str, n: int, tables: set, metric_defs: list[dict]) -> None:
+    """The final check of a record statement, on the text that runs: one SELECT, no subquery, no aggregate, grouping or
+    DISTINCT; exactly ``n`` projections aliased a1..an, each a model column of the statement's tables or
+    CAST(column AS DATE); LIMIT 2. Raises ValueError."""
+    import sqlglot
+    import sqlglot.expressions as sge
+    columns = _model_columns(metric_defs)
+    stmts = sqlglot.parse(sql)
+    if len(stmts) != 1 or not isinstance(stmts[0], sge.Select):
+        raise ValueError("Record check: one SELECT statement required")
+    stmt = stmts[0]
+    if any(isinstance(x, (sge.Subquery, sge.Union, sge.Intersect, sge.Except, sge.AggFunc)) or
+           (isinstance(x, sge.Select) and x is not stmt) for x in stmt.walk()):
+        raise ValueError("Record check: no subquery, set operation or aggregate")
+    if any(stmt.args.get(k) for k in ("group", "having", "distinct", "order", "with", "with_")):
+        raise ValueError("Record check: no grouping, DISTINCT, ORDER BY or WITH")
+    proj = stmt.expressions
+    if [p.alias if isinstance(p, sge.Alias) else None for p in proj] != [f"a{i}" for i in range(1, n + 1)]:
+        raise ValueError(f"Record check: {n} projections aliased a1..a{n} required")
+    for p in proj:
+        x = p.this
+        if isinstance(x, sge.Cast):
+            if not x.to.is_type(sge.DataType.Type.DATE):
+                raise ValueError("Record check: a CAST is to a date only")
+            x = x.this
+        if not isinstance(x, sge.Column) or (x.table or "").lower() not in tables or \
+                x.name.lower() not in columns.get((x.table or "").lower(), set()):
+            raise ValueError("Record check: each projection is a model column of the statement's tables")
+    limit = stmt.args.get("limit")
+    if limit is None or not isinstance(limit.expression, sge.Literal) or str(limit.expression.this) != "2":
+        raise ValueError("Record check: LIMIT 2 required")
+
+
+def _latest_in_batch(pg, dataset: str, table: str, column: str, batch: Optional[str],
+                     where: Optional[dict] = None) -> Optional[str]:
+    """The latest value of `table.column` (a snapshot date, first 10 characters) among the rows of one source batch
+    (every row when `batch` is None), and of the rows whose columns hold the values of `where` ({column: value}, one
+    record's key); None when no row matches. A failed lookup raises ``MetricQueryError``."""
+    if not _IDENT.match(table) or not all(_IDENT.match(c) for c in [column, *(where or {})]):
+        raise ValueError(f"{table}.{column} is not a table and column name")
+    clauses = [f"{c.lower()} = '{str(v).replace(chr(39), chr(39) * 2)}'" for c, v in
+               [*((("sourcebatch", batch),) if batch else ()), *(where or {}).items()]]
+    try:
+        raw = pg.sql(f"SELECT COALESCE(MAX({column.lower()})::text, '') FROM {_dataset_schema(dataset)}.{table.lower()}"
+                     + (" WHERE " + " AND ".join(clauses) if clauses else "") + ";")
+    except Exception as exc:
+        raise MetricQueryError(f"Could not read the latest {table}.{column}: {exc}") from exc
+    return (raw or "").strip()[:10] or None
+
+
+def _run_rows(pg, sql: str) -> list[dict]:
+    """Every row of a checked record statement as {alias: value}, read-only with the 15-second timeout of `_run_sql`."""
+    try:
+        raw = pg.sql("SET statement_timeout = '15s'; SET default_transaction_read_only = on; "
+                     f"SELECT COALESCE(json_agg(t), '[]') FROM ({sql}) t;")
+    except PilotDatabaseError as error:
+        raise MetricQueryError(str(error)) from error
+    return json.loads(raw or "[]")

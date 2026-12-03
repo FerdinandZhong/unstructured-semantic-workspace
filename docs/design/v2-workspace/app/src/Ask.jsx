@@ -475,7 +475,7 @@ function pollProgress(ctx, id, onProgress) {
   const tick = async () => {
     try {
       const response = await fetch('/api/ask/progress?' + new URLSearchParams({id, dataset: ctx.dataset}));
-      if (response.ok && !stopped) onProgress(await response.json());     // {steps, done, toolCalls, maxSteps, lastStep, recent, earlier}
+      if (response.ok && !stopped) onProgress(await response.json());     // {steps, done, toolCalls, maxSteps, lastStep, recent, earlier, phase}
     } catch { /* the next tick tries again; the reply carries the full trace */ }
     if (!stopped) timer = setTimeout(tick, 1000);
   };
@@ -674,7 +674,7 @@ export default function Ask({ctx}) {
           })}
           {pending && <div className="pf-turn" data-pending-turn>
             <h3 className="pf-user-bubble" data-user-bubble>{pending.text}</h3>
-            <div className="pf-reply pending"><InlineSteps model={model} steps={live?.steps || []} live recent={live?.recent} earlier={live?.earlier} />
+            <div className="pf-reply pending"><InlineSteps model={model} steps={live?.steps || []} live recent={live?.recent} earlier={live?.earlier} phase={live?.phase} />
               <div className="pf-muted pf-elapsed-line">
                 {live?.toolCalls > 0 && <span className="pf-rail-group"><StepRail count={live.toolCalls} max={live.maxSteps} />
                   <span className="pf-rail-count" data-step-count>{t('step {count} of {max}', {count: live.toolCalls, max: live.maxSteps})}</span></span>}

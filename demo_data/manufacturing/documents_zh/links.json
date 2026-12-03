@@ -1565,6 +1565,506 @@
    "aggregate": null,
    "table_value": null,
    "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "首部",
+   "label_zh": "契約編號",
+   "value_as_written": "PC-TW-2024-004004",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "首部",
+   "label_zh": "採購單號碼",
+   "value_as_written": "4004",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "PurchaseOrderID",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "4004",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "首部 賣方",
+   "label_zh": "賣方",
+   "value_as_written": "Integrated Sport Products",
+   "table": "Purchasing_Vendor",
+   "column": "Name",
+   "key": {
+    "BusinessEntityID": "1636"
+   },
+   "aggregate": null,
+   "table_value": "Integrated Sport Products",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "首部 賣方",
+   "label_zh": "廠商編號",
+   "value_as_written": "INTEGRAT0001",
+   "table": "Purchasing_Vendor",
+   "column": "AccountNumber",
+   "key": {
+    "BusinessEntityID": "1636"
+   },
+   "aggregate": null,
+   "table_value": "INTEGRAT0001",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "首部",
+   "label_zh": "訂約日期",
+   "value_as_written": "2024年11月2日",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "OrderDate",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "2024-11-02 00:00:00.000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第1項",
+   "label_zh": "品名",
+   "value_as_written": "Long-Sleeve Logo Jersey, M",
+   "table": "Production_Product",
+   "column": "Name",
+   "key": {
+    "ProductID": "714"
+   },
+   "aggregate": null,
+   "table_value": "Long-Sleeve Logo Jersey, M",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第1項",
+   "label_zh": "料號",
+   "value_as_written": "LJ-0192-M",
+   "table": "Production_Product",
+   "column": "ProductNumber",
+   "key": {
+    "ProductID": "714"
+   },
+   "aggregate": null,
+   "table_value": "LJ-0192-M",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第1項",
+   "label_zh": "數量",
+   "value_as_written": "350",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "OrderQty",
+   "key": {
+    "PurchaseOrderDetailID": "8796"
+   },
+   "aggregate": null,
+   "table_value": "350",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第1項",
+   "label_zh": "單價（美元）",
+   "value_as_written": "38.49",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "UnitPrice",
+   "key": {
+    "PurchaseOrderDetailID": "8796"
+   },
+   "aggregate": null,
+   "table_value": "38.4900",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第1項",
+   "label_zh": "金額（美元）",
+   "value_as_written": "13471.50",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "LineTotal",
+   "key": {
+    "PurchaseOrderDetailID": "8796"
+   },
+   "aggregate": null,
+   "table_value": "13471.5000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第三條",
+   "label_zh": "交貨日期（第1項）",
+   "value_as_written": "2024年12月2日",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "DueDate",
+   "key": {
+    "PurchaseOrderDetailID": "8796"
+   },
+   "aggregate": null,
+   "table_value": "2024-12-02 00:00:00.000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第2項",
+   "label_zh": "品名",
+   "value_as_written": "Long-Sleeve Logo Jersey, L",
+   "table": "Production_Product",
+   "column": "Name",
+   "key": {
+    "ProductID": "715"
+   },
+   "aggregate": null,
+   "table_value": "Long-Sleeve Logo Jersey, L",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第2項",
+   "label_zh": "料號",
+   "value_as_written": "LJ-0192-L",
+   "table": "Production_Product",
+   "column": "ProductNumber",
+   "key": {
+    "ProductID": "715"
+   },
+   "aggregate": null,
+   "table_value": "LJ-0192-L",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第2項",
+   "label_zh": "數量",
+   "value_as_written": "100",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "OrderQty",
+   "key": {
+    "PurchaseOrderDetailID": "8797"
+   },
+   "aggregate": null,
+   "table_value": "100",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第2項",
+   "label_zh": "單價（美元）",
+   "value_as_written": "38.49",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "UnitPrice",
+   "key": {
+    "PurchaseOrderDetailID": "8797"
+   },
+   "aggregate": null,
+   "table_value": "38.4900",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第2項",
+   "label_zh": "金額（美元）",
+   "value_as_written": "3849.00",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "LineTotal",
+   "key": {
+    "PurchaseOrderDetailID": "8797"
+   },
+   "aggregate": null,
+   "table_value": "3849.0000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第三條",
+   "label_zh": "交貨日期（第2項）",
+   "value_as_written": "2024年12月2日",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "DueDate",
+   "key": {
+    "PurchaseOrderDetailID": "8797"
+   },
+   "aggregate": null,
+   "table_value": "2024-12-02 00:00:00.000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第3項",
+   "label_zh": "品名",
+   "value_as_written": "Long-Sleeve Logo Jersey, XL",
+   "table": "Production_Product",
+   "column": "Name",
+   "key": {
+    "ProductID": "716"
+   },
+   "aggregate": null,
+   "table_value": "Long-Sleeve Logo Jersey, XL",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第3項",
+   "label_zh": "料號",
+   "value_as_written": "LJ-0192-X",
+   "table": "Production_Product",
+   "column": "ProductNumber",
+   "key": {
+    "ProductID": "716"
+   },
+   "aggregate": null,
+   "table_value": "LJ-0192-X",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第3項",
+   "label_zh": "數量",
+   "value_as_written": "750",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "OrderQty",
+   "key": {
+    "PurchaseOrderDetailID": "8798"
+   },
+   "aggregate": null,
+   "table_value": "750",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第3項",
+   "label_zh": "單價（美元）",
+   "value_as_written": "38.75",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "UnitPrice",
+   "key": {
+    "PurchaseOrderDetailID": "8798"
+   },
+   "aggregate": null,
+   "table_value": "38.7500",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第一條 第3項",
+   "label_zh": "金額（美元）",
+   "value_as_written": "29062.50",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "LineTotal",
+   "key": {
+    "PurchaseOrderDetailID": "8798"
+   },
+   "aggregate": null,
+   "table_value": "29062.5000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第三條",
+   "label_zh": "交貨日期（第3項）",
+   "value_as_written": "2024年12月2日",
+   "table": "Purchasing_PurchaseOrderDetail",
+   "column": "DueDate",
+   "key": {
+    "PurchaseOrderDetailID": "8798"
+   },
+   "aggregate": null,
+   "table_value": "2024-12-02 00:00:00.000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第二條",
+   "label_zh": "價金（美元，未稅）",
+   "value_as_written": "46383.00",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "SubTotal",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "46383.0000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第二條",
+   "label_zh": "稅額（美元）",
+   "value_as_written": "3710.64",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "TaxAmt",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "3710.6400",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第二條",
+   "label_zh": "運費（美元）",
+   "value_as_written": "927.66",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "Freight",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "927.6600",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第二條",
+   "label_zh": "總計（美元）",
+   "value_as_written": "51021.30",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "TotalDue",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "51021.3000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第三條",
+   "label_zh": "運送方式",
+   "value_as_written": "OVERSEAS - DELUXE",
+   "table": "Purchasing_ShipMethod",
+   "column": "Name",
+   "key": {
+    "ShipMethodID": "3"
+   },
+   "aggregate": null,
+   "table_value": "OVERSEAS - DELUXE",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第三條",
+   "label_zh": "出貨日期",
+   "value_as_written": "2024年11月27日",
+   "table": "Purchasing_PurchaseOrderHeader",
+   "column": "ShipDate",
+   "key": {
+    "PurchaseOrderID": "4004"
+   },
+   "aggregate": null,
+   "table_value": "2024-11-27 00:00:00.000",
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第四條",
+   "label_zh": "驗收期限（日）",
+   "value_as_written": "7",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第四條",
+   "label_zh": "更換期限（日）",
+   "value_as_written": "10",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第五條",
+   "label_zh": "付款期限（日）",
+   "value_as_written": "45",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第六條",
+   "label_zh": "保固期間（月）",
+   "value_as_written": "18",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第七條",
+   "label_zh": "遲延交貨違約金（遲延部分價金每日千分之）",
+   "value_as_written": "1",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第七條",
+   "label_zh": "違約金上限（價金總額百分之）",
+   "value_as_written": "10",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第七條",
+   "label_zh": "買方得解除契約之遲延日數",
+   "value_as_written": "20",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "MFG-ZHTW-01",
+   "clause": "第八條",
+   "label_zh": "契約有效期間至",
+   "value_as_written": "2025年12月31日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
   }
  ]
 }

@@ -84,7 +84,7 @@ def test_copy_app_skips_hidden_entries_and_keeps_downloaded_data(tmp_path):
 
 # ---- version profile (task A4): the AMP runs v2.5 the way the demo runs it ----
 EXPECTED_KEYS = {
-    "V2_AMENDMENTS", "V2_ASK_AGENT", "V2_ASK_VERIFY", "V2_CONCEPT_GATES", "V2_DOC_CONCEPTS", "V2_FORM_FIELDS",
+    "V2_AMENDMENTS", "V2_ASK_AGENT", "V2_ASK_ONTOLOGY", "V2_ASK_VERIFY", "V2_CONCEPT_GATES", "V2_DOC_CONCEPTS", "V2_FORM_FIELDS",
     "V2_FOUNDATION", "V2_LINK_VERIFY", "V2_ONTOLOGY", "V2_PROSE_PASS", "V2_RECORD_KEYS", "V2_TURN_PASSAGES",
     "V2_ZH_LINKING", "V2_ZH_SOURCES", "V2_DECISION_MODEL", "V2_SHORTLIST_MODEL"}
 

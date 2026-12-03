@@ -31,15 +31,17 @@ import json
 import os
 import math
 import re
+import weakref
 
 from .ask_trace import count as _trace_count, mark as _mark, note as _note   # progress observer: records, never decides
-from .chunk_index import visible as chunk_visible
+from .chunk_index import ASK_TIME, visible as chunk_visible
 from .interpreter import ChatError, ChatMiss, _unit_families
 from .metric_sql import rows_repeat
 from .metric_sql import (AGGREGATES, ClarificationNeeded, Filter, MetricPlan, MetricQueryError, SourceWithheld,
                          MAX_HOPS, _declared_path, _get_ansi_expr, _helios, _list_distinct_values, _list_metric_defs,
                          _check_sources, _metric_tables, _model_columns, _ratio_parts, column_range, compute_metric, counts_distinct,
                          extract_dates, loaded_tables, query_field, table_date_field, table_key)
+from .metric_sql import _batch_and_revision, _latest_in_batch, snapshot_field
 from .path1 import _card_unit
 from .metric_sql import _STOP
 from .periods import _DAY as _DAY_WORDS, _GRAIN, _day, blank, parse_periods, preceding, shifted
@@ -188,6 +190,7 @@ class _Ctx:
         self.assumed = []        # what the system added that the question does not state (a default date): never shown as asked
         self.assumed_filters = set()   # (column lower, value) of the filters it added: marked on each fact as `assumed`
         self.typed = None        # what the person typed, in its own language
+        self.settled = []        # the reason of a clarification the last turn asked, which this question answers (N1)
 
     def column(self, table, column):
         d = self.fields.get((table.lower(), column.lower()))
@@ -232,6 +235,18 @@ def _name_columns(ctx):
         if key and column != key and column.endswith("Name") and f.get("datatype") == "String" and _readable(ctx, table):
             out.append((table, key, column))
     return out
+
+
+def identifying_names(ctx):
+    """The (table, key, column) of `_name_columns` whose column is its table's ONLY name column: a record's name. A table
+    with several name parts (FirstName, MiddleName, LastName) has no identifying name; one part names no record. The
+    given semantic model and ontology declare no label attribute of an entity type (a `name` relationship is a naming
+    convention, not a declaration), so the column convention is read from the declared fields (whole-branch review I-1)."""
+    found = _name_columns(ctx)
+    per = {}
+    for t, _, _ in found:
+        per[t] = per.get(t, 0) + 1
+    return [x for x in found if per[x[0]] == 1]
 
 
 def _qwords(text):
@@ -296,7 +311,7 @@ def _entities(ctx):
         entity = {"table": table, "column": key, "value": keys[0] if len(keys) == 1 else None, "how": "named",
                   "text": sorted(names)[0], "span": span}
         if len(keys) != 1:
-            entity["ambiguous"] = keys[:10]
+            entity["ambiguous"], entity["count"] = keys[:10], len(keys)     # the true number, before the list is cut
         longest.setdefault(span, []).append(entity)
     for span in sorted(longest, key=len, reverse=True):     # a name inside a longer matched name is part of it
         if any(span != other and f" {span} " in f" {other} " for other in longest):
@@ -1699,6 +1714,13 @@ def _shape(fact):
             "kind": fact.get("kind", "metric"), "batchHash": fact["batchHash"], "modelRevision": fact["modelRevision"]}
 
 
+def shared_name(e):
+    """The clarification of a name several records of one table share (an entity with `ambiguous` keys): the older
+    path's, and the loop's query tool's (N1 S3), so both ask in the same words."""
+    return ClarificationNeeded("entity", e["text"], set(e["ambiguous"]), message=(
+        f"{e.get('count') or len(e['ambiguous'])} records of {e['table']} are named {e['text']!r}. Give the {e['column']} of the one you mean."))
+
+
 def _facts(ctx, plan, offers):
     """[fact] for the plan's measure. Raises ClarificationNeeded, SourceWithheld, MetricQueryError, LookupError (a
     record the data does not hold)."""
@@ -1723,8 +1745,7 @@ def _facts(ctx, plan, offers):
     entities += [e for e in plan.get("_narrow", ()) if e not in entities]     # records the cited clauses name
     for e in entities:
         if e.get("ambiguous"):
-            raise ClarificationNeeded("entity", e["text"], set(e["ambiguous"]), message=(
-                f"{len(e['ambiguous'])} records of {e['table']} are named {e['text']!r}. Give the {e['column']} of the one you mean."))
+            raise shared_name(e)
     references = set(_id_tokens(ctx, ctx.question))
     if plan["evidence"] and any(str(f["value"]).strip() in references for f in plan["filters"]):
         # a document reference no table holds cannot scope the data; the documents answer for that document
@@ -1878,6 +1899,18 @@ def _facts(ctx, plan, offers):
             date_field = None
     if periods:
         _check_period(ctx, table, date_field or table_date_field(ctx.defs, table)[0], periods, label)
+    declared = None
+    snap = None
+    if plan["aggregate"] in ("value", "min", "max", "avg") and not plan["time"]:
+        snap = _kept_per_date(ctx, table)
+    if snap and not any(f.field.rpartition(".")[2].lower() == snap.lower() for f in filters) \
+            and not parse_periods(ctx.question or "")[0] and not _OVER_TIME.search(ctx.question or ""):
+        # a value, minimum, maximum or average of a table the model declares as kept per business date, and no date
+        # stated (in the plan, a filter or the question): the model's rule reads the latest business date and says so
+        # under Assumed (K2), in every engine
+        declared = _latest_snapshot(ctx, table, snap, _keyed_record(ctx, table, filters))
+        if declared:
+            period, date_field = (str(declared)[:10],) * 2, snap
     aggregates = {"value": [None], "range": ["min", "max"]}.get(plan["aggregate"], [plan["aggregate"]])
     counted = _count_field(ctx, table, dimension, date_field if periods else None, bool(periods)) if plan["aggregate"] == "count" else None
     # a value the source metric requires once (one currency) must be one value in the rows read, also for a grouped field
@@ -1906,7 +1939,10 @@ def _facts(ctx, plan, offers):
         fact = query_field(ctx.ws, (counted or d)["id"], filters, ctx.db, aggregate=aggregate, period=period, date_field=date_field,
                            max_hops=MAX_HOPS, **grouping)
         if fact is None:
-            raise LookupError(f"The data holds no {label} for the record the question names.")
+            if declared and getattr(ctx, "record_held", True) is None:      # a keyed record on no date at all
+                raise LookupError(NONE_KEY.format(entity=_entity_name(ctx, table)))
+            raise LookupError(NONE_LATEST.format(entity=_entity_name(ctx, table), day=period[0]) if declared else
+                              f"The data holds no {label} for the record the question names.")
         view, used = _filters_view(ctx, fact, table)
         out.append({**_shape(fact), "filters": view, "usedDefinitions": used, "aggregate": aggregate,
                     **({"rows": fact["rows"]} if group else {})})
@@ -1991,17 +2027,69 @@ def _record_facts(ctx, cited, links):
     return out
 
 
-def _latest_snapshot(ctx, table, column):
-    """The latest snapshot date `table.column` holds, said under "Assumed" (never as a condition of the question);
-    None when the data holds none."""
+def _entity_name(ctx, table):
+    """The entity type the given ontology maps to `table` (as `lookup` names it), else the table's record kind."""
+    if os.environ.get("V2_ASK_ONTOLOGY", "").strip() in ("", "0"):     # the given ontology is read only when switched on
+        return _record_kind(table)
     try:
-        latest = column_range(ctx.db, ctx.dataset, table, column)[1]
+        from . import foundation as fd
+        from .ask_agent import _given
+        state = tuple((str(p), p.stat().st_mtime_ns if p.is_file() else None) for p in fd.files(ctx.dataset))
+        given = _given(ctx.dataset, state)
+        model = {"datasets": [d.get("source_metadata") or {} for d in ctx.defs if d.get("kind") == "dataset"]}
+        return (given.entity_of_table(table, model) if given is not None else None) or _record_kind(table)
+    except Exception:  # noqa: BLE001 - a name for a sentence; no foundation names the table's record kind
+        return _record_kind(table)
+
+
+def _latest_snapshot(ctx, table, column, record=None):
+    """The latest snapshot date `table.column` holds, said under "Assumed" (never as a condition of the question);
+    None when the data holds none. One scope for every engine (K2): the workspace's source batch when the table has a
+    batch column, as every read of it is filtered to that batch (a later date of another batch would read no row);
+    else the whole table. `record` ({key column: value}, a record named by the table's declared key): when that record
+    is absent on the latest date, the latest date that holds it, said with NOTE_RECORD_LATEST (user decision,
+    3 December; one more statement). A record on no date keeps the latest date, so its read finds nothing."""
+    ctx.record_held = True
+    batch = _batch_and_revision(ctx.ws)[0]
+    batch = batch if batch and "sourcebatch" in _model_columns(ctx.defs).get(table.lower(), set()) else None
+    try:
+        latest = (_latest_in_batch(ctx.db, ctx.dataset, table, column, batch) if batch
+                  else column_range(ctx.db, ctx.dataset, table, column)[1])
+        held = _latest_in_batch(ctx.db, ctx.dataset, table, column, batch, where=record) if record and latest else None
     except (MetricQueryError, ValueError):
         return None
+    note = NOTE_LATEST
+    if record:
+        ctx.record_held = held or None     # None: no row of the batch holds this key, on any date
+    if held and str(held)[:10] < str(latest)[:10]:
+        latest, note = str(held)[:10], NOTE_RECORD_LATEST
     if latest:
-        ctx.assumed.append(NOTE_LATEST.format(day=_spoken(latest)))
+        ctx.assumed.append(note.format(day=_spoken(latest)))
         ctx.assumed_filters.add((column.lower(), str(latest)[:10]))
     return latest
+
+
+def _kept_per_date(ctx, table):
+    """The snapshot field of a table whose records are kept per business date: the model declares the field
+    (`snapshot_field`) and the table's records repeat across its dates (`rows_repeat`, the test the sum, count and metric
+    branches use). The declaration alone cannot tell an event table (a transaction kept on its one business date) from
+    a state table, so the data decides that part (fix round 3, N-1). None otherwise."""
+    snap = snapshot_field(ctx.defs, table)
+    batch = next(((s.get("citation") or {}).get("sha256") for s in ctx.ws["sources"]
+                  if s.get("kind") == "workbook" and s.get("access") != "withheld"), None)
+    try:
+        return snap if snap and rows_repeat(ctx.db, ctx.dataset, table, table_key(ctx.defs, table), batch) else None
+    except MetricQueryError:
+        return None
+
+
+def _keyed_record(ctx, table, filters):
+    """{key column: value} when the filters name one record of `table` by its declared key (`table_key`: the primary
+    key without the batch and the snapshot date, one column), else None."""
+    key = table_key(ctx.defs, table)
+    one = [f for f in filters if key and f.op == "=" and not isinstance(f.value, list)
+           and "." not in f.field and f.field.lower() == key.lower()]
+    return {key: one[0].value} if len(one) == 1 else None
 
 
 def _required_once(ctx, field, filters):
@@ -2124,6 +2212,27 @@ def _windows(text):
     return [(w, h) for w, h in dict(found).items() if len(w) >= 6]
 
 
+_VECTORS = weakref.WeakKeyDictionary()      # embedder -> {query text: vector}
+
+
+def query_vector(embedder, text):
+    """The vector of one query text, embedded once per embedder (the server's) and kept in memory for its life (N1 S4):
+    the same text always searches with the same vector. A failure raises and is not kept, so the next call tries again.
+    Vectors are kept as the embedder returned them (not the float32 of `embedding_cache`).
+    ponytail: one entry per distinct query text, never evicted; an LRU bound when a server runs for weeks."""
+    token = ASK_TIME.set(True)   # A10: the provider call has the short question limit (`chunk_index.MistralEmbedder`)
+    try:
+        try:
+            held = _VECTORS.setdefault(embedder, {})
+        except TypeError:        # an embedder that takes no weak reference is not cached
+            return embedder.embed([text])[0]
+        if text not in held:
+            held[text] = tuple(embedder.embed([text])[0])     # stored only after a vector came back
+        return list(held[text])      # a caller's copy: the kept vector never changes
+    finally:
+        ASK_TIME.reset(token)
+
+
 def _search(ctx, query, *, limit=20, hidden=False, only=None):
     """(rows, mode). Visible rows only, or every row when `hidden` (used to detect a withheld source). `only`: the
     sources searched (every other source is excluded)."""
@@ -2132,7 +2241,7 @@ def _search(ctx, query, *, limit=20, hidden=False, only=None):
     vector = None
     if ctx.embedder is not None:
         try:
-            vector = ctx.embedder.embed([query])[0]
+            vector = query_vector(ctx.embedder, query)
         except Exception:  # an embedder failure falls back to keyword search; it never blocks the answer
             ctx.notes.append("Embedding search was unavailable; keyword search was used.")
     exclude = () if hidden else tuple(ctx.principal["withheld"])
@@ -3015,6 +3124,13 @@ NOTE_RANGE = "Dates in the data run from {low} to {high}."
 NOTE_EXAMPLES = "Name one {thing}, for example: {examples}. The data holds {count} of them."
 NOTE_OTHER_DATES = "Other business dates: {values}; type one to use it."
 NOTE_LATEST = "No date was given, so the latest business date in the data was used: {day}."
+NOTE_RECORD_LATEST = "No date was given, so the latest business date that holds this record was used: {day}."
+NONE_KEY = "The data holds no record of {entity} with this key."
+NONE_LATEST = "The data holds no record of {entity} with this key on {day}, the latest business date."
+# a question about change over time reads every date of a snapshot table, never only the latest (K2)
+# ponytail: a word list; a planner field "over time" is the upgrade when a change question is missed
+_OVER_TIME = re.compile(r"\bchang\w*|\bover\s+time\b|\bhistor\w*|\btrend\w*|\bprevious\w*|\bever\b|\bsince\b|"
+                        r"\bused\s+to\b|变化|变更|历史|趋势|變化|變更|歷史|趨勢", re.I)
 NOTE_DROPPED = "The data holds no {what} named {value}, so the answer is not limited to it."
 NOT_PLANNED = ("The question could not be planned as a query this time. Name what to measure and one condition, such as "
                "a date or a product.")
@@ -3210,9 +3326,10 @@ def _group_hints(ctx, d, plan):
     return {"hints": [{"label": ONE_TOTAL, "text": total}], "hintKind": "question"}
 
 
-def _entity_hints(ctx, exc):
-    """Records that share the name the question states: one hint per record, the name replaced by its key."""
-    entity = next((e for e in (ctx.offers or {}).get("entities") or () if e.get("ambiguous") and e["text"] == exc.value), None)
+def _entity_hints(ctx, exc, entity=None):
+    """Records that share the name the question states: one hint per record, the name replaced by its key. `entity`:
+    the shared name when it is not among the offers (the loop's query tool)."""
+    entity = entity or next((e for e in (ctx.offers or {}).get("entities") or () if e.get("ambiguous") and e["text"] == exc.value), None)
     if entity is None:
         return {}
     table, key = entity["table"], entity["column"]
@@ -3276,13 +3393,89 @@ def _is_measure(d):
         role == "attribute" and (d.get("source_metadata") or {}).get("datatype") in NUMERIC)
 
 
+CONFLICT = "The record of this {kind} holds {recorded}, and the cited document states {stated}. Which one do you mean?"
+RECORDED_VALUE = "The recorded value: {value}"
+STATED_VALUE = "The value the document states: {value}"
+DOCUMENT_ASK = "Give the value the document states."
+
+
+def _same_value(a, b):
+    """Equal as numbers, or as text without case, spacing and end punctuation ("Contoso Cycles." is "Contoso Cycles")."""
+    if _is_number(a) and _is_number(b):
+        return float(str(a).replace(",", "")) == float(str(b).replace(",", ""))
+    end = lambda x: _norm(str(x)).casefold().rstrip(" .。,，;；:：!！?？")  # noqa: E731
+    return end(a) == end(b)
+
+
+def record_conflict(ctx, question, value, sources, links):
+    """N1 S2, one rule for both paths: an approved (corrected) evidence link of a cited source states `value` (the
+    answer's value, read from the passage) for a field of a record whose kind the question's words name, and that
+    record holds another value. Returns {kind, recorded, stated, table, key, value, field} or None. Only a readable
+    table and a readable source count; a question that already asks for the document's value (DOCUMENT_ASK) is no
+    conflict, and neither is a question that answers this clarification (`ctx.settled`: the reason the last turn asked)."""
+    if ctx.ek is None or value in (None, "") or isinstance(value, bool) or DOCUMENT_ASK.casefold() in str(question).casefold():
+        return None
+    asked = _content(question)
+    for k in links or ():
+        if k.get("status") != "corrected" or k.get("source_id") not in sources or k.get("source_id") in ctx.principal["withheld"] \
+                or k.get("stated_value") in (None, "") or not _same_value(k["stated_value"], value):
+            continue
+        d = ctx.by_short.get(_short(str(k.get("definition_id") or "")))
+        if (d or {}).get("kind") != "field":
+            continue
+        table, column = d["source_id"].split("/")[-2:]
+        kind = _record_kind(table).lower()
+        key = _record_key(ctx, table)
+        if not key or not _readable(ctx, table) or not {_stem(w) for w in _qwords(kind)} <= asked:
+            continue
+        for e in k.get("entity_keys") or ():
+            m = re.fullmatch(r"(\w+)\.(\w+)=(.+)", str((e or {}).get("key") if isinstance(e, dict) else ""))
+            if not m or m[1] != table or m[2] != key:
+                continue
+            recorded = (ctx.ek.row(table, key, m[3]) or {}).get(column)
+            if recorded not in (None, "") and not _same_value(recorded, value):
+                said = CONFLICT.format(kind=kind, recorded=recorded, stated=value)
+                fixed = CONFLICT.split("{", 1)[0].strip()      # the reason's fixed words before its first value
+                if any(len(str(x).rstrip("…").strip()) > len(fixed) and said.startswith(str(x).rstrip("…").strip())
+                       for x in getattr(ctx, "settled", ()) or ()):
+                    return None      # the person answered this question in their own words: it is settled
+                return {"kind": kind, "recorded": recorded, "stated": str(value), "table": table, "key": m[3], "field": d}
+    return None
+
+
+def conflict_choices(ctx, conflict, question):
+    """(reason, hints) of a `record_conflict`: the record's value (asked of the data by its key) and the document's
+    value (the question again, asking for the document's value). The same words on both paths."""
+    word = " ".join(_split_name(conflict["table"].rsplit("_", 1)[-1])).title()
+    asked = str(question).strip().rstrip("?.! ")
+    return CONFLICT.format(kind=conflict["kind"], recorded=conflict["recorded"], stated=conflict["stated"]), [
+        {"label": RECORDED_VALUE.format(value=conflict["recorded"]),
+         "text": f"What is the {_name(ctx, conflict['field'])} of {word} {conflict['key']}?"},
+        {"label": STATED_VALUE.format(value=conflict["stated"]), "text": f"{asked}? {DOCUMENT_ASK}"}]
+
+
+def _by_code(cause, ctx=None):
+    """True for a clarification from a choice set code knows (N1 S1): two records of one table share a name the plan
+    uses, a reviewed catalog name maps to several definitions, or a linked record and the cited passage state different
+    values (`record_conflict`)."""
+    if isinstance(cause, ClarificationNeeded) and not isinstance(cause, SourceWithheld):
+        if cause.field != "entity":
+            return False
+        # only a record's name (`identifying_names`): a shared name part ("Diaz") goes to the loop as before
+        entity = next((e for e in ((ctx.offers if ctx is not None else None) or {}).get("entities") or ()
+                       if e.get("ambiguous") and e["text"] == cause.value), None)
+        return entity is not None and entity["table"] in {t for t, _, _ in identifying_names(ctx)}
+    # "figures" (`_contradicts`) is not: it rests on the reading model's summary (controller, fix round 1)
+    return isinstance(cause, tuple) and cause[0] in ("definitions", "conflict")
+
+
 def _hints(ctx, cause, plan):
     """{hints, hintKind, hintNote} for a clarification; {} when the semantic layer offers no real choice."""
     d = ctx.by_short.get(plan.get("measure")) if isinstance(plan.get("measure"), str) else None
     fixed = getattr(ctx, "fixed", None)      # a test's stand-in context may hold only the question
     asked = ctx.question.strip() if fixed is None else _asked(ctx, d or fixed, plan)
     asked = asked if asked[-1:] in ".?!" else asked + "?"
-    if isinstance(cause, tuple) and cause[0] == "hints":       # built with the reason (`_intent`)
+    if isinstance(cause, tuple) and cause[0] in ("hints", "conflict"):       # built with the reason (`_intent`)
         return cause[1]
     if cause == "figures":
         return {"hints": [{"label": RECORDED, "text": f"{asked} Give the recorded figure."},
@@ -3892,7 +4085,7 @@ def _group_names(ctx, group_by, keys):
 
 
 def answer(question, workspace, principal, *, database=None, chunks=None, links=None, entity_keys=None, chat=None,
-           embedder=None, catalog=None, definition=None, original=None, earlier=None):
+           embedder=None, catalog=None, definition=None, original=None, earlier=None, settled=None, flags=None):
     """The structured answer. `workspace` is the principal's projection; `links` is a callable that returns the
     stored, corrected Output A links the principal may read. `catalog` is `published_catalog(...)` (already scoped to
     the principal); it is used only when V2_ASK_CATALOG is "published". The reply carries `semantics` (contract C1)."""
@@ -3909,6 +4102,7 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
         ctx.fixed = ctx.by_short.get(_short(definition)) if isinstance(definition, str) else None
         ctx.before = dict(reversed(x.split(" = ", 1)) for x in before)      # the period code wrote out -> its words
         ctx.wanted, ctx.gap, ctx.typed, ctx.source = wanted, gap, original, f"{original} {earlier or ''}"
+        ctx.settled = list(settled or ())
         return ctx
     ctx = fresh()
     if ask_verify.enabled() and chat is not None and workspace["id"] in principal["datasets"]:
@@ -3917,6 +4111,10 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
     else:
         reply = _answer(ctx, question, workspace, principal, chat)
     reply.pop("_planFacts", None)
+    # A9: `flags` (a dict, or None) gets {"unmet": True} for an answer whose required document needs were all not found;
+    # read by `ask_actions._engines` only, so the reply itself is unchanged
+    if reply.pop("_unmet", None) and reply["status"] == "answered" and isinstance(flags, dict):
+        flags["unmet"] = True
     if reply["status"] == "refused" and ctx.ungrounded and reply.get("refusalReason") in ("no supported answer", "not read") \
             and not _short_note((reply.get("plan") or {}).get("unsupported"), question):
         reply.update(status="clarify", reason=NAMES_NOTHING, summary=NAMES_NOTHING, _cause=("hints", _measure_hints(ctx)))
@@ -3927,6 +4125,8 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
             reply.update(_hints(ctx, cause, reply.get("plan") or {}))
         except Exception:      # hints help; a failure to build them never costs the clarification
             pass
+    if reply["status"] == "clarify" and _by_code(cause, ctx) and len(reply.get("hints") or ()) >= 2:
+        reply["clarifiedBy"] = "code"      # N1 S1: two readings code can see; final, never handed to the loop
     if ctx.fixed is not None:  # the next choice keeps the chosen definition (a choice of another one names its own)
         for hint in reply.get("hints") or ():
             hint.setdefault("definition", ctx.fixed["id"])
@@ -4560,6 +4760,12 @@ def _answer(ctx, question, workspace, principal, chat):
     if found and any(x for x in found) and not cited:
         return _refusal(ctx, "refused", "No citation could be verified.", refusalReason="no supported answer",
                         entities=shown, plan=plan)
+    conflict = record_conflict(ctx, question, conclusion, {c["source"] for c in cited}, all_links) \
+        if result is None and not facts and cited else None
+    if conflict:        # N1 S2: a record of the asked kind and the cited passage disagree; code asks, never picks
+        reason, hints = conflict_choices(ctx, conflict, question)
+        return _refusal(ctx, "clarify", reason, entities=shown, definitions=definitions, plan=plan,
+                        _cause=("conflict", {"hints": hints, "hintKind": "choice"}))
     linked = {k["definition_id"] for k in all_links if k.get("definition_id") and k.get("relation") != "none"
               and k.get("status") != "rejected" and k["chunk_id"] in {c["chunkId"] for c in cited}}
     definitions = list(dict.fromkeys([*(f["definition"] for f in facts), *(d for f in facts for d in f["usedDefinitions"]), *sorted(linked)]))
@@ -4587,4 +4793,7 @@ def _answer(ctx, question, workspace, principal, chat):
             "definitions": definitions, "facts": [{k: v for k, v in f.items() if k not in ("usedDefinitions", "aggregate", "rows")} for f in facts],
             "citations": cited, "conclusion": conclusion, "summary": summary or template or None,
             "comparison": result, "entities": shown, "notes": ctx.notes, "plan": plan, "checked": True,
-            "_planFacts": planned, **({"groups": groups} if groups else {})}
+            "_planFacts": planned, **({"groups": groups} if groups else {}),
+            # A9: the plan needs documents and not one required need was found: kept apart (`answer` flags), never shown
+            **({"_unmet": True} if any(n["required"] for n in plan["evidence"])
+               and not any(x for n, x in zip(plan["evidence"], found) if n["required"]) else {})}

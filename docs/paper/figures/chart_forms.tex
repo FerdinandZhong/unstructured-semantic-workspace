@@ -1,11 +1,11 @@
-% Forms read through OCR, held-out sets 2 to 4, means of three live runs (controller, 27 November 2026).
+% Forms read through OCR, early set B and test sets 1 and 2, means of three live runs (controller, 27 November 2026).
 % Source: Table tab:wholedoc; run totals in the controller's score files (scores_ocr, scores_base_r3, scores_base_r3b, scores_r3b).
-% Recall = mean right links / expected: set 2 102.3 and 156.3 of 244; set 3 96 and 204.7 of 270; set 4 76.7 and 168 of 242.
+% Recall = mean right links / expected: early set B 102.3 and 156.3 of 244; test set 1 96 and 204.7 of 270; test set 2 76.7 and 168 of 242.
 \begin{tikzpicture}
 \begin{axis}[evchart, name=a, width=0.5\textwidth, height=4.2cm, bar width=11pt,
   ymin=0, ymax=1, ytick={0,0.25,0.5,0.75,1}, ylabel={Recall on table links},
   symbolic x coords={S2,S3,S4},
-  xticklabels={Set 2\\(244 links),Set 3\\(270 links),Set 4\\(242 links)}, x tick label style={align=center},
+  xticklabels={Early set B\\(244 links),Test set 1\\(270 links),Test set 2\\(242 links)}, x tick label style={align=center},
   xtick=data, enlarge x limits=0.25, title={\scriptsize (a)}, title style={at={(0.02,0.98)},anchor=north west},
   legend to name=formsleg, legend columns=2]
 \addplot[barBase] coordinates {(S2,0.42) (S3,0.36) (S4,0.32)};
@@ -15,7 +15,7 @@
 \begin{axis}[evchart, at={(a.outer south east)}, anchor=outer south west, xshift=0.3cm, width=0.5\textwidth, height=4.2cm, bar width=11pt,
   ymin=0, ymax=18, ylabel={Wrong links per run},
   symbolic x coords={S2,S3,S4},
-  xticklabels={Set 2,Set 3,Set 4}, x tick label style={align=center},
+  xticklabels={Early set B,Test set 1,Test set 2}, x tick label style={align=center},
   xtick=data, enlarge x limits=0.25, title={\scriptsize (b)}, title style={at={(0.02,0.98)},anchor=north west},
   every node near coord/.append style={/pgf/number format/precision=1}]
 \addplot[barBase] coordinates {(S2,11.7) (S3,11.7) (S4,13.3)};

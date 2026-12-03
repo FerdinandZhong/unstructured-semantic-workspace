@@ -19,6 +19,8 @@ _CURRENT = contextvars.ContextVar("ask_trace", default=None)
 REQUEST_ID = re.compile(r"^[a-f0-9]{16,64}$")
 RETAIN_SECONDS = 30
 
+# N6: the engine at work, a fixed code the page words itself: the older path's direct plan, or the loop step by step
+PHASES = ("direct", "stepwise")
 ANSWER = [("route", "Route"), ("understand", "Understand the question"), ("plan", "Plan"), ("query", "Query the data"),
           ("read", "Read the documents"), ("decide", "Check and decide")]
 PREVIEW = [("route", "Route"), ("preview", "Build the preview"), ("spark", "Generate the Spark job"),
@@ -37,6 +39,7 @@ class Trace:
         self.calls, self.max_steps, self.last = 0, None, None   # agent steps that ran, the cap, the last tool (live only)
         self.actions = []       # the action log of the live view: {tool, words, document, count, state}, oldest first
         self._from, self._prior = 0, 0          # the running visit's start and the stage's time from earlier visits
+        self.phase = None       # which engine works (PHASES), live only: never stored with the steps (N6)
 
     def _step(self, key):
         return next(s for s in self.steps if s["key"] == key)
@@ -147,6 +150,14 @@ def stopped_call(tool, words=None, document=None):
     if trace is not None:
         with trace.lock:
             trace.actions.append({"tool": tool, "words": _shown(words), "document": document, "count": None, "state": "done"})
+
+
+def phase(code):
+    """Set which engine works now (PHASES) on this thread's trace; an unknown code, or no traced request, is ignored."""
+    trace = _CURRENT.get()
+    if trace is not None and code in PHASES:
+        with trace.lock:
+            trace.phase = code
 
 
 def note(**detail):
@@ -286,6 +297,9 @@ class Progress:
         out = {"steps": trace.view(live=True), "done": trace.ended is not None}
         with trace.lock:
             calls, cap, last, acts = trace.calls, trace.max_steps, trace.last, [dict(a) for a in trace.actions]
+            code = trace.phase
+        if code:
+            out["phase"] = code
         if calls:
             out.update(toolCalls=calls, maxSteps=cap, lastStep=last)
         if acts:

@@ -142,7 +142,8 @@ const LOG = {find_concepts: ['Looking up "{words}" in the semantic layer', 'Look
   query: ['Querying the data', 'Queried the data', null, null, 'fact'], compare: ['Comparing two values', 'Compared two values'],
   search_passages: ['Searching the documents for "{words}"', 'Searched the documents for "{words}"',
     'Searching the documents', 'Searched the documents', 'passage'],
-  read_passage: ['Reading a passage', 'Read a passage']};
+  read_passage: ['Reading a passage', 'Read a passage'],
+  lookup: ['Looking up a {words} record', 'Looked up a {words} record', 'Looking up a record', 'Looked up a record', 'attribute']};
 const LOG_OF = {search_passages: ['Searching {document} for "{words}"', 'Searched {document} for "{words}"', 'Searching {document}', 'Searched {document}'],
   read_passage: ['Reading a passage of {document}', 'Read a passage of {document}']};
 // The text of an action line and, apart, its count: only the text is cut when the line is too long.
@@ -161,17 +162,23 @@ export function StepRail({count, max}) {
     {Array.from({length: total}, (_, i) => <i key={i} className={i < count - 1 ? 'on' : i === count - 1 ? 'on now' : ''} />)}</span>;
 }
 
-export function InlineSteps({model, steps, live, recent, earlier, onOpenPanel}) {
+// Which engine works (GET /api/ask/progress `phase`, plan 2026-12-01 N6): a fixed line under the running step. An
+// unknown code shows nothing.
+const PHASE = {direct: 'Trying a direct plan…', stepwise: 'The direct plan was not enough; searching step by step…'};
+
+export function InlineSteps({model, steps, live, recent, earlier, phase, onOpenPanel}) {
   const [open, setOpen] = useState(false);
   steps = steps || [];
+  const phaseLine = PHASE[phase];
   if (live) return <div className="pf-isteps live" data-steps aria-live="polite">
-    {!steps.length ? <p className="pf-muted">{t("Waiting for the server's first recorded step…")}</p>
+    {!steps.length ? <p className="pf-muted" data-placeholder>{t('Reading the question…')}</p>
       : <ol className="pf-isteps-live">{steps.map(step => <li key={step.key} className={step.state} data-step={step.key} data-state={step.state}>
         <span className="pf-ist-icon" aria-hidden="true">{step.state === 'running' ? <span className="pf-spinner" /> : ICON[step.state]}</span>
         <span className="pf-ist-title">{serverText(step.title)}</span><span className="pf-step-ms">{duration(step.ms)}</span>
-        {step.state === 'running' && recent?.length > 0 && <ul className="pf-ist-log" data-action-log>
+        {step.state === 'running' && (recent?.length > 0 || phaseLine) && <ul className="pf-ist-log" data-action-log={recent?.length > 0 ? '' : undefined}>
+          {phaseLine && <li className="pf-ist-earlier" data-phase={phase}>{t(phaseLine)}</li>}
           {earlier > 0 && <li className="pf-ist-earlier" data-earlier>{t('+{count} earlier', {count: earlier})}</li>}
-          {recent.map((a, i) => <li key={i} className={a.state} data-action={a.tool} data-state={a.state} title={actionText(a).text + actionText(a).count}>
+          {(recent || []).map((a, i) => <li key={i} className={a.state} data-action={a.tool} data-state={a.state} title={actionText(a).text + actionText(a).count}>
             <span aria-hidden="true">⎿</span><span className="pf-ist-act">{actionText(a).text}</span>
             <span className="pf-ist-count">{actionText(a).count}</span></li>)}</ul>}</li>)}</ol>}
   </div>;

@@ -41,3 +41,28 @@ Answers come from `links.json` and the AdventureWorks CSVs. Amounts are USD.
 10. **Refusal.** 示例自行车制造有限公司与 Blue Lake Cycle Trading 签订的合同约定的质量保证期是多少？
     *What warranty period does the contract with Blue Lake Cycle Trading set?*
     Answer: Refuse. No document and no table names Blue Lake Cycle Trading. The answer must say the party is not in the data and must not borrow a period from another contract.
+
+## Traditional Chinese contract MFG-ZHTW-01 (recording, 1 December 2026)
+
+MFG-ZHTW-01 is uploaded during the recording. It covers purchase order 4004. Answers come from `links.json` and the AdventureWorks CSVs. Amounts are USD.
+
+11. **Simple, from the document.** MFG-ZHTW-01 採購契約的保固期間多長？賣方遲延交貨的違約金如何計算？
+    *How long is the warranty in MFG-ZHTW-01, and how is the late-delivery penalty calculated?*
+    Answer: 18 months from acceptance (第六條). For late delivery, the seller pays 1‰ of the price of the delayed part per day, capped at 10% of the total price; after 20 days of delay the buyer may rescind (第七條). No table holds these values.
+
+12. **Simple, from the data.** 採購單 4004 的廠商是哪一家？採用哪種運送方式？何時出貨？
+    *Which vendor is on purchase order 4004, which ship method does it use, and when did it ship?*
+    Answer: Integrated Sport Products (VendorID 1636, account INTEGRAT0001). Ship method OVERSEAS - DELUXE (ShipMethodID 3). Order date 2024-11-02, ship date 2024-11-27 (Purchasing_PurchaseOrderHeader, Purchasing_Vendor, Purchasing_ShipMethod).
+
+13. **Document plus data.** MFG-ZHTW-01 所載的價金與總計，是否與採購單 4004 的金額一致？
+    *Do the price and total stated in MFG-ZHTW-01 match purchase order 4004?*
+    Answer: Yes. The contract states 46383.00 before tax, tax 3710.64, freight 927.66 and a total of 51021.30 (第二條). Purchasing_PurchaseOrderHeader 4004 holds SubTotal 46383.0000, TaxAmt 3710.6400, Freight 927.6600 and TotalDue 51021.3000. The three LineTotal values (13471.50, 3849.00, 29062.50) sum to the SubTotal.
+
+14. **Across the contract files.** MFG-ZHTW-01 的保固期間，與 MFG-ZH-06 品質保證及驗收協議的品質保證期各是多久？哪一份較長？
+    *What are the warranty periods in MFG-ZHTW-01 and in the quality agreement MFG-ZH-06, and which is longer?*
+    Answer: MFG-ZHTW-01: 18 months from acceptance (第六條). MFG-ZH-06: 12 months from acceptance (第六条). MFG-ZHTW-01 is longer by 6 months. The inspection periods also differ: 7 days (MFG-ZHTW-01 第四條) versus 5 days in MFG-ZH-06 第三条, extended to 10 days when performance sampling is needed.
+    Needs `V2_ZH_SOURCES=1`: MFG-ZH-06 is a source only with that switch on (the scratch server has it on).
+
+15. **Summary.** 請摘要 MFG-ZHTW-01 採購契約的重點。
+    *Summarize the main terms of MFG-ZHTW-01.*
+    Answer: Contract PC-TW-2024-004004, signed 2 November 2024, for purchase order 4004. Buyer 範例自行車製造有限公司 (synthetic); seller Integrated Sport Products. Three lines: Long-Sleeve Logo Jersey, M (LJ-0192-M) 350 × 38.49 = 13471.50; L (LJ-0192-L) 100 × 38.49 = 3849.00; XL (LJ-0192-X) 750 × 38.75 = 29062.50. Price 46383.00 before tax; total 51021.30 with tax and freight. Shipped by OVERSEAS - DELUXE on 27 November 2024; delivery by 2 December 2024. Acceptance within 7 days; replacement within 10 days; payment within 45 days of acceptance and invoice. Warranty 18 months. Late penalty 1‰ per day, capped at 10%; rescission after 20 days. Term to 31 December 2025.

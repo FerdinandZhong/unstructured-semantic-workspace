@@ -1,7 +1,9 @@
-"""Deterministic builder of the Chinese manufacturing contract samples (MFG-ZH-01 ... MFG-ZH-06).
+"""Deterministic builder of the Chinese manufacturing contract samples (MFG-ZH-01 ... 07 and MFG-ZHTW-01).
 
 Three documents fill official model contract texts (official_text/*.md, wording unchanged except filled blanks).
-Three are synthetic documents written for this demo. Every party, product, order and vendor value comes from the
+Three are synthetic documents written for this demo. MFG-ZH-07 is a recording upload (--extra-out). MFG-ZHTW-01
+is a synthetic purchase contract in Traditional Chinese (Taiwan wording); --check also scans it for Simplified-only
+characters and Mainland wording. Every party, product, order and vendor value comes from the
 AdventureWorks CSV projection in ../data/csv. No network, no model call, no randomness.
 
 Run (needs PyMuPDF; python-docx only for --source-dir; pdftotext for --check):
@@ -37,6 +39,15 @@ UPLOADS = None
 SELLER = "示例自行车制造有限公司"
 SELLER_NOTE = "（合成名称，代表样例数据中的制造商）"
 PH = "（合成占位）"
+# MFG-ZHTW-01 (1 December 2026): a synthetic purchase contract in Traditional Chinese with Taiwan contract wording.
+TW = "MFG-ZHTW-01"
+SELLER_TW = "範例自行車製造有限公司"
+SELLER_NOTE_TW = "（合成名稱，代表範例資料中的製造商）"
+PH_TW = "（預留位置）"
+CITY_TW = "範例市"
+# Simplified forms the Traditional file must not hold, beyond the non-Big5 characters of the Simplified files (check()).
+AVOID_TW = ("樣例", "示例", "佔位", "中華民國", "瑕疵所生")
+SIMPLIFIED_ONLY = set("买卖产订购货质证责违约额价应单号认检验损赔偿签双条务权义协议标准间") | set("采后于范湾")
 CITY = "示例市"
 BODIES = {
     "BTHF-2023-0102": ("北京市市场监督管理局、天津市市场监督管理委员会、河北省市场监督管理局",
@@ -500,6 +511,82 @@ def build_docs(db):
                 pay_days="30", warranty="12", late_rate="0.5", buyer_seal=SELLER, vendor_seal=vendor["Name"],
                 items=[[str(i), p["Name"], p["ProductNumber"], unit(p), ln["OrderQty"], money(ln["UnitPrice"]),
                         money(ln["LineTotal"])] for i, (ln, p) in enumerate(rows, 1)])))
+
+    # ---- (h) MFG-ZHTW-01: synthetic purchase contract in Traditional Chinese (Taiwan wording), purchase order 4004
+    d, po_id = TW, "4004"
+    po = db.one("Purchasing_PurchaseOrderHeader", PurchaseOrderID=po_id)
+    vendor = db.one("Purchasing_Vendor", BusinessEntityID=po["VendorID"])
+    ship = db.one("Purchasing_ShipMethod", ShipMethodID=po["ShipMethodID"])
+    lines = [r for r in db.rows("Purchasing_PurchaseOrderDetail") if r["PurchaseOrderID"] == po_id]
+    rows = [(ln, db.one("Production_Product", ProductID=ln["ProductID"])) for ln in lines]
+    pk, vk = {"PurchaseOrderID": po_id}, {"BusinessEntityID": po["VendorID"]}
+    link(d, "首部", "契約編號", "PC-TW-2024-004004", None, None, None)
+    link(d, "首部", "採購單號碼", po_id, "Purchasing_PurchaseOrderHeader", "PurchaseOrderID", pk)
+    link(d, "首部 賣方", "賣方", vendor["Name"], "Purchasing_Vendor", "Name", vk)
+    link(d, "首部 賣方", "廠商編號", vendor["AccountNumber"], "Purchasing_Vendor", "AccountNumber", vk)
+    link(d, "首部", "訂約日期", cdate(po["OrderDate"]), "Purchasing_PurchaseOrderHeader", "OrderDate", pk)
+    for i, (ln, p) in enumerate(rows, 1):
+        k = {"PurchaseOrderDetailID": ln["PurchaseOrderDetailID"]}
+        link(d, f"第一條 第{i}項", "品名", p["Name"], "Production_Product", "Name", {"ProductID": p["ProductID"]})
+        link(d, f"第一條 第{i}項", "料號", p["ProductNumber"], "Production_Product", "ProductNumber", {"ProductID": p["ProductID"]})
+        link(d, f"第一條 第{i}項", "數量", ln["OrderQty"], "Purchasing_PurchaseOrderDetail", "OrderQty", k)
+        link(d, f"第一條 第{i}項", "單價（美元）", money(ln["UnitPrice"]), "Purchasing_PurchaseOrderDetail", "UnitPrice", k)
+        link(d, f"第一條 第{i}項", "金額（美元）", money(ln["LineTotal"]), "Purchasing_PurchaseOrderDetail", "LineTotal", k)
+        link(d, "第三條", f"交貨日期（第{i}項）", cdate(ln["DueDate"]), "Purchasing_PurchaseOrderDetail", "DueDate", k)
+    link(d, "第二條", "價金（美元，未稅）", money(po["SubTotal"]), "Purchasing_PurchaseOrderHeader", "SubTotal", pk)
+    link(d, "第二條", "稅額（美元）", money(po["TaxAmt"]), "Purchasing_PurchaseOrderHeader", "TaxAmt", pk)
+    link(d, "第二條", "運費（美元）", money(po["Freight"]), "Purchasing_PurchaseOrderHeader", "Freight", pk)
+    link(d, "第二條", "總計（美元）", money(po["TotalDue"]), "Purchasing_PurchaseOrderHeader", "TotalDue", pk)
+    link(d, "第三條", "運送方式", ship["Name"], "Purchasing_ShipMethod", "Name", {"ShipMethodID": po["ShipMethodID"]})
+    link(d, "第三條", "出貨日期", cdate(po["ShipDate"]), "Purchasing_PurchaseOrderHeader", "ShipDate", pk)
+    terms = dict(inspect_days="7", replace_days="10", pay_days="45", warranty="18", late_rate="1", late_cap="10",
+                 cancel_days="20", term_end="2025年12月31日")
+    for clause, label, key in [("第四條", "驗收期限（日）", "inspect_days"), ("第四條", "更換期限（日）", "replace_days"),
+                               ("第五條", "付款期限（日）", "pay_days"), ("第六條", "保固期間（月）", "warranty"),
+                               ("第七條", "遲延交貨違約金（遲延部分價金每日千分之）", "late_rate"),
+                               ("第七條", "違約金上限（價金總額百分之）", "late_cap"),
+                               ("第七條", "買方得解除契約之遲延日數", "cancel_days"), ("第八條", "契約有效期間至", "term_end")]:
+        link(d, clause, label, terms[key], None, None, None)
+    assert sum(Decimal(ln["LineTotal"]) for ln, _ in rows) == Decimal(po["SubTotal"])
+    assert Decimal(po["SubTotal"]) + Decimal(po["TaxAmt"]) + Decimal(po["Freight"]) == Decimal(po["TotalDue"])
+    assert len({ln["DueDate"] for ln, _ in rows}) == 1 and len(rows) >= 2
+    docs.append(dict(id=d, kind="synthetic", title="採購契約（合成文件）", parties=[vendor["Name"], SELLER_TW], rows=rows,
+                     text=f"""# 採購契約
+契約編號：{{{{no}}}}
+買方：{{{{buyer}}}}
+賣方：{{{{vendor}}}}
+訂約日期：{{{{sign}}}}　訂約地點：{{{{place}}}}
+買賣雙方本於平等互惠及誠實信用原則，就買方向賣方採購下列貨品事宜，同意訂立本契約，條款如下。本契約對應買方採購單號碼 {{{{po}}}}。
+## 第一條 標的
+項次 | 品名 | 料號 | 單位 | 數量 | 單價（美元，未稅） | 金額（美元，未稅）
+{{{{ROWS:items}}}}
+## 第二條 價金
+本契約價金為美元 {{{{total}}}}（未稅）。稅額為美元 {{{{tax}}}}，運費為美元 {{{{freight}}}}，含稅及運費之總計為美元 {{{{total_due}}}}。價金以美元計價及支付。
+## 第三條 交貨
+賣方應以 {{{{ship}}}} 方式運送，於{{{{ship_date}}}}出貨，並於{{{{due}}}}前將全部貨品運抵買方指定地點{PH_TW}。
+## 第四條 驗收
+買方應於貨品運抵後{{{{inspect_days}}}}日內，依第一條所載品名、料號及數量辦理驗收。驗收不合格者，賣方應於接獲買方書面通知後{{{{replace_days}}}}日內自費更換。
+## 第五條 付款
+買方於驗收合格並收受賣方發票後{{{{pay_days}}}}日內，以電匯一次付清價金。
+## 第六條 保固
+保固期間自驗收合格之日起{{{{warranty}}}}個月。保固期間內，因可歸責於賣方之事由致貨品發生瑕疵者，賣方應負責修補、更換或退款。
+## 第七條 違約責任
+賣方遲延交貨者，每遲延一日，應按遲延部分價金千分之{{{{late_rate}}}}計付違約金，累計以價金總額百分之{{{{late_cap}}}}為上限。遲延逾{{{{cancel_days}}}}日者，買方得解除本契約之全部或一部。
+## 第八條 契約期間
+本契約自訂約日起生效，有效期間至{{{{term_end}}}}止。期間屆滿前已發生之權利義務，不因期間屆滿而受影響。
+## 第九條 準據法及管轄法院
+本契約以買方所在地之法律為準據法。因本契約所生之爭議，雙方應先協商解決；協商不成者，雙方同意以範例地方法院（合成名稱）為第一審管轄法院。
+## 第十條 其他
+本契約一式二份，由買賣雙方各執一份為憑。
+買方（簽章）：{{{{buyer_seal}}}}<br>地址：{PH_TW}<br>代表人：（略） | 賣方（簽章）：{{{{vendor_seal}}}}<br>地址：{PH_TW}<br>代表人：（略）
+""", fills=dict(terms, no="PC-TW-2024-004004", buyer=SELLER_TW + SELLER_NOTE_TW,
+                vendor=f"{vendor['Name']}（範例廠商，廠商編號 {vendor['AccountNumber']}）", sign=cdate(po["OrderDate"]),
+                place=CITY_TW + "（合成地點）", po=po_id, total=money(po["SubTotal"]), tax=money(po["TaxAmt"]),
+                freight=money(po["Freight"]), total_due=money(po["TotalDue"]), ship=ship["Name"],
+                ship_date=cdate(po["ShipDate"]), due=cdate(rows[0][0]["DueDate"]), buyer_seal=SELLER_TW,
+                vendor_seal=vendor["Name"],
+                items=[[str(i), p["Name"], p["ProductNumber"], unit(p), ln["OrderQty"], money(ln["UnitPrice"]),
+                        money(ln["LineTotal"])] for i, (ln, p) in enumerate(rows, 1)])))
     return docs, links
 
 
@@ -580,6 +667,9 @@ b {font-size: 11pt;}
 
 
 def labels(doc):
+    if doc["id"] == TW:
+        return ("範例資料。合成文件，並非真實契約或官方範本。",
+                "Sample data for demonstration. Synthetic document; not a real contract and not an official model text.")
     if doc["kind"] == "official":
         zh, en = BODIES[doc["number"]]
         return (f"样例演示数据。本文件依据{zh}制定的合同示范文本 {doc['number']} 填写，所填内容均为样例值，并非真实合同。",
@@ -589,13 +679,20 @@ def labels(doc):
             "Sample data for demonstration. Synthetic document; not a real contract and not an official model text.")
 
 
+def banner_note(doc):
+    if doc["id"] == TW:
+        return (f"當事人、貨品與訂單取自 AdventureWorks 範例資料（Microsoft，MIT 授權，虛構公司）；「{SELLER_TW}」及「{CITY_TW}」為合成名稱；"
+                f"地址、電話、證照號碼與帳號均以預留位置代替。文件編號 {doc['id']}。")
+    return (f"当事人、产品与订单取自 AdventureWorks 样例数据（Microsoft，MIT 许可，虚构公司）；“{SELLER}”及“{CITY}”为合成名称；"
+            f"地址、电话、证照号码与账号均为占位符。文件编号 {doc['id']}。")
+
+
 def render(doc, archive):
     lines = template_body((OFFICIAL / doc["template"]).read_text(encoding="utf-8")) if doc["kind"] == "official" \
         else doc["text"].splitlines()
     zh, en = labels(doc)
     banner = (f'<div class="banner"><p>{html.escape(zh)}</p><p>{html.escape(en)}</p>'
-              f"<p>当事人、产品与订单取自 AdventureWorks 样例数据（Microsoft，MIT 许可，虚构公司）；“{SELLER}”及“{CITY}”为合成名称；"
-              f"地址、电话、证照号码与账号均为占位符。文件编号 {doc['id']}。</p></div>")
+              f"<p>{banner_note(doc)}</p></div>")
     body = banner + to_html(lines, doc["fills"])
     story = fitz.Story(html=f"<body>{body}</body>", user_css=CSS, archive=archive)
     buf = io.BytesIO()
@@ -610,10 +707,11 @@ def render(doc, archive):
     pdf = fitz.open("pdf", buf.getvalue())
     short = ("依据官方示范文本 %s 填写样例值 / based on official model text %s, filled with sample values"
              % (doc["number"], doc["number"])) if doc["kind"] == "official" else "合成文件 / synthetic document"
+    sample = "範例資料" if doc["id"] == TW else "样例演示数据"
     n = pdf.page_count
     for i, pg in enumerate(pdf, 1):
         pg.insert_htmlbox(fitz.Rect(54, page.height - 52, page.width - 54, page.height - 18),
-                          f"<p>样例演示数据 Sample data for demonstration · {short} · {doc['id']} · {i}/{n}</p>",
+                          f"<p>{sample} Sample data for demonstration · {short} · {doc['id']} · {i}/{n}</p>",
                           css=FONT_CSS + "* {font-family: au; font-size: 7pt; color: #666; text-align: center;}",
                           archive=archive)
     pdf.subset_fonts()
@@ -706,19 +804,21 @@ def check(db, source_dir):
         if not pdf.exists():
             print(f"FAIL {pdf} missing"); fails += 1
             continue
-        if doc["id"] == EXTRA:  # determinism: a fresh render equals the file on disk
+        if doc["id"] in (EXTRA, TW):  # determinism: a fresh render equals the file on disk
             same = render(doc, fitz.Archive(FONT_DIR))[0] == pdf.read_bytes()
-            print(f"{EXTRA}.pdf determinism: fresh render {'identical to' if same else 'DIFFERS from'} file")
+            print(f"{doc['id']}.pdf determinism: fresh render {'identical to' if same else 'DIFFERS from'} file")
             fails += not same
-        text = squash(subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, text=True,
-                                     check=True).stdout)
+        text = squash(pdftext(pdf))
         needles = list(doc["parties"]) + [p["ProductNumber"] for _, p in doc["rows"]] + \
             [money(ln["LineTotal"]) for ln, _ in doc["rows"] if ln] + \
-            [ln["value_as_written"] for ln in links if ln["document"] == doc["id"]] + ["样例演示数据", "Sampledatafordemonstration"]
+            [ln["value_as_written"] for ln in links if ln["document"] == doc["id"]] + \
+            ["範例資料" if doc["id"] == TW else "样例演示数据", "Sampledatafordemonstration"]
         miss = [n for n in needles if squash(n) not in text]
         print(f"{doc['id']}.pdf pdftotext: {len(needles) - len(miss)}/{len(needles)} expected strings found"
               + (f"; MISSING {miss}" if miss else ""))
         fails += bool(miss)
+        if doc["id"] == TW:
+            fails += check_traditional(doc, text, db)
     if source_dir:
         for md, src in SOURCE_DOCX.items():
             body = "\n".join(template_body((OFFICIAL / md).read_text(encoding="utf-8")))
@@ -735,6 +835,43 @@ def check(db, source_dir):
             print(f"{md}: {ok}/{len(blocks)} kept blocks identical to {src} outside filled blanks "
                   f"({len(squash(body))} chars compared)")
     print("CHECK", "PASSED" if not fails else f"FAILED ({fails})")
+    return fails
+
+
+def pdftext(pdf):
+    return subprocess.run(["pdftotext", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, text=True, check=True).stdout
+
+
+def simplified_only():
+    """SIMPLIFIED_ONLY plus every CJK character of the Simplified files MFG-ZH-01 to 06 that Big5 cannot encode."""
+    def big5(ch):
+        try:
+            return bool(ch.encode("big5"))
+        except UnicodeEncodeError:
+            return False
+    seen = set("".join(pdftext(HERE / f"MFG-ZH-0{n}.pdf") for n in range(1, 7)))
+    return SIMPLIFIED_ONLY | {c for c in seen if re.match(r"[㐀-鿿]", c) and not big5(c)}
+
+
+def check_traditional(doc, text, db):
+    """TC-5: no Simplified-only character and no customer (store) or bank name; every CJK character of the source shows."""
+    fails = 0
+    banned = simplified_only()
+    simp = sorted(set(text) & banned)
+    print(f"{TW}.pdf Simplified-only characters: {len(simp)} found ({len(banned)} checked)"
+          + (f"; FOUND {''.join(simp)}" if simp else ""))
+    fails += bool(simp)
+    stores = sorted(r["Name"] for r in db.rows("Sales_Store") if squash(r["Name"]) in text)
+    banks = [w for w in ("銀行", "银行", "bank") if w in text.lower()]
+    print(f"{TW}.pdf customer or bank names: {len(stores) + len(banks)} found" + (f"; FOUND {stores + banks}" if stores or banks else ""))
+    fails += bool(stores or banks)
+    avoid = [w for w in AVOID_TW if w in text]   # Mainland wording a Taiwan reader would notice, and a named jurisdiction
+    print(f"{TW}.pdf wording to avoid: {len(avoid)} found" + (f"; FOUND {avoid}" if avoid else ""))
+    fails += bool(avoid)
+    source = doc["text"] + "".join(map(str, doc["fills"].values())) + "".join(labels(doc)) + banner_note(doc)
+    missing = sorted({c for c in source if re.match(r"[㐀-鿿]", c)} - set(text))
+    print(f"{TW}.pdf glyphs: {'every CJK character of the source text extracted' if not missing else 'MISSING ' + ''.join(missing)}")
+    fails += bool(missing)
     return fails
 
 

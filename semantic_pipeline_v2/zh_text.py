@@ -35,11 +35,38 @@ GLOSSARY = {
 }
 _GLOSS_KEYS = sorted(GLOSSARY, key=len, reverse=True)
 
+# Traditional Chinese (1 December 2026): the Traditional form of exactly the Simplified characters in the keys above and
+# below (周 as 週, the Taiwan form in 週期). It derives Traditional keys at import; it is never applied to input text.
+# ponytail: 交期 also matches inside 提交期限; no cheap general word-boundary rule exists for Chinese.
+TO_TRADITIONAL = dict(zip("买产价单卖发号员库应废录总户报数标准码称税签约编规计订证账货质购费运违销门颜额验采周",
+                          "買產價單賣發號員庫應廢錄總戶報數標準碼稱稅簽約編規計訂證帳貨質購費運違銷門顏額驗採週"))
+
+
+def traditional(word):
+    return "".join(TO_TRADITIONAL.get(ch, ch) for ch in word)
+
+
+# The Traditional twins, plus common Taiwan contract and order words that differ in words, not only in characters.
+TRADITIONAL_GLOSSARY = {**{traditional(k): v for k, v in GLOSSARY.items()},
+                        "採購單": "purchase order", "廠商": "vendor supplier", "品名": "product name",
+                        "料號": "product number", "保固": "warranty", "交期": "due date", "出貨": "ship date",
+                        "未稅": "excluding tax subtotal", "營業稅": "tax amount", "門市": "store", "價金": "price",
+                        "品質保證期": "warranty period", "保固期": "warranty period", "保固期間": "warranty period"}
+_ALL_GLOSS = {**GLOSSARY, **TRADITIONAL_GLOSSARY}
+_ALL_KEYS = sorted(_ALL_GLOSS, key=len, reverse=True)
+
+
+def _with_twins(alts):
+    words = alts.split("|")
+    return "|".join(dict.fromkeys(words + [traditional(w) for w in words]))
+
+
 # Chinese words for an entity that an identifier may follow, by the English word of the model they translate.
-ENTITY_WORDS = {"Order": "订单", "SalesOrder": "销售订单", "PurchaseOrder": "采购订单", "Customer": "客户",
-                "Vendor": "供应商|供货商", "Product": "产品|物料", "Store": "门店|商店", "Employee": "员工",
+ENTITY_WORDS = {"Order": "订单", "SalesOrder": "销售订单", "PurchaseOrder": "采购订单|採購單", "Customer": "客户",
+                "Vendor": "供应商|供货商|廠商", "Product": "产品|物料", "Store": "门店|商店|門市", "Employee": "员工",
                 "WorkOrder": "工单|生产工单", "Address": "地址"}
-ID_TAIL = r"(?:\s?(?:ID|编号|号码|号|代码))?\s*[:：#]?\s*(\d+)(?!\d)"
+ENTITY_WORDS = {k: _with_twins(v) for k, v in ENTITY_WORDS.items()}
+ID_TAIL = r"(?:\s?(?:ID|编号|号码|号|代码|編號|號碼|號|代碼))?\s*[:：#]?\s*(\d+)(?!\d)"
 
 
 PARTS = ("text", "gloss", "rows", "labels", "held")   # normalisation, retrieval gloss, table rows, entity words, value held
@@ -70,13 +97,14 @@ def normalise(text):
 
 
 def gloss(text):
-    """English senses of the glossary words in a Chinese text (longest first, each word once), or ""."""
+    """English senses of the glossary words in a Chinese text (longest first, each word once), or "".
+    Traditional words count only with V2_ZH_LINKING on, so that callers outside the switch see what they saw."""
     if not has_cjk(text):
         return ""
     found, rest = [], text
-    for word in _GLOSS_KEYS:
+    for word in _ALL_KEYS if enabled() else _GLOSS_KEYS:
         if word in rest:
-            found.append(GLOSSARY[word])
+            found.append(_ALL_GLOSS[word])
             rest = rest.replace(word, " ")
     return " ".join(dict.fromkeys(found))
 

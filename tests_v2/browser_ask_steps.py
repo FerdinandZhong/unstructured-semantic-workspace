@@ -25,6 +25,45 @@ NOWORDS = [{"tool": "find_concepts", "words": None, "document": None, "count": 2
 FALLBACK = {"steps": STEPS, "done": False, "toolCalls": 3, "maxSteps": 30, "lastStep": "values_of", "recent": NOWORDS, "earlier": 0}
 AGENT = {"steps": STEPS, "done": False, "toolCalls": 7, "maxSteps": 30, "lastStep": "search_passages", "recent": RECENT, "earlier": 4}
 OLDER = {"steps": STEPS, "done": False}
+# N6 (plan 2026-12-01-v2-ask-stability-and-first-seconds): the placeholder before the first step, and the phase line
+PLACEHOLDER = {"steps": [], "done": False}
+PHASED = {**AGENT, "phase": "stepwise"}
+PHASE_LINES = {"placeholder": ("Reading the question…", "正在阅读问题……"),
+               "stepwise": ("The direct plan was not enough; searching step by step…", "直接方案不足以回答；正在逐步搜索……")}
+
+
+def run_phase(base, width, lang, live, name):
+    """N6-7: the placeholder line, or one phase line under the running step above its action log; no horizontal scroll."""
+    errors, held = [], []
+    zh = lang == "zh"
+    with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        if zh:
+            page.add_init_script("try { localStorage.setItem('v2.lang', 'zh-CN'); } catch (e) {}")
+        page.route("**/api/ask", lambda route: held.append(route))
+        page.route("**/api/ask/progress?*", lambda route: route.fulfill(json=live))
+        page.goto(base + f"#{DS}/ask")
+        page.reload()
+        box = page.locator("textarea, input[type=text]").last
+        box.fill("Which store does the supply agreement name as the buyer?")
+        box.press("Enter")
+        pending = page.locator("[data-pending-turn]")
+        if name == "placeholder":
+            expect(pending.locator("[data-placeholder]")).to_have_text(PHASE_LINES["placeholder"][zh], timeout=10000)
+        else:
+            line = pending.locator('[data-step="read"] [data-phase]')
+            expect(line).to_have_text(PHASE_LINES["stepwise"][zh], timeout=10000)
+            expect(pending.locator("[data-phase]")).to_have_count(1)
+            assert line.evaluate("e => e.getBoundingClientRect().height") < 40, "the phase line wraps more than once"
+            expect(pending.locator('[data-step="read"] [data-action]')).to_have_count(3)
+        scroll = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert scroll <= 0, f"horizontal scroll {scroll}px at {width}"
+        pending.screenshot(path=os.path.join(SHOTS, f"ask-phase-{name}-{lang}-{width}.png"))
+        for route in held:
+            route.abort()
+        assert not errors, errors
+    print(f"Phase line ({name}, {lang}) passed at {width}px.")
 
 
 def run(base, width, lang, live, name, lines=None):
@@ -102,6 +141,8 @@ if __name__ == "__main__":
         for width in (1440, 980, 390):
             for lang in ("en", "zh"):
                 run(url, width, lang, AGENT, "agent")
+                run_phase(url, width, lang, PLACEHOLDER, "placeholder")
+                run_phase(url, width, lang, PHASED, "stepwise")
         run(url, 1440, "en", OLDER, "older")
         run(url, 390, "en", FALLBACK, "nowords", (["⎿Looked up terms in the semantic layer · 2 terms", "⎿Searched the documents · 1 passage",
                                                    "⎿Reading the values of a field…"], ["⎿已在语义层中查找术语 · 2 个术语", "⎿已搜索文档 · 1 个段落", "⎿正在读取字段的取值…"]))

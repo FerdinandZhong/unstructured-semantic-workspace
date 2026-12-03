@@ -34,8 +34,8 @@
 \draw[arr] (dec) -- (gua); \draw[arr] (gua) -- (key); \draw[arr] (key) -- (chk); \draw[arr] (chk) -- (oa);
 \draw[arr] (lay.north) -- ++(0,0.3) -| ([xshift=-0.6cm]sco.south);
 \draw[arr] (lay) -- (rk);
-\draw[quiet] (rk.north east) -- (sho.south west);
-\node[lab,anchor=west] at (5.15,6.8) {entity};
+\draw[quiet] (rk.east) -| ([xshift=-1.0cm]sho.south);
+\node[lab,anchor=west] at (5.45,6.3) {entity};
 \draw[quiet] (sho.south) -- (6.4,6.95) -- (7.2,6.95) -- (7.2,6.45);
 \draw[quiet] (dec.south) -- (9.05,6.95) -- (8.25,6.95) -- (8.25,6.45);
 \node[lab,anchor=east] at (6.33,7.22) {empty\\shortlist};

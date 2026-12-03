@@ -5,7 +5,7 @@ request, and nothing else reads the header. Any other value, or none, is English
 changes nothing: `chinese()` returns the prompt object itself and `english()` returns None without a model call.
 
   chinese(prompt, what)   the prompt plus one line that asks for `what` in Simplified Chinese (Chinese path only)
-  magnitude(text)         True when a figure is written with 万 or 亿 (a converted number; the guard drops it)
+  magnitude(text)         True when a figure is written with 万, 亿, 萬 or 億 (a converted number; the guard drops it)
   english(chat, text)     a Chinese question rewritten to English by one model call and checked by code, or None
                           when no rewrite applies. A failed call or a rewrite that fails a check raises NotUnderstood.
   follows(text, history)  True when a text may lean on the earlier turns of its chat session (code, no model)
@@ -35,7 +35,7 @@ _LANG = ContextVar("v2_ui_lang", default="en")
 _CJK = re.compile(r"[㐀-䶿一-鿿豈-﫿]")
 _TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_./-]*")
 _QUOTED = re.compile(r'"([^"]+)"|“([^”]+)”|「([^」]+)」|『([^』]+)』')
-_MAGNITUDE = re.compile(r"[\d零〇一二三四五六七八九十百千两]\s*[万亿]")
+_MAGNITUDE = re.compile(r"[\d零〇一二三四五六七八九十百千两兩]\s*[万亿萬億]")
 
 
 class NotUnderstood(ValueError):

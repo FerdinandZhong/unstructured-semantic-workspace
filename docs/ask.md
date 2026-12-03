@@ -57,6 +57,8 @@ The loop runs only when the single-plan path gives no final answer and time is l
 It uses typed, read-only tools over the same governed answer path. It never writes.
 
 - Every tool call is a step. A question has at most 30 steps (`V2_ASK_AGENT_MAX_STEPS`) and a time limit (`V2_ASK_AGENT_MAX_SECONDS`, 180 s).
+- A lookup tool reads one record by its key and follows the given ontology's links from it (`V2_ASK_ONTOLOGY`, on in the AMP profile).
+- With no stated date, a table that repeats its records on each business date is read on the latest one, and the reply states it under "Assumed".
 - Code checks every answer: values come from tool results, citations are word for word, and a number no tool returned is refused.
 - A separate model call reviews a passing answer. A gap it names goes back to the loop at most twice.
 - An answer that cannot be supported ends in a clarification with real choices, or in a refusal that says why.

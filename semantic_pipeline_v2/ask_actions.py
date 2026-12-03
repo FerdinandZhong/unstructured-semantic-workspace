@@ -1244,15 +1244,15 @@ def _first():
 def _fallback(reply):
     """Why the loop takes over from the older path's reply; None when the reply is final. Final: answered (its own
     verify step, V2_ASK_VERIFY, already accepted it); a refusal that is an access decision (answer_path.ACCESS_REASONS:
-    a source or data withheld for this account), which is never retried; or "No model is configured" (the loop would
-    have no usable model either). A dataset the account cannot read, and a write without the right, never reach here
+    a source or data withheld for this account), which is never retried; "No model is configured" (the loop would
+    have no usable model either); or a clarification code built from a known choice set (`clarifiedBy: code`). A dataset the account cannot read, and a write without the right, never reach here
     (403 before, or the write branch)."""
     from . import answer_path
     status, why = reply.get("status"), reply.get("refusalReason")
     if status == "answered" or status == "refused" and (why in answer_path.ACCESS_REASONS or reply.get("reason") == answer_path.NO_MODEL):
         return None
-    if status == "clarify":
-        return "clarify"
+    if status == "clarify":     # N1 S1: one built by code from a known choice set is final; a model's guess is not
+        return None if reply.get("clarifiedBy") == "code" else "clarify"
     if why in ("model unavailable", "not checked"):     # a planner, reader or verify call that failed
         return "model_error"
     return "verify_rejected" if reply.get("reason") == answer_path.PASSAGE_NO else "refused"
@@ -1268,7 +1268,8 @@ def _routed(result, **usage):
 def _engines(req, principal, writer, dataset, body, history, question, definition, verify, started):
     """The answer branch. Agent off: the older path. V2_ASK_FIRST=agent: the loop, as before. Else (planner):
     - the reply to the loop's own clarification (a `conversation`) resumes the loop, with no plan step;
-    - else the older path runs exactly as with the agent off; a final reply (`_fallback` None) is returned, and so is
+    - else the older path runs exactly as with the agent off (the live view's phase is `direct`; `stepwise` once the
+      loop takes over, N6); a final reply (`_fallback` None, a clarification code built included) is returned, and so is
       the reply to a click that fixes a `definition` (a choice of the older path's clarification: only it keeps it);
       any other hint click is a standalone question and follows this route;
     - an internal error of the older path (its 500) runs the loop; if the loop raises too, the 500 is raised; a 403
@@ -1283,7 +1284,7 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
     step records the fallback. usage: first, fallback when the loop ran, and the question's model calls: plannerCalls,
     loopCalls (the loop's own count) and their sum modelCalls (the loop alone: its own counts, as before)."""
     if not ask_agent.enabled():
-        return _answer(req, principal, writer, dataset, question, definition, verify=verify)
+        return _answer(req, principal, writer, dataset, question, definition, verify=verify, history=history)
     first, plan = _first(), os.environ.get("V2_ASK_PLAN", "").strip() == "1"
 
     def run_loop(**limits):
@@ -1296,9 +1297,18 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
         return _routed(run_loop(), first="agent")
     if body.get("conversation"):
         return _routed(run_loop(plan=plan), first="planner")
+    ask_trace.phase("direct")       # N6: the live view says the older path's direct plan runs
     try:
-        older, error = _answer(req, principal, writer, dataset, question, definition, verify=verify), None
+        flags = {}
+        older, error = _answer(req, principal, writer, dataset, question, definition, verify=verify, history=history,
+                               flags=flags), None
         why = _fallback(older)
+        if why is None and flags.get("unmet") and older.get("status") == "answered":
+            why = "unmet"       # A9: none of the required parts was found; the loop searches step by step
+        if why is None and older.get("clarifiedBy") == "code" and len(_shown_hints(req, dict(older)).get("hints") or ()) < 2:
+            # fewer than two choices survive this reader's masking: no real choice is left, so the loop runs as before
+            older.pop("clarifiedBy")
+            why = "clarify"
     except _Refusal as e:
         if e.status != 500:
             raise
@@ -1319,8 +1329,11 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
     if why is None or definition:
         return _routed(older, first="planner", **calls())
     if left < LOOP_MIN_SECONDS:
+        if why == "unmet":      # A9: the partial answer never stands; the outcome does not depend on the clock
+            return _routed(_out_of_time(dataset, question), first="planner", fallback_skipped="time", **calls())
         return _routed(older, first="planner", fallback_skipped="time", **calls())
     ask_trace.again(fallback=why)
+    ask_trace.phase("stepwise")     # N6: the loop takes over, step by step
     try:
         out = run_loop(seconds=left, plan=plan)
     except _Refusal:
@@ -1328,14 +1341,33 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
     except Exception:  # noqa: BLE001 - the older reply stands when the loop breaks
         if error is not None:
             raise error from None
+        if why == "unmet":      # A9: never the partial answer; the loop's own refusal for a run that failed
+            return _routed(_out_of_time(dataset, question, failed=True), first="planner", fallback=why, **calls())
+        ask_trace.mark("decide")        # the older reply stands: its reason belongs to the decide step, not the loop's
         return _routed(older, first="planner", fallback=why, returned="planner", **calls())
     loop_usage = (out.get("agent") or {}).get("usage") or {}
     if why == "clarify" and out.get("status") == "refused" and (out.get("agent") or {}).get("refusal") not in ask_agent.FINDINGS:
         # a loop that did not finish (ask_agent.NOT_FINISHED, or no code): the older path's question stands; a loop that
         # finished with a finding (no supported answer, not held, withheld) is returned. The loop's counts stay.
+        ask_trace.mark("decide")        # the older reply stands: its reason belongs to the decide step, not the loop's
         return _routed(older, **{**loop_usage, "first": "planner", "fallback": why, "returned": "planner",
                                  **calls(loop_usage)})
     return _routed(out, first="planner", fallback=why, **calls(loop_usage))
+
+
+def _out_of_time(dataset, question, failed=False):
+    """A9: the loop's own refusal sentence (`loop.run`: "timeout", or "failed" for a loop that broke), for an unmet older
+    answer when the loop cannot run or broke: the partial answer is never returned."""
+    from .ask_agent import _reply
+    from .ask_agent.loop import _say, budget
+    seconds = int(budget()[1])
+    reason = (_say("No answer passed the checks, or the model could not be reached, so no answer is given.",
+                   "没有答案通过检查，或无法连接模型，因此不给出答案。") if failed else
+              _say(f"No checked answer was found within {seconds} seconds, so no answer is given.",
+                   f"在 {seconds} 秒内没有找到经过检查的答案，因此不给出答案。")) + _say(
+        " Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。")
+    return {**_reply({"kind": "refuse", "reason": reason}, question, dataset),
+            "agent": {"refusal": "failed" if failed else "timeout"}}
 
 
 def _clarify_hints(req, principal, raw, found, forms, question):
@@ -1471,8 +1503,9 @@ def _verify_args(text, standalone, history):
     return {"original": text, **({"earlier": last} if standalone and last else {})}
 
 
-def _answer(req, principal, writer, dataset, question, definition=None, verify=None):
-    """The `/api/answer` logic for one question; each fact handle remembers the question for a later write."""
+def _answer(req, principal, writer, dataset, question, definition=None, verify=None, history=None, flags=None):
+    """The `/api/answer` logic for one question; each fact handle remembers the question for a later write. `history`:
+    the earlier turns; a clarification in the last one is passed on as settled (`answer_path.record_conflict`)."""
     from . import answer_path                      # looked up at call time, so the route and its tests share one name
     from .workspace_server import entity_keys_of
     if not question:
@@ -1482,11 +1515,14 @@ def _answer(req, principal, writer, dataset, question, definition=None, verify=N
     workspace = next((w for w in req.workspace_payload(principal, include_corrections=False)["datasets"] if w["id"] == dataset), None)
     if workspace is None:
         raise _Refusal(403, "Dataset access withheld for this account")
+    last = (history or [{}])[-1]
+    settled = [last["said"]] if last.get("status") == "clarify" and last.get("said") else []
     def ask(text):
         return answer_path.answer(text, workspace, principal, database=server.review_store, chunks=server.chunk_index,
                        links=(lambda: req.visible_links(workspace, principal)) if server.evidence_links is not None else None,
                        entity_keys=entity_keys_of(server, workspace), chat=getattr(server.interpreter, "chat", None),
                        embedder=server.chunk_embedder, definition=definition, **({"original": text} if verify and text != question else verify or {}),
+                       **({"settled": settled} if settled else {}), **({"flags": flags} if flags is not None else {}),
                        # C1/D3, as in `/api/answer`: approved concepts of the latest release, scoped to this reader
                        catalog=answer_path.published_catalog(getattr(server, "releases", None), workspace["id"],
                                                              lambda source: chunk_visible(workspace, principal, source)))

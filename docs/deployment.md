@@ -103,6 +103,7 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | `V2_MAX_LINKED_CHUNKS` | 256 | Chunks interpreted per source |
 | `V2_FIELD_PASSAGES` | on | `0` turns field passages off |
 | `V2_ASK_CATALOG` | `published` | Any other value stops answers from reading the published catalog |
+| `V2_LINK_FIXES` | off | `1` turns on newer passage cutting and record-key rules for linking. It is not in the version profile |
 
 ## Version profile
 
@@ -115,6 +116,7 @@ An empty project setting counts as unset; to turn a switch off, set it to `0`.
 | --- | --- | --- |
 | `V2_AMENDMENTS` | `1` | cuts numbered clauses into their own passages, and links a passage that amends a clause or changes a value to the definition it changes; the old value is kept with the role "earlier" and the link is flagged for review. Writes no file |
 | `V2_ASK_AGENT` | `1` | the Ask agent loop |
+| `V2_ASK_ONTOLOGY` | `1` | lets the Ask agent loop look up a record by its key and follow the given ontology's links from it |
 | `V2_ASK_VERIFY` | `1` | checks each Ask answer: the conditions the question states against the plan, and whether the cited passages answer it; an unreadable check never passes |
 | `V2_CONCEPT_GATES` | `1` | new concepts wait as candidates and reach review only when they recur in documents, attach to a known entity and pass the vote; only approved ones are used |
 | `V2_DOC_CONCEPTS` | `1` | approved new concepts that have no definition become link targets, linked to the semantic layer |

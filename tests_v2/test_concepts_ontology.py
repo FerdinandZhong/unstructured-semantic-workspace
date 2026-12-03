@@ -329,7 +329,7 @@ def test_b12_b13_ask_reads_a_released_ontology_only_when_its_own_switch_is_set(t
         ws = load_workspace(FIN)
         server = SimpleNamespace(review_store=None, chunk_index=Index({}), evidence_links=None, chunk_embedder=None,
                                  releases=Releases(database), answer_details=SimpleNamespace(register=lambda r, d, p: r))
-        req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]})
+        req = SimpleNamespace(server=server, workspace_payload=lambda *a, **k: {"datasets": [ws]}, masked=lambda v: v)
         who = {"id": "p", "role": "admin", "datasets": [FIN], "withheld": []}
         monkeypatch.setattr(workspace_server, "entity_keys_of", lambda *_: EntityKeys(ws))
         monkeypatch.setenv("V2_ONTOLOGY", "1")

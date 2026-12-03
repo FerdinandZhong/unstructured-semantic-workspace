@@ -27,7 +27,7 @@ PG_PROBE = "import pathlib, pgserver; print(pathlib.Path(pgserver.__file__).pare
 # The v2.5 switches the demo runs with. One source of truth for the application, the prepare job and a Docker entrypoint.
 # Not here: V2_PG_BIN and V2_ALLOWED_HOSTS (set per start) and every Iceberg or Trino setting (opt-in through the manifest).
 V2_PROFILE = {
-    "V2_AMENDMENTS": "1", "V2_ASK_AGENT": "1", "V2_ASK_VERIFY": "1", "V2_CONCEPT_GATES": "1", "V2_DOC_CONCEPTS": "1",
+    "V2_AMENDMENTS": "1", "V2_ASK_AGENT": "1", "V2_ASK_ONTOLOGY": "1", "V2_ASK_VERIFY": "1", "V2_CONCEPT_GATES": "1", "V2_DOC_CONCEPTS": "1",
     "V2_FORM_FIELDS": "1", "V2_FOUNDATION": "1", "V2_LINK_VERIFY": "flag", "V2_ONTOLOGY": "1", "V2_PROSE_PASS": "1",
     "V2_RECORD_KEYS": "1", "V2_TURN_PASSAGES": "1", "V2_ZH_LINKING": "1", "V2_ZH_SOURCES": "1",
     "V2_DECISION_MODEL": "mistral-medium-latest", "V2_SHORTLIST_MODEL": "mistral-medium-latest",

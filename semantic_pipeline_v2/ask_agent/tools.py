@@ -11,13 +11,16 @@ with a note, and an unexpected failure becomes a tool error the model reads, rec
 import json
 import os
 import re
+import threading
 
 from .. import answer_path as ap
 from .. import ask_trace
 from .. import concept_search as cs
 from ..chunk_index import visible as chunk_visible
 from ..evidence_links import _CHANGE
-from ..metric_sql import ClarificationNeeded, MetricQueryError, SourceWithheld, _check_sources
+from .. import ontology_paths as op
+from ..metric_sql import (ClarificationNeeded, MetricQueryError, SourceWithheld, _batch_and_revision, _check_sources,
+                          _latest_batch_hash, _model_columns, _run_rows, record_sql, snapshot_field)
 from ..periods import parse_periods
 
 MAX_CONCEPTS = 12
@@ -31,7 +34,7 @@ REPEATED = ("already returned: this call repeats an earlier one, whose result is
             "result, call another tool, or return Answer, Clarify or Refuse.")
 # stop rules (stage 3): an exploration call after a fact that covers every condition, a search tool past its cap, and any
 # call past the question's budget is answered with what to do instead, never run
-EXPLORE = ("find_concepts", "values_of", "search_passages", "query")
+EXPLORE = ("find_concepts", "values_of", "search_passages", "query", "lookup")
 CAPS = "find_concepts=5,search_passages=5,values_of=6"
 ANSWER_NOW = ("Every condition of the question is covered by {fid}. Return Answer from the facts and passages you have "
               "(value_from {fid}), or Clarify when the measure needs a choice the user did not make. No more searching.")
@@ -39,7 +42,7 @@ CAPPED = ("The limit of {cap} {tool} calls for this question is reached. Use wha
           "Clarify or Refuse.")
 STEPS = "The limit of {n} steps for this question is reached. Return Answer, Clarify or Refuse now."
 # the progress panel's stage of each tool (plan 2026-11-28-v2-ask-progress-steps)
-STAGE = {"find_concepts": "plan", "values_of": "plan", "query": "query", "compare": "query",
+STAGE = {"find_concepts": "plan", "values_of": "plan", "query": "query", "lookup": "query", "compare": "query",
          "search_passages": "read", "read_passage": "read"}
 SPENT = "The tool budget for this question is spent. Return Answer, Clarify or Refuse now."
 # stage 5: calls in a row that bring no new candidate (no new concept, value, passage, fact or comparison) end the search
@@ -77,6 +80,23 @@ def _same(value):
     return value
 
 
+def _whole(value):
+    """Tool arguments with every whole-number float written as its integer (4004.0 -> 4004), in dicts and lists: the
+    model's JSON number is the value the person typed. A fraction (4004.5), a bool and a text ("4004.0") stay (A11)."""
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    if isinstance(value, dict):
+        return {k: _whole(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_whole(v) for v in value]
+    return value
+
+
+REFUSED_REPEATS = 3     # the same call refused this many times before it ran is not run again (A11): REFUSED_AGAIN
+REFUSED_AGAIN = ("This same call was refused {n} times before it ran. Change its arguments, use another tool, or return "
+                 "Answer, Clarify or Refuse.")
+
+
 def _caps():
     """Calls per question of each search tool: V2_ASK_AGENT_CAPS, "tool=n,tool=n"."""
     out = {}
@@ -98,6 +118,7 @@ def _candidates(tool, out):
         return set()
     found = {(tool, c["id"]) for c in out.get("concepts") or ()} | {(tool, str(v)) for v in out.get("values") or ()}
     found |= {("passage", p["id"]) for p in out.get("passages") or ()}
+    found |= {("lookup", f"{x['entity']}.{p}") for x in out.get("lookups") or () for p in x.get("paths") or ()}
     found |= {("fact", f["id"]) for f in out.get("facts") or ()} | ({("fact", out["id"])} if out.get("id") else set())
     found |= {("fact", out["comparison"]["id"])} if out.get("comparison") else set()
     if out.get("needs"):    # a measure that needs a date: the date to offer is what it brings
@@ -135,7 +156,41 @@ def _line(text):
     return "#" if _PAGE_LINE.fullmatch(t) else t
 
 
-WITHHELD_DATA = "The data this measure reads is withheld for this account."
+WITHHELD_DATA = "The data needed for this is withheld for this account."
+SHARED_NAME = "This name belongs to more than one record. The user is asked which one they mean; the run ends here."
+
+
+class Clarified(Exception):
+    """Raised by the loop's query tool after `Session.clarified` is set: the run ends with that clarification (N1 S3)."""
+# the lookup tool (V2_ASK_ONTOLOGY): what the model is told. Fixed sentences only, each with a Chinese entry in
+# docs/design/v2-workspace/i18n/zh-CN.server.js; a refusal of `ontology_paths` is told by its code, its full reason (which
+# names tables) goes to the trace only, and only for an account with nothing withheld.
+LOOKUP_REFUSED = {
+    "no_table": "This kind of record is not kept in a table, so lookup cannot read it. Search the documents instead.",
+    "not_relationship": "This attribute is not part of the ontology of this kind of record.",
+    "computed": "This attribute is computed in the model mapping, so lookup cannot read it. Use query instead.",
+    "other_table": "This attribute is kept with another kind of record that no link of the ontology reaches. Use query instead.",
+    "not_column": "This attribute is derived in the semantic model, so lookup cannot read it. Use query instead.",
+    "not_many_to_one": "The ontology does not state this link as many-to-one, so lookup cannot follow it.",
+    "target_no_table": "The record this link points to is not kept in a table, so lookup cannot follow it.",
+    "cycle": "This path returns to a kind of record already on it, so lookup does not follow it.",
+    "no_join": "The semantic model declares no join for this link, so lookup cannot follow it.",
+    "depth": "This path follows more than two links, so lookup does not follow it. Look up the linked record itself."}
+LOOKUP_ENTITY = "{entity} is not a kind of record lookup can read. Use an entity that find_concepts listed under lookups."
+LOOKUP_PATH = "{path} is not a lookup path of {entity}. Use a path that find_concepts listed under lookups."
+LOOKUP_KEY = "Give one key value for each part of the identity of {entity}: {parts}."
+LOOKUP_NO_PATH = "Name at least one attribute path to look up."
+LOOKUP_NOT_STATED = ("The key value {value} was not stated by the user, returned by a tool or read in a passage. Ask the "
+                     "user for the record they mean.")
+LOOKUP_DATE = "The date {value} was not stated by the user as one day. Ask the user for the business date."
+LOOKUP_ROUTE = "These attributes reach one kind of record through different links. Look them up in separate calls."
+LOOKUP_FAILED = "The data could not be queried with this lookup."
+LOOKUP_NONE = ap.NONE_KEY
+LOOKUP_NONE_LATEST = ap.NONE_LATEST
+LOOKUP_NONE_ON = "The data holds no record of {entity} with this key on {day}."
+LOOKUP_NOT_ONE = ("The key does not identify one record: the data holds more than one row for it. Ask the user which "
+                  "record they mean.")
+_MIDNIGHT_TEXT = re.compile(r"^(\d{4}-\d{2}-\d{2})[T ]00:00:00(?:\.0+)?$")
 
 
 def _failed(e):
@@ -151,6 +206,30 @@ def _failed(e):
     return str(e)
 
 
+_CJK_OR_WIDE = r"[\u3000-\u9fff\uff00-\uffef]"
+_BOUNDARY = re.compile(rf"(?<={_CJK_OR_WIDE})\s+(?=\d)|(?<=\d)\s+(?={_CJK_OR_WIDE})")
+
+
+def _span(value, text):
+    """The span of `text` that writes `value`, as `text` writes it, or None: case aside, any run of spaces matches any
+    run, and spaces between a CJK character and a digit are optional on both sides."""
+    v, t = _BOUNDARY.sub("", ap._norm(str(value)).strip()), ap._norm(str(text))
+    if not v:
+        return None
+    parts = []
+    for i, ch in enumerate(v):
+        if ch.isspace():
+            if parts and parts[-1] != r"\s+":
+                parts.append(r"\s+")
+            continue
+        prev = v[i - 1] if i else ""
+        if prev and not prev.isspace() and ((re.match(_CJK_OR_WIDE, prev) and ch.isdigit()) or (prev.isdigit() and re.match(_CJK_OR_WIDE, ch))):
+            parts.append(r"\s*")
+        parts.append(re.escape(ch))
+    m = re.search("".join(parts), t, re.I)
+    return t[m.start():m.end()] if m else None
+
+
 def _split(name):
     """An id or a camel-case name as words: "field/Customers/CustomerSegment" -> "field Customers Customer Segment"."""
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[_/.:-]", " ", str(name)))
@@ -158,10 +237,13 @@ def _split(name):
 
 class Session:
     def __init__(self, question, workspace, principal, *, database=None, chunks=None, links=None, entity_keys=None,
-                 embedder=None, catalog=None, history=(), descriptors=None, ontology=None):
+                 embedder=None, catalog=None, history=(), descriptors=None, ontology=None, foundation=None, masked=None):
         self.ctx = ap._Ctx(question, workspace, principal, database, chunks, links, entity_keys, None, embedder, catalog)
         self.ws, self.principal = workspace, principal
         self.heard = [question, *(t.get("text") or "" for t in history)]     # what the person typed, this turn and before
+        last = list(history)[-1] if history else {}
+        # a clarification the last turn asked, which this turn answers: `answer_path.record_conflict` treats it as settled
+        self.ctx.settled = [last["said"]] if last.get("status") == "clarify" and last.get("said") else []
         self.offered = set()          # values values_of returned (exact)
         self.read = []                # texts of passages read
         self.said = []                # the plan step only: the understand step's conditions {text, english} (`translated`)
@@ -188,15 +270,29 @@ class Session:
         self._headers = {}            # source id -> its repeated lines (a page header or footer), see _repeated
         self._registered = {s["id"] for s in workspace["sources"]}     # the sources of this account's view
         self.descriptors = descriptors  # the descriptor table (V2_CONCEPT_SEARCH): find_concepts searches it when given
-        self._seen, self._stale = set(), 0   # candidates any call returned; calls in a row that returned none
+        self._seen, self._stale = set(), 0   # candidates any call returned; calls in a row that ran and returned none
+        self._refused = {}            # call key -> times its checks refused it before it ran (A11: REFUSED_REPEATS)
+        self._ran = False             # the current call got past its checks and read data (A10/A11 fix round)
         self.fixed = set()            # filter values code matched to a condition the person stated, this turn or before
         self.ontology = ontology      # the ontology released with the catalog this session reads (V2_ONTOLOGY), or None
+        self.foundation = foundation  # the given foundation with released additions (V2_ASK_ONTOLOGY): lookup reads it, or None
+        self._paths = {}              # entity type -> ontology_paths.paths
+        self.clarified = None         # (reason, hints) of a clarification code built (N1 S3): the run ends with it
+        self.masked = masked          # the reader's masking of identifiers (`WorkspaceRequest.masked`), or None: none
+        self._lock = threading.RLock()  # one tool call at a time: ids and counters are assigned in call order (N1 S4)
 
     # ------------------------------------------------------------ bookkeeping
 
     def call(self, tool, **args):
-        """One tool call of the gate or the loop. Never raises."""
+        """One tool call of the gate or the loop. Never raises. Calls run one at a time (`_lock`)."""
+        with self._lock:
+            return self._call(tool, **args)
+
+    def _call(self, tool, **args):
+        args = _whole(args)         # A11: one place for every tool, so 4004.0 is checked and written as 4004
+        self._ran = False           # set by a tool at the point it starts reading data (`_running`)
         used = self._used[tool] = self._used.get(tool, 0) + 1
+        key = json.dumps([tool, _same(args)], ensure_ascii=False, default=str)
         cap = _caps().get(tool)
         stop = None
         if self.max_steps is not None and self.steps_run >= self.max_steps:
@@ -211,12 +307,13 @@ class Session:
                 stop = ANSWER_NOW.format(fid=self.covered_by)
         if not stop and tool in EXPLORE and self._stale >= _stall():
             stop = STALLED.format(n=self._stale)
+        if not stop and self._refused.get(key, 0) >= REFUSED_REPEATS:
+            stop = REFUSED_AGAIN.format(n=self._refused[key])
         if stop:
             ask_trace.stopped_call(tool, *self._shown(tool, args))
             return self._log(tool, args, {"error": stop})
         self.steps_run += 1
         act = ask_trace.tool_call(tool, STAGE.get(tool), self.max_steps, *self._shown(tool, args))
-        key = json.dumps([tool, _same(args)], ensure_ascii=False, default=str)
         if key in self._cache:
             self._stale += tool in EXPLORE
             self.spent += tool in EXPLORE       # a repeated search still counts: the budget bounds exploration
@@ -231,7 +328,9 @@ class Session:
         if "error" not in out:      # an error may pass later (a value looked up since), so it is never cached
             self._cache[key] = out
             self.spent += tool in EXPLORE       # the budget counts searches and queries that ran, never reads or errors
-        if tool in EXPLORE:         # reading or comparing what was found neither counts nor resets
+        elif not self._ran:     # A11: refused by its checks before it read anything: no stall count, no reset
+            self._refused[key] = self._refused.get(key, 0) + 1
+        if tool in EXPLORE and ("error" not in out or self._ran):   # a call that ran and failed counts, as before A11
             new = _candidates(tool, out) - self._seen
             self._seen |= new
             self._stale = 0 if new else self._stale + 1
@@ -266,6 +365,10 @@ class Session:
                 if self.principal["withheld"] and any(n in _flat(words) if not n.isascii() else re.search(rf"(?<!\w){re.escape(n)}(?!\w)", _flat(words))
                            for n in self._hidden_names()):
                     words = None
+            elif tool == "lookup":      # the entity type only, when its table is readable; never a key value
+                got = self.lookup_paths(args.get("entity"))
+                if got and got["table"] and ap._readable(self.ctx, got["table"]):
+                    words = args["entity"]
             elif tool == "values_of":
                 d = self.ctx.by_short.get(ap._canonical_id(self.ctx, args.get("field")) or "")
                 if (d or {}).get("kind") == "field" and ap._readable(self.ctx, d["source_id"].split("/")[-2]):
@@ -290,6 +393,8 @@ class Session:
                     count = len(out.get({"find_concepts": "concepts", "values_of": "values", "search_passages": "passages"}[tool]) or ())
                 elif tool == "query" and "needs" not in out:
                     count = len(out["facts"]) if "facts" in out else 1 if "value" in out else None
+                elif tool == "lookup" and "facts" in out:
+                    count = len(out["facts"])
         except Exception:  # noqa: BLE001 - the log is a view
             count = None
         ask_trace.action_done(action, count)
@@ -315,6 +420,14 @@ class Session:
         if any(v == _flat(x) for x in self.offered):
             return True
         return any(_within(v, _flat(t)) for t in [*self.heard, *self.read])
+
+    def returned(self, value):
+        """True when a fact a tool of this session returned holds exactly this value (a filter value only). Only a
+        recorded value of one record counts (a lookup fact, or a field read with aggregate value): never a count, a
+        total or a metric, whose number is no id of anything."""
+        v = _flat(value)
+        return bool(v) and any(v == _flat(f.get("value")) for f in self.facts.values() if f.get("value") is not None and (
+            f.get("lookup") or (f.get("kind") == "field" and (f.get("plan") or {}).get("aggregate") == "value")))
 
     def translated(self, field, value):
         """True when a filter value is the person's own words in another language (plan step only): a listed value of
@@ -376,6 +489,7 @@ class Session:
         return item
 
     def find_concepts(self, words):
+        self._ran = True            # a search over the semantic layer: it always runs
         if self.descriptors is not None:
             return self._searched(words)
         asked, cjk = _stems(words), _CJK.findall(str(words))
@@ -413,7 +527,209 @@ class Session:
             found = self._ontology_items(words)
             if found:
                 out["ontology"] = found
+        if self.foundation is not None:
+            found = self._lookup_items(words, items, out.get("ontology") or ())
+            if found:
+                out["lookups"] = found
         return self._log("find_concepts", {"words": words}, out)
+
+    # ------------------------------------------------------------ lookup (V2_ASK_ONTOLOGY)
+
+    def _model(self):
+        return {"datasets": [d.get("source_metadata") or {} for d in self.ctx.defs if d.get("kind") == "dataset"]}
+
+    def lookup_paths(self, entity):
+        """ontology_paths.paths of an entity type of the foundation, or None."""
+        if self.foundation is None or entity not in self.foundation.entities:
+            return None
+        if entity not in self._paths:
+            self._paths[entity] = op.paths(self.foundation, self.ctx.defs, entity)
+        return self._paths[entity]
+
+    def identity(self, fact):
+        """True for a lookup fact that reads the identity of an entity type: the start record's own key, or the key of
+        a record a link reaches (`from_vendor.nr`). The attribute's entity type and field come from `ontology_paths`;
+        its identity is what the foundation declares (`bound[entity]["identity"]`). A8 refinement."""
+        got = self.lookup_paths(fact.get("entity")) if fact.get("lookup") else None
+        attr = ((got or {}).get("attributes") or {}).get(fact.get("path"))
+        if not attr:
+            return False
+        ident = (self.foundation.bound.get(attr["entity"]) or {}).get("identity") or ()
+        return attr["field"].lower() in {str(f).lower() for f in ident}
+
+    @staticmethod
+    def _tables_of(got, attr):
+        return {got["table"].lower(), attr["field"].split(".")[0].lower(), *(str(j[1]).lower() for j in attr["joins"])}
+
+    def _lookup_items(self, words, items, onto):
+        """The entity types find_concepts offers lookup paths for: those whose table a returned metric or field reads,
+        those the ontology part returned, and those whose name or synonyms share a word with the words. Names only;
+        an entity type of a withheld table, and a path that touches one, are left out. At most three."""
+        asked, cjk = _stems(_split(words)) - ap._GENERIC, _CJK.findall(str(words))
+        model, said, score = self._model(), self.foundation.words(), {}
+        for i in items:
+            e = self.foundation.entity_of_table(i.get("table"), model) if i.get("table") else None
+            if e:
+                score[e] = score.get(e, 0) + 1
+        for x in onto:
+            score[x["concept"]] = score.get(x["concept"], 0) + 1
+        for e, terms in said.items():
+            got = len(asked & _stems(" ".join([_split(e), *terms]))) + sum(1 for c in cjk for t in terms if c in t or t in c)
+            if got:
+                score[e] = score.get(e, 0) + 2 * got
+        out = []
+        for e in sorted(score, key=lambda x: -score[x]):
+            got = self.lookup_paths(e)
+            if not got or not got["table"] or not ap._readable(self.ctx, got["table"]):
+                continue
+            paths = [p for p, a in got["attributes"].items() if all(ap._readable(self.ctx, t) for t in self._tables_of(got, a))]
+            if paths:
+                out.append({"entity": e, "identify_by": self.foundation.entities[e]["identify_by"], "paths": paths})
+            if len(out) == 3:
+                break
+        return out
+
+    def _day(self, date):
+        """The one day `date` states when the person stated it (as `checked` reads a period), else None."""
+        periods, _ = parse_periods(str(date or ""))
+        if len(periods) != 1 or periods[0]["from"] != periods[0]["to"]:
+            return None
+        said = {(p["from"], p["to"]) for t in [*self.heard, *self.read] for p in parse_periods(str(t))[0]}
+        return periods[0]["from"] if self.stated(date) or (periods[0]["from"], periods[0]["to"]) in said else None
+
+    def lookup(self, entity, key_values, attributes, date=None):
+        """Attributes of one record and of the records it links to, in one guarded statement (`metric_sql.record_sql`)
+        along the ontology's paths. The guards of `query`: every key value stated or returned by a fact, the sources of
+        every table checked before anything runs, a record kept per business date needs a date the person stated. One
+        fact per attribute, shaped like the facts `query` records."""
+        args = {"entity": entity, "key_values": key_values, "attributes": attributes, **({"date": date} if date else {})}
+
+        def error(text, detail=None):
+            out = self._log("lookup", args, {"error": text})
+            if detail and not self.principal["withheld"]:     # the full reason names tables: never for a restricted account
+                self.trace[-1]["detail"] = detail
+            return out
+        got = self.lookup_paths(entity)
+        if got is None:
+            return error(LOOKUP_ENTITY.format(entity=entity))
+        if not got["table"]:
+            return error(LOOKUP_REFUSED["no_table"], got["refused"][0]["reason"])
+        if not ap._readable(self.ctx, got["table"]):
+            return error(WITHHELD_DATA)
+        keys = list(key_values) if isinstance(key_values, (list, tuple)) else [key_values]
+        if len(keys) != len(got["identity"]):
+            return error(LOOKUP_KEY.format(entity=entity, parts=", ".join(self.foundation.entities[entity]["identify_by"])))
+        for v in keys:
+            if v in (None, "") or not (self.stated(v) or self.returned(v)):
+                return error(LOOKUP_NOT_STATED.format(value=repr(v)))
+        refused = {r["path"]: r for r in got["refused"]}
+        wanted = []
+        for p in attributes or ():
+            if p in got["attributes"]:
+                wanted.append(got["attributes"][p])
+            elif any(p == r or p.startswith(r + ".") for r in refused):     # the path or a link on it was refused
+                r = refused[next(r for r in refused if p == r or p.startswith(r + "."))]
+                return error(LOOKUP_REFUSED[r["code"]], r["reason"])
+            else:
+                return error(LOOKUP_PATH.format(path=p, entity=entity))
+        if not wanted:
+            return error(LOOKUP_NO_PATH)
+        table, defs, db = got["table"], self.ctx.defs, self.ctx.db
+        try:
+            _check_sources(self.ws, set().union(*(self._tables_of(got, a) for a in wanted)))
+        except SourceWithheld:
+            return error(WITHHELD_DATA)
+        key = {f.split(".", 1)[1]: str(v) for f, v in zip(got["identity"], keys)}
+        columns = _model_columns(defs)
+        self._assumed = None
+        day = self._snapshot_day(table, key, date)
+        if isinstance(day, dict):
+            return error(day["error"])
+        batch, revision = _batch_and_revision(self.ws)
+        if batch:            # the workspace's batch, as `query_field` filters it; a joined table not joined on it too
+            if "sourcebatch" in columns.get(table.lower(), set()):
+                key["SourceBatch"] = batch
+            for a in wanted:
+                for _, to, pairs in a["joins"]:
+                    if "sourcebatch" in columns.get(str(to).lower(), set()) and not any(
+                            str(b).lower() == "sourcebatch" for _, b in pairs):
+                        key[f"{to}.SourceBatch"] = batch
+        self._ran = True            # the statement is built and run from here
+        try:
+            compiled = record_sql(self.ctx.dataset, table, key, wanted, defs)
+            rows = _run_rows(db, compiled["sql"])
+        except ClarificationNeeded as e:
+            return error(LOOKUP_ROUTE, str(e))
+        except (MetricQueryError, ValueError) as e:
+            return error(LOOKUP_FAILED, str(e))
+        if not rows:        # on a snapshot table the record is absent on the date used, not from the data
+            own = self._assumed and self._assumed[1] != ap.NOTE_LATEST.format(day=ap._spoken(day))   # the record's own date
+            if not day or (self._assumed and getattr(self.ctx, "record_held", True) is None):   # the key on no date at all
+                return error(LOOKUP_NONE.format(entity=entity))
+            return error((LOOKUP_NONE_LATEST if self._assumed and not own else LOOKUP_NONE_ON).format(entity=entity, day=day))
+        if len(rows) > 1:
+            return error(LOOKUP_NOT_ONE)
+        try:
+            batch_hash = _latest_batch_hash(db, self.ctx.dataset, table)
+        except Exception:  # noqa: BLE001 - the batch hash labels the fact; its lookup never fails the answer
+            batch_hash = ""
+        shown = {c: v for c, v in key.items() if c.lower() != "sourcebatch" and "." not in c}
+        used = [d["id"] for c in shown for d in [self.ctx.fields.get((table.lower(), c.lower()))] if d]
+        out = {"entity": entity, "facts": []}
+        for alias, path in compiled["columns"].items():
+            t, c = got["attributes"][path]["field"].split(".")
+            d = self.ctx.fields.get((t.lower(), c.lower())) or {"id": f"field/{t}/{c}"}
+            value = rows[0].get(alias)
+            if isinstance(value, float) and value == int(value):
+                value = int(value)
+            elif isinstance(value, str) and _MIDNIGHT_TEXT.match(value):
+                value = _MIDNIGHT_TEXT.match(value).group(1)
+            fid = f"F{len(self.facts) + 1}"
+            fact = {"definition": d["id"], "label": d.get("label") or c, "value": value, "sql": compiled["sql"],
+                    "kind": "field", "batchHash": batch_hash, "modelRevision": revision, "filters": dict(shown),
+                    "usedDefinitions": used, "lookup": True, "path": path, "entity": entity}
+            if self._assumed:       # the latest snapshot date, not asked: marked on the fact and said under Assumed
+                fact["assumed"], fact["assumedNote"] = self._assumed
+            self.facts[fid] = {**fact, "plan": {"lookup": args}}
+            out["facts"].append({"id": fid, "path": path, "label": fact["label"], "value": value, "filters": fact["filters"],
+                                 "definition": ap._short(d["id"])})
+        if (self.understood or {}).get("conditions") is not None:    # the stop rule of `query`: what the key restricts
+            fields = [ap._short(f["id"]) for c in shown for f in [self.ctx.fields.get((table.lower(), c.lower()))] if f]
+            covers = self._covers({"filters": [{"field": f, "value": shown[f.split("/")[-1]]} for f in fields
+                                               if f.split("/")[-1] in shown]},
+                                  {"D1": {"from": day, "to": day}} if date and day else {})
+            open_ = [c["text"] for c in self.understood["conditions"] if c["text"] not in covers]
+            out.update(covers=covers, open_conditions=open_)
+            if not open_:
+                self.covered_by = self.covered_by or out["facts"][0]["id"]
+                out["next"] = ANSWER_NOW.format(fid=out["facts"][0]["id"])
+        return self._log("lookup", args, out)
+
+    def _snapshot_day(self, table, key, date):
+        """A record of a table kept per business date, as the model DECLARES it: its primary key holds the table's
+        snapshot field (`metric_sql.snapshot_field`, the one test of every engine). The date the person stated filters
+        it; with none, on a table whose records repeat across dates (`answer_path._kept_per_date`, fix round 3), the
+        latest snapshot date is read and said under Assumed, exactly as the older path and `query` do
+        (`answer_path._latest_snapshot`, NOTE_LATEST); the key gains the date. An event table with no stated date is
+        read as before K2. Returns the day used, None when no date applies, or {"error": text}."""
+        snap = snapshot_field(self.ctx.defs, table)
+        if not snap or snap in key or (not date and not ap._kept_per_date(self.ctx, table)):
+            return None
+        if date:
+            day = self._day(date)
+            if day is None:
+                return {"error": LOOKUP_DATE.format(value=repr(date))}
+            key[snap] = day
+            return day
+        self.ctx.assumed, self.ctx.assumed_filters = [], set()
+        # the workspace's batch, and the record's own latest date when it is absent on the latest one, as every engine
+        record = {c: v for c, v in key.items() if c.lower() == str(ap.table_key(self.ctx.defs, table) or "").lower()}
+        latest = ap._latest_snapshot(self.ctx, table, snap, record or None)
+        if not latest:
+            return {"error": LOOKUP_FAILED}
+        key[snap] = str(latest)[:10]
+        self._assumed = {snap: key[snap]}, self.ctx.assumed[-1]
+        return key[snap]
 
     def _ontology_items(self, words):
         """Entity types of the released ontology (S5-7) whose name, description or synonyms, or one of whose
@@ -458,7 +774,7 @@ class Session:
         if d.get("embedder") is not None:
             try:
                 with d["lock"]:
-                    vector = d["embedder"].embed([str(words)])[0]
+                    vector = ap.query_vector(d["embedder"], str(words))     # one embedding per text (N1 S4)
             except Exception:  # noqa: BLE001 - no question vector costs the meaning leg only
                 vector = None
         found = cs.search_descriptors(d["index"], str(words), [ctx.dataset], limit=MAX_CONCEPTS, vector=vector,
@@ -524,6 +840,7 @@ class Session:
         if not ap._readable(self.ctx, table):
             return self._log("values_of", {"field": field, "like": like},
                              {"error": "The data this field reads is withheld for this account."})
+        self._ran = True            # the field's values are read from here
         values = set(self.ctx.ek.values(table, column)) if self.ctx.ek is not None else set()
         if not values and self.ctx.db is not None:
             try:
@@ -547,9 +864,10 @@ class Session:
         """What `query` checks before any SQL: every filter value and the period stated (`stated`), the fewest filters
         (`_fewest`), every id in the semantic model (`ap.validate_plan`), a measure. Returns {"error": text}, or the
         checked plan with what running it needs: {"plan", "raw", "asked", "dates", "offers", "notes"}. Logs nothing."""
+        plan = _whole(plan)         # also when the plan step checks a plan outside `call` (A11)
         for f in plan.get("filters") or ():
             for v in (f.get("value") if isinstance(f.get("value"), list) else [f.get("value")]):
-                if not self.stated(v) and not self.translated(f.get("field"), v):
+                if not self.stated(v) and not self.returned(v) and not self.translated(f.get("field"), v):
                     return {"error": f"The filter value {v!r} was not stated by the user, returned by values_of or read in "
                                      f"a passage. Call values_of({f.get('field')!r}) and use one of its values, or ask the user."}
         dates = {}
@@ -588,12 +906,17 @@ class Session:
             return error(got["error"])
         checked, raw, asked, dates, offers, left_out = (got[k] for k in ("plan", "raw", "asked", "dates", "offers", "notes"))
         ctx = self.ctx
+        shared = self._shared_name(checked)
+        if shared:          # N1 S3: the older path's question with its choices; the model never picks a record
+            self.clarified = shared
+            return error(SHARED_NAME)
         self.considered.append(ctx.by_short[checked["measure"]]["id"])
+        self._ran = True            # SQL starts here: an error from now on is a call that ran
         try:
             facts = ap._all_facts(ctx, checked, offers)
         except (ap.PlanError, SourceWithheld, ClarificationNeeded, MetricQueryError, LookupError) as e:
             return error(_failed(e))
-        if ctx.assumed and not dates:
+        if ctx.assumed and not dates and checked["aggregate"] not in ("value", "min", "max", "avg"):   # a measure's date: asked
             if (self.understood or {}).get("conditions"):    # what the filters stand for is fixed, though no value came
                 self._covers({**raw, "filters": asked}, dates)
             latest = sorted(v for _, v in ctx.assumed_filters)[-1]
@@ -604,6 +927,10 @@ class Session:
         for f in facts:
             fid = f"F{len(self.facts) + 1}"
             fact = {k: v for k, v in f.items() if k not in ("rows", "aggregate")}
+            added = {k: v for k, v in (fact.get("filters") or {}).items()
+                     if (k.rpartition(".")[2].lower(), str(v)[:10]) in ctx.assumed_filters}
+            if added and ctx.assumed:   # the model's declared date rule, not asked: marked and said under Assumed (K2)
+                fact["assumed"], fact["assumedNote"] = added, ctx.assumed[-1]
             if f.get("rows") is not None:
                 groups, sentence, fact["value"] = ap._grouped(ctx, checked, f)
                 fact["groups"], fact["sentence"] = groups, sentence
@@ -625,6 +952,41 @@ class Session:
         if len(out["facts"]) == 1:      # one fact: its fields at the top, as the model reads them first
             out.update(out.pop("facts")[0])
         return self._log("query", args, out)
+
+    def unmasked(self, hints):
+        """The hints this reader's masking leaves unchanged (`ask_actions._shown_hints`): only those are real choices."""
+        return [h for h in hints if self.masked is None or self.masked(h) == h]
+
+    def _shared_name(self, checked):
+        """(reason, hints) when an "=" filter of the checked plan is a name that two or more records of one readable
+        table hold (the older path's ambiguous entity, `answer_path._entities`), built by `answer_path.shared_name`
+        and `_entity_hints`; None otherwise, and when fewer than two choices can be written."""
+        ctx = self.ctx
+        if ctx.ek is None:
+            return None
+        names = {(t, c): k for t, k, c in ap.identifying_names(ctx)}    # a record's only name column; readable tables
+        equal = []          # (table, column, value) of every "=" filter of the plan
+        for f in checked.get("filters") or ():
+            d = ctx.by_short.get(ap._canonical_id(ctx, f.get("field")) or "") if isinstance(f, dict) else None
+            if d is not None and f.get("op", "=") == "=" and not isinstance(f.get("value"), list):
+                equal.append((*d["source_id"].split("/")[-2:], str(f["value"]).strip().casefold()))
+        for table, column, want in equal:
+            key = names.get((table, column))
+            # the rows that match EVERY "=" filter of the plan on this table: a key or another filter beside the name
+            # that leaves one record is no second reading (fix round 1, I3)
+            mine = [(c, v) for t, c, v in equal if t == table]
+            rows = [r for r in ctx.rows(table) if all(str(r.get(c) or "").strip().casefold() == v for c, v in mine)] if key else []
+            keys = sorted({r[key] for r in rows})
+            if len(keys) < 2:
+                continue
+            said = next(str(f["value"]) for f in checked["filters"] if isinstance(f, dict) and str(f.get("value")).strip().casefold() == want)
+            entity = {"table": table, "column": key, "value": None, "how": "named", "text": rows[0][column],
+                      "span": said, "ambiguous": keys[:10], "count": len(keys)}
+            exc = ap.shared_name(entity)
+            hints = ap._entity_hints(ctx, exc, entity).get("hints") or []
+            if len(self.unmasked(hints)) >= 2:
+                return str(exc), hints
+        return None
 
     def _fewest(self, filters, measure):
         """(filters to run, notes): the plan's filters without those that add nothing. When one value per column of a
@@ -726,6 +1088,7 @@ class Session:
                                 if s.get("kind") not in ap._DATA_KINDS and self.visible(s["id"]))
                 return self._log("search_passages", args, {"error": f"No readable document is named {document!r}.",
                                                            "documents": titles[:30]})
+        self._ran = True                # the passages are searched from here (a document name nobody reads is refused above)
         picked = []                     # (source id, chunk id, matched clause texts)
         if concept:
             c = next((c for c in (ctx.catalog or {}).get("concepts") or () if _flat(c.get("label")) == _flat(concept)
@@ -921,12 +1284,23 @@ class Session:
         return self._log("read_passage", args, out)
 
     def copied(self, pid, value):
-        """The value as the passage writes it (the read step's copy check), or None."""
+        """The passage's own span that writes the value (case aside; spaces between a CJK character and a digit do not
+        count, so "18 個月" finds "18個月"), or None. Never a part picked out of the value: a value that is not one span
+        of the passage has no copy (A7; the older path's `_as_written` takes a first number and is not used here)."""
         text = self.passage_text(pid)
         if text is None or value in (None, ""):
             return None
-        value = ap._as_written("number" if re.search(r"\d", str(value)) else "text", str(value), ap._norm(text))
-        return value if ap._norm(value).casefold() in ap._norm(text).casefold() else None
+        return _span(value, text)
+
+    def picked(self, pid, value):
+        """True when the read step's copy check of the older path accepts the value: the value as written, or its first
+        number standing alone in the passage (`answer_path._as_written`). The loop keeps that check, so an answer it
+        passed is still never sent back, but takes no figure from it."""
+        text = self.passage_text(pid)
+        if text is None or value in (None, ""):
+            return False
+        got = ap._as_written("number" if re.search(r"\d", str(value)) else "text", str(value), ap._norm(text))
+        return ap._norm(got).casefold() in ap._norm(text).casefold()
 
     # ------------------------------------------------------------ compare
 

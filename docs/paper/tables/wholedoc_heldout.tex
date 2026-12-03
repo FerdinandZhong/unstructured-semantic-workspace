@@ -1,36 +1,36 @@
-% Sources: runs of 26 to 28 November 2026. Set 6 wrong column: strict wrong links (HT report, results table; score file TOTAL lines, column wrong_strict).
+% Sources: runs of 26 to 28 November 2026. Test set 4 wrong column: strict wrong links (HT report, results table; score file TOTAL lines, column wrong_strict).
 % To add a setting: one row in the block. To add a test set: one \midrule, one block header, its rows.
 \begin{table}[!tbp]
 \centering\small\setlength{\tabcolsep}{4pt}
-\caption{Whole documents, held-out, three live runs per setting (ranges), input as stated per set. Right and wrong count links to table definitions, and wrong counts strict wrong links in every row. Precision is the scorer's own value; its denominator holds more links than the right and wrong columns shown, so it is lower than those two columns alone would give; document-only counts links to approved concepts with no field in the layer, none of them wrong. Baseline: Pipeline~A without the whole-document stages and the foundation. Calls: model calls per file. A dash: the set has none. Each setting includes the one above it. Field cut: forms cut into one passage per field, calls batched. Set 5 measured the record key rule with its agreement test only.}
+\caption{Whole documents, early sets A and B and test sets 1 to 4, three live runs per setting (ranges), input as stated per set. Right and wrong count links to table definitions, and wrong counts strict wrong links in every row. Precision is the scorer's own value; its denominator holds more links than the right and wrong columns shown, so it is lower than those two columns alone would give; document-only counts links to approved concepts with no field in the layer, none of them wrong. Baseline: Pipeline~A without the whole-document stages and the foundation. Calls: model calls per file. A dash: the set has none. Each setting includes the one above it. Field cut: forms cut into one passage per field, calls batched. Test set 3 measured the record key rule with its agreement test only.}
 \label{tab:wholedoc}
 \begin{tabular}{@{}lccccccc@{}}
 \toprule
 Setting & Right & Wrong & With key & Doc.-only & Precision & Recall & Calls\\\midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 1: ten one-page synthetic files, 179 table links, 35 document-only links}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Early set A: ten one-page synthetic files, 179 table links, 35 document-only links}}\\\midrule
 Pipeline A alone (baseline) & 32--34 & 0--1 & 2--3 & 0 & 0.97--1.00 & 0.18--0.19 & $\approx$8\\
 Whole-document stages & 53--58 & 6--7 & 25--28 & 34 & 0.88--0.91 & 0.30--0.32 & $\approx$35\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 2: twelve one-page files, forms and amendments, 244 and 9 links, OCR input}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Early set B: twelve one-page files, forms and amendments, 244 and 9 links, OCR input}}\\\midrule
 Pipeline A alone (baseline) & 101--104 & 15--19 & 0 & 0 & 0.84--0.87 & 0.41--0.43 & $\approx$43\\
 Whole-document stages & 128--129 & 11--12 & 33--34 & 8 & 0.91--0.92 & 0.53 & $\approx$52\\
 The same, foundation first & 132--133 & 12--13 & 35--38 & 8 & 0.91--0.92 & 0.54--0.55 & $\approx$42\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 3: twelve one-page files, nine forms and two amendments, 270 links, OCR input}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 1: twelve one-page files, nine forms and two amendments, 270 links, OCR input}}\\\midrule
 Pipeline A alone (baseline) & 96 & 11--15 & 7 & --- & 0.87--0.90 & 0.36 & $\approx$35\\
 Stages, foundation first & 117--119 & 6 & 49--55 & --- & 0.95 & 0.43--0.44 & $\approx$33\\
 The same, field cut, batched & 199--209 & 3 & 73--84 & --- & 0.96--0.97 & 0.74--0.77 & $\approx$42\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 4: twelve files, other layouts, 242 links, OCR input}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 2: twelve files, other layouts, 242 links, OCR input}}\\\midrule
 Pipeline A alone (baseline) & 75--78 & 13--14 & 7 & --- & 0.81--0.82 & 0.31--0.32 & $\approx$33\\
 Stages, foundation, field cut & 167--169 & 9--10 & 69--71 & --- & 0.94 & 0.69--0.70 & $\approx$18\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 5: twelve files, unfamiliar record labels, 228 links, OCR input}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 3: twelve files, unfamiliar record labels, 228 links, OCR input}}\\\midrule
 Pipeline A alone (baseline) & 70--73 & 3 & 0 & --- & 0.93--0.94 & 0.31--0.32 & $\approx$22\\
 Stages, foundation, field cut & 132--135 & 8 & 59--60 & --- & 0.92--0.93 & 0.58--0.59 & $\approx$17\\
 The same, record key rule & 151--152 & 4--7 & 68 & --- & 0.93--0.96 & 0.66--0.67 & $\approx$16\\
 \midrule
-\multicolumn{8}{@{}l}{\textit{Held-out set 6: twelve files, six in Chinese, 177 links, OCR input, made for the final record key rule}}\\\midrule
+\multicolumn{8}{@{}l}{\textit{Test set 4: twelve files, six in Chinese, 177 links, OCR input, made for the final record key rule}}\\\midrule
 Pipeline A alone (baseline) & 54--56 & 12--13 & 2 & --- & 0.81--0.82 & 0.31--0.32 & $\approx$17\\
 Stages, foundation, field cut & 112--114 & 7 & 48--52 & --- & 0.94 & 0.63--0.64 & $\approx$17\\
 The same, record key rule & 115--120 & 5 & 61--66 & --- & 0.96 & 0.65--0.68 & $\approx$17\\

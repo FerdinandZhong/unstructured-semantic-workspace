@@ -33,6 +33,9 @@ Omitted: the BTHF guidance section 说明与提示, and page numbers and the pri
 | MFG-ZH-04.pdf | 产品采购框架协议（First Department Stores） | synthetic | none | 1 | `edc10d5bd3d77899e5049113d44b1430f57900baa84711d678b513dd37a2de1f` |
 | MFG-ZH-05.pdf | 工业品买卖合同补充协议（第1号），amends MFG-ZH-01 | synthetic | none | 1 | `b0685b6d080a0a256ace6920b7ade32dec582e58b4435c509f237c5c609d0eb4` |
 | MFG-ZH-06.pdf | 质量保证及验收协议（Vista Road Bikes） | synthetic | none | 1 | `09e94a2bf667e0bc3a4c9fa76525f1600b0ef95e2296393a3bc3b344c006c453` |
+| MFG-ZHTW-01.pdf | 採購契約（Integrated Sport Products，PO 4004），Traditional Chinese, Taiwan wording | synthetic | none | 2 | `63ba4747cd10804f9b91e1366f4f2a0683c6e84c825d39d2832ac66814b32182` |
+
+MFG-ZHTW-01 was added on 1 December 2026 for the Traditional Chinese recording (plan `docs/plans/2026-12-01-v2-traditional-chinese-recording.md`). It is not in `registry.json`: the recording uploads it, so it must not also be a registered source. Its links are in `links.json`. It uses Taiwan wording: the synthetic names are `範例自行車製造有限公司`, `範例市` and `範例地方法院`, and placeholders read `預留位置`. Its governing-law clause is neutral (the law of the buyer's place); it quotes no statute.
 
 Every page footer and a first-page banner state, in Chinese and English, that the file is sample data for demonstration. They also state either the model text number and issuing body, or "synthetic document".
 

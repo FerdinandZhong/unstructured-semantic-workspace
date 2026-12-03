@@ -13,6 +13,7 @@ import threading
 
 from .. import answer_path as ap
 from .. import concept_search as cs
+from ..chunk_index import ASK_TIME
 from ..core import atomic_json, normalize
 from ..definition_cards import ROOT, _helios
 from ..embedding_cache import CachedEmbedder, EmbeddingCache
@@ -76,7 +77,16 @@ def load(root, workspace, concepts, entity_keys, *, space, live=None, revision=N
         built, graph = rows(workspace, concepts, entity_keys)
         stamp = root / "revision.json"
         if index.table is None or not stamp.exists() or json.loads(stamp.read_text()) != revision:
-            index.build(built, embedder)
+            # at Ask time, under the lock: the short limit of an Ask-time embedding (chunk_index.ASK_TIME), so the wait
+            # of this and every other request is bounded (A10 fix round)
+            token = ASK_TIME.set(True)
+            try:
+                done = index.build(built, embedder)
+            finally:
+                ASK_TIME.reset(token)
+            if embedder is not None and done["status"] != "embedded":
+                # the rows are written for the keyword leg, but the build is not recorded: a later request tries again
+                return {"index": index, "graph": graph, "embedder": embedder, "lock": _LOCK}
             atomic_json(stamp, revision)
         found = {"index": index, "graph": graph, "embedder": embedder, "lock": _LOCK}
         _LOADED[root] = (revision, found)

@@ -2,6 +2,7 @@
 returns the reply shape the page already reads (status answered / clarify / refused, conclusion, citations, assumed,
 hints, plus `agent`: model, usage and the trace of every tool call). Pydantic AI loads only when the switch is on."""
 import contextvars
+from functools import lru_cache
 import os
 import uuid
 
@@ -30,6 +31,36 @@ def ontology_of(releases, dataset, release):
     answers from, so an earlier release reads its own."""
     from ..publish import released_ontology
     return released_ontology(releases, dataset, release) if releases is not None and release is not None else None
+
+
+def foundation_of(dataset, released):
+    """The foundation the lookup tool reads (A5): with V2_ASK_ONTOLOGY set, the GIVEN ontology and model mapping of the
+    dataset, read without a release (decision D1), with the entity types a release added merged when they have a table
+    mapping (`released`: the ontology of the catalog's release, or None). None with the switch unset or no given files."""
+    if os.environ.get("V2_ASK_ONTOLOGY", "").strip() in ("", "0"):
+        return None
+    from .. import foundation as fd
+    from ..ontology_paths import with_release
+    state = tuple((str(p), p.stat().st_mtime_ns if p.is_file() else None) for p in fd.files(dataset))
+    given = _given(dataset, state)
+    return with_release(given, released) if given is not None and released else given
+
+
+@lru_cache(maxsize=4)
+def _given(dataset, state):
+    """The given foundation of a dataset, read once per file state (paths and modification times), as
+    `physical_mapping._model` caches the model file. Never changed by a caller: `with_release` builds a new one."""
+    from .. import foundation as fd
+    return fd.load(dataset, environ={fd.SWITCH: "1"})
+
+
+def _ended(out):
+    """Mark the decide stage when the run came to a result (an answer, a clarification, a write, or a refusal it
+    concluded). A run that stopped before it could conclude (NOT_FINISHED: a timeout, a spent budget or step limit, a
+    failure) keeps the stage that was running, so the stored steps say where it stopped (AO-14); a run that reached the
+    evaluator marked decide itself."""
+    if not (out.get("kind") == "refuse" and out.get("code") in NOT_FINISHED):
+        ask_trace.mark("decide")
 
 
 def _amended(a):
@@ -63,7 +94,8 @@ def _reply(out, text, dataset, considered=()):
         # the definitions the clarification is about: those of its choices and of the plans the loop tried
         named = [c.get("definition") for c in out["choices"]] + list(considered) + list(out.get("definitions") or ())
         return {**base, "status": "clarify", "reason": out["question"], "summary": out["question"], "hints": hints[:6],
-                "hintKind": "choice", "definitions": list(dict.fromkeys(d for d in named if d))}
+                "hintKind": "choice", "definitions": list(dict.fromkeys(d for d in named if d)),
+                **({"clarifiedBy": "code"} if out.get("clarifiedBy") == "code" else {})}
     return {**base, "status": "refused", "reason": out["reason"], "summary": out["reason"], "refusalReason": "agent"}
 
 
@@ -100,13 +132,14 @@ def answer(req, principal, writer, dataset, text, history, conversation=None):
     s = Session(text, workspace, principal, database=server.review_store, chunks=server.chunk_index,
                 links=(lambda: req.visible_links(workspace, principal)) if server.evidence_links is not None else None,
                 entity_keys=entity_keys_of(server, workspace), embedder=server.chunk_embedder, history=history,
-                catalog=catalog, descriptors=found, ontology=ontology)
+                catalog=catalog, descriptors=found, ontology=ontology, foundation=foundation_of(dataset, ontology),
+                masked=req.masked)
     out = loop.run(s, text, history, resume=stored)
     conversation = conversation or uuid.uuid4().hex
     paused = out.pop("paused", None)
     if paused is not None and db is not None:
         runs.save(db, conversation, principal["id"], dataset, paused)
-    ask_trace.mark("decide")
+    _ended(out)
     for c in out.get("choices") or ():     # a choice whose value is a definition id names that definition
         d = s.ctx.by_short.get(c.get("value") or "")
         c.setdefault("definition", d["id"] if d else None)
