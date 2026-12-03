@@ -1317,6 +1317,8 @@ A choice never shows a value the account may not read, and an account without th
 It uses typed, read-only tools over the same governed answer path. It never writes.</p>
 <ul>
 <li>Every tool call is a step. A question has at most 30 steps (<code>V2_ASK_AGENT_MAX_STEPS</code>) and a time limit (<code>V2_ASK_AGENT_MAX_SECONDS</code>, 180 s).</li>
+<li>A lookup tool reads one record by its key and follows the given ontology's links from it (<code>V2_ASK_ONTOLOGY</code>, on in the AMP profile).</li>
+<li>With no stated date, a table that repeats its records on each business date is read on the latest one, and the reply states it under "Assumed".</li>
 <li>Code checks every answer: values come from tool results, citations are word for word, and a number no tool returned is refused.</li>
 <li>A separate model call reviews a passing answer. A gap it names goes back to the loop at most twice.</li>
 <li>An answer that cannot be supported ends in a clarification with real choices, or in a refusal that says why.</li>

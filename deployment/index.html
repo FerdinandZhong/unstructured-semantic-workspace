@@ -1549,6 +1549,11 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td><code>published</code></td>
 <td>Any other value stops answers from reading the published catalog</td>
 </tr>
+<tr>
+<td><code>V2_LINK_FIXES</code></td>
+<td>off</td>
+<td><code>1</code> turns on newer passage cutting and record-key rules for linking. It is not in the version profile</td>
+</tr>
 </tbody>
 </table>
 <h2 id="version-profile">Version profile<a class="headerlink" href="#version-profile" title="Permanent link">&para;</a></h2>
@@ -1574,6 +1579,11 @@ An empty project setting counts as unset; to turn a switch off, set it to <code>
 <td><code>V2_ASK_AGENT</code></td>
 <td><code>1</code></td>
 <td>the Ask agent loop</td>
+</tr>
+<tr>
+<td><code>V2_ASK_ONTOLOGY</code></td>
+<td><code>1</code></td>
+<td>lets the Ask agent loop look up a record by its key and follow the given ontology's links from it</td>
 </tr>
 <tr>
 <td><code>V2_ASK_VERIFY</code></td>
