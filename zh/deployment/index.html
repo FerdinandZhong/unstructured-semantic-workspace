@@ -1071,6 +1071,15 @@
         <li class="md-nav__item">
   <a href="#_11" class="md-nav__link">
     <span class="md-ellipsis">
+      管理页面
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
       未经测试的内容
     </span>
   </a>
@@ -1250,6 +1259,15 @@
       
         <li class="md-nav__item">
   <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      管理页面
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
     <span class="md-ellipsis">
       未经测试的内容
     </span>
@@ -1444,8 +1462,51 @@ AMP 创建两个作业和一个应用。
 <td>空</td>
 <td>Trino 路径的工作负载令牌（JWT）。是机密。从不打印。</td>
 </tr>
+<tr>
+<td><code>V2_PROVIDER_BASE_URL</code></td>
+<td>否</td>
+<td>空</td>
+<td>所有模型调用（对话、OCR、转写、嵌入）的基础地址，例如 <code>http://host:8000/v1</code>。地址必须以 <code>/v1</code> 结尾。地址有误时服务在启动时即停止。为空则继续使用 Mistral。</td>
+</tr>
+<tr>
+<td><code>V2_CHAT_BASE_URL</code></td>
+<td>否</td>
+<td>空</td>
+<td>仅用于对话调用的基础地址。优先于 <code>V2_PROVIDER_BASE_URL</code>。</td>
+</tr>
+<tr>
+<td><code>V2_OCR_BASE_URL</code></td>
+<td>否</td>
+<td>空</td>
+<td>仅用于 OCR 的基础地址。优先于 <code>V2_PROVIDER_BASE_URL</code>。</td>
+</tr>
+<tr>
+<td><code>V2_TRANSCRIBE_BASE_URL</code></td>
+<td>否</td>
+<td>空</td>
+<td>仅用于转写的基础地址。优先于 <code>V2_PROVIDER_BASE_URL</code>。</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_BASE_URL</code></td>
+<td>否</td>
+<td>空</td>
+<td>仅用于嵌入的基础地址。优先于 <code>V2_PROVIDER_BASE_URL</code>。更改嵌入空间需要新建索引。</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_MODEL</code></td>
+<td>否</td>
+<td>空</td>
+<td>嵌入模型名称；默认 <code>mistral-embed</code>。更改嵌入空间需要新建索引。</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_DIMENSION</code></td>
+<td>否</td>
+<td>空</td>
+<td>嵌入维度；默认 <code>1024</code>。更改嵌入空间需要新建索引。</td>
+</tr>
 </tbody>
 </table>
+<p>OCR 和转写保持 Mistral 形式的请求，因此其地址必须支持该请求形式。API 密钥设置保留原名称；对于无需认证的服务器，可设置任意值。</p>
 <h3 id="cloudera-ai">由 Cloudera AI 注入<a class="headerlink" href="#cloudera-ai" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -1552,15 +1613,57 @@ AMP 创建两个作业和一个应用。
 <tr>
 <td><code>V2_LINK_FIXES</code></td>
 <td>关闭</td>
-<td><code>1</code> 为链接开启较新的段落切分和记录键规则。它不在版本配置中</td>
+<td><code>1</code> 为链接开启较新的段落切分和记录键规则。版本配置把它设为 <code>1</code></td>
 </tr>
 <tr>
 <td><code>V2_LINK_P2</code></td>
 <td>关闭</td>
-<td>未设置即关闭。<code>1</code> 开启第二轮链接改进：对叙述性文字逐值追问、含 3 个以上值的段落最多 8 条链接、行项目的记录键，以及对每条链接的检查给出更宽松的“否”。用逗号分隔的 <code>prose</code>、<code>cap</code>、<code>linekeys</code>、<code>verify</code> 列表只开启列出的各项。它不在版本配置中</td>
+<td>未设置即关闭。<code>1</code> 开启第二轮链接改进：对叙述性文字逐值追问、含 3 个以上值的段落最多 8 条链接、行项目的记录键，以及对每条链接的检查给出更宽松的“否”。用逗号分隔的 <code>prose</code>、<code>cap</code>、<code>linekeys</code>、<code>verify</code> 列表只开启列出的各项。版本配置把它设为 <code>1</code></td>
 </tr>
 </tbody>
 </table>
+<p>追踪和安全规则默认关闭，设置后才开启。</p>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>默认值</th>
+<th>含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>V2_TRACE_DIR</code></td>
+<td>未设置</td>
+<td>追踪文件所在的文件夹，每个 span 一行 JSON。未设置即不追踪</td>
+</tr>
+<tr>
+<td><code>PHOENIX_COLLECTOR_ENDPOINT</code></td>
+<td>未设置</td>
+<td>Phoenix 收集器的地址。追踪也会发送到那里</td>
+</tr>
+<tr>
+<td><code>V2_TRACE_CONTENT</code></td>
+<td>未设置</td>
+<td><code>full</code> 记录问题、段落和回答的文本。默认只记录标识符、计数、模型名和耗时</td>
+</tr>
+<tr>
+<td><code>V2_TRACE_UI_URL</code></td>
+<td>未设置</td>
+<td>追踪界面的地址（http 或 https）。管理页和 Ask 回答会链接到它。地址有误时服务在启动时即停止</td>
+</tr>
+<tr>
+<td><code>V2_GUARD_MODEL</code></td>
+<td>未设置</td>
+<td>提问使用的检查模型。它在回答运行前检查问题，在回答发出前检查回答。未设置即安全规则不生效</td>
+</tr>
+</tbody>
+</table>
+<p>追踪需要软件包的 <code>trace</code> 附加依赖（锁文件已包含）。
+追踪中从不包含机密、异常消息或堆栈。
+违反安全规则时，回答会被一条提示替换。超出范围规则只做标记：回答照常返回，状态为 <code>flagged</code>。
+检查模型失败或超时时，回答照常返回，状态为 <code>not_checked</code>。
+安全规则只覆盖 <code>/api/ask</code>，不覆盖 <code>/api/answer</code>、写入预览与确认的路由，也不覆盖摄取时的文档文本。</p>
 <h2 id="_7">版本配置<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>应用和 <code>prepare_demo</code> 作业以这些开关启动，与演示一致。项目设置中的同名变量会覆盖它们。不含 Iceberg 或 Trino 设置。空的项目设置视为未设置；要关闭某个开关，请把它设为 <code>0</code>。</p>
 <table>
@@ -1653,6 +1756,16 @@ AMP 创建两个作业和一个应用。
 <td>决定链接的模型</td>
 </tr>
 <tr>
+<td><code>V2_LINK_FIXES</code></td>
+<td><code>1</code></td>
+<td>第一轮链接改进：较新的段落切分和记录键规则</td>
+</tr>
+<tr>
+<td><code>V2_LINK_P2</code></td>
+<td><code>1</code></td>
+<td>第二轮链接改进：对叙述性文字逐值追问、含 3 个以上值的段落最多 8 条链接、行项目的记录键，以及对每条链接的检查给出更宽松的“否”</td>
+</tr>
+<tr>
 <td><code>V2_SHORTLIST_MODEL</code></td>
 <td><code>mistral-medium-latest</code></td>
 <td>为候选项做短名单的模型</td>
@@ -1682,7 +1795,33 @@ AMP 创建两个作业和一个应用。
 <p>Cloudera Data Engineering 的连接也可以在工作区中设置，位于 <code>connections.json</code>。
 通过访问密钥登录，会用 <code>cdp</code> CLI 把密钥对换成工作负载令牌。
 该交换尚未对实际服务运行过。</p>
-<h2 id="_11">未经测试的内容<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<h2 id="_11">管理页面<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<p>管理员账户在左侧菜单中可以看到“管理”分组。三个页面均为只读。修改需通过上文的设置完成，并需重启。</p>
+<table>
+<thead>
+<tr>
+<th>页面</th>
+<th>显示内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>追踪与监控</td>
+<td>追踪是否开启及其去向、追踪界面的链接，以及最近 24 小时的运行记录（状态、耗时、模型调用次数和安全规则结果）</td>
+</tr>
+<tr>
+<td>安全规则</td>
+<td>检查模型，以及针对提问和回答的预置规则卡片。每张卡片显示检查内容，以及是拦截还是仅标记</td>
+</tr>
+<tr>
+<td>模型</td>
+<td>每类调用（对话、OCR、转写、嵌入）的地址、模型名称和密钥状态，并带有测试按钮</td>
+</tr>
+</tbody>
+</table>
+<p>页面从不显示密钥、请求头或完整地址。测试按钮只向提供方请求模型列表，不调用模型。
+在提问页面，当安全规则拦截、标记或未能检查某个回答时，该回答会显示一个标签。</p>
+<h2 id="_12">未经测试的内容<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
 <tr>
@@ -1693,6 +1832,18 @@ AMP 创建两个作业和一个应用。
 <tbody>
 <tr>
 <td>真实 Cloudera AI 工作区上的 AMP</td>
+<td>尚未运行</td>
+</tr>
+<tr>
+<td>使用真实检查模型的安全规则卡片</td>
+<td>尚未运行</td>
+</tr>
+<tr>
+<td>与 Docker 容器并行的 Phoenix 采集器</td>
+<td>尚未运行</td>
+</tr>
+<tr>
+<td>Mistral 以外的提供方地址</td>
 <td>尚未运行</td>
 </tr>
 <tr>

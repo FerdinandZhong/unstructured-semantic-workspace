@@ -1069,6 +1069,15 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#administration-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      Administration pages
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#what-is-untested" class="md-nav__link">
     <span class="md-ellipsis">
       What is untested
@@ -1243,6 +1252,15 @@
   <a href="#optional-iceberg-write" class="md-nav__link">
     <span class="md-ellipsis">
       Optional Iceberg write
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#administration-pages" class="md-nav__link">
+    <span class="md-ellipsis">
+      Administration pages
     </span>
   </a>
   
@@ -1444,8 +1462,51 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td>empty</td>
 <td>Workload token (JWT) for the Trino route. A secret. Never printed.</td>
 </tr>
+<tr>
+<td><code>V2_PROVIDER_BASE_URL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Base address for every model call (chat, OCR, transcription, embeddings), for example <code>http://host:8000/v1</code>. The address must end in <code>/v1</code>. A bad address stops the server at start. Empty keeps Mistral.</td>
+</tr>
+<tr>
+<td><code>V2_CHAT_BASE_URL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Base address for chat calls only. Wins over <code>V2_PROVIDER_BASE_URL</code>.</td>
+</tr>
+<tr>
+<td><code>V2_OCR_BASE_URL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Base address for OCR only. Wins over <code>V2_PROVIDER_BASE_URL</code>.</td>
+</tr>
+<tr>
+<td><code>V2_TRANSCRIBE_BASE_URL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Base address for transcription only. Wins over <code>V2_PROVIDER_BASE_URL</code>.</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_BASE_URL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Base address for embeddings only. Wins over <code>V2_PROVIDER_BASE_URL</code>. A changed embedding space needs a new index.</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_MODEL</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Embedding model name; default <code>mistral-embed</code>. A changed embedding space needs a new index.</td>
+</tr>
+<tr>
+<td><code>V2_EMBED_DIMENSION</code></td>
+<td>No</td>
+<td>empty</td>
+<td>Embedding dimension; default <code>1024</code>. A changed embedding space needs a new index.</td>
+</tr>
 </tbody>
 </table>
+<p>OCR and transcription keep Mistral-shaped requests, so their address must serve that request shape. The API key setting keeps its name; for a server without authentication set any value.</p>
 <h3 id="injected-by-cloudera-ai">Injected by Cloudera AI<a class="headerlink" href="#injected-by-cloudera-ai" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
@@ -1552,15 +1613,57 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <tr>
 <td><code>V2_LINK_FIXES</code></td>
 <td>off</td>
-<td><code>1</code> turns on newer passage cutting and record-key rules for linking. It is not in the version profile</td>
+<td><code>1</code> turns on newer passage cutting and record-key rules for linking. The version profile sets it to <code>1</code></td>
 </tr>
 <tr>
 <td><code>V2_LINK_P2</code></td>
 <td>off</td>
-<td>Unset is off. <code>1</code> turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of <code>prose</code>, <code>cap</code>, <code>linekeys</code>, <code>verify</code> turns on only those. It is not in the version profile</td>
+<td>Unset is off. <code>1</code> turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of <code>prose</code>, <code>cap</code>, <code>linekeys</code>, <code>verify</code> turns on only those. The version profile sets it to <code>1</code></td>
 </tr>
 </tbody>
 </table>
+<p>Tracing and guardrails are off unless set.</p>
+<table>
+<thead>
+<tr>
+<th>Variable</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>V2_TRACE_DIR</code></td>
+<td>unset</td>
+<td>Folder for trace files, one JSON line per span. Unset means no tracing</td>
+</tr>
+<tr>
+<td><code>PHOENIX_COLLECTOR_ENDPOINT</code></td>
+<td>unset</td>
+<td>Address of a Phoenix collector. Traces are also sent there</td>
+</tr>
+<tr>
+<td><code>V2_TRACE_CONTENT</code></td>
+<td>unset</td>
+<td><code>full</code> records the text of questions, passages and replies. The default records ids, counts, model names and durations only</td>
+</tr>
+<tr>
+<td><code>V2_TRACE_UI_URL</code></td>
+<td>unset</td>
+<td>Address (http or https) of the tracing UI. The Administration page and Ask replies link to it. A bad address stops the server at start</td>
+</tr>
+<tr>
+<td><code>V2_GUARD_MODEL</code></td>
+<td>unset</td>
+<td>Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive</td>
+</tr>
+</tbody>
+</table>
+<p>Tracing needs the <code>trace</code> extra of the package (the lock file includes it).
+A trace never holds a secret, an exception message or a stack trace.
+A violated guardrail replaces the answer with a notice. The out-of-scope card only flags the question: the answer is returned and marked <code>flagged</code>.
+When the guard model fails or times out, the answer is returned with the status <code>not_checked</code>.
+The guardrails cover <code>/api/ask</code> only. They do not cover <code>/api/answer</code>, the write preview and confirm routes, or document text at ingestion.</p>
 <h2 id="version-profile">Version profile<a class="headerlink" href="#version-profile" title="Permanent link">&para;</a></h2>
 <p>The application and the <code>prepare_demo</code> job start with these switches, as the demo does.
 A project setting with the same name overrides them.
@@ -1656,6 +1759,16 @@ An empty project setting counts as unset; to turn a switch off, set it to <code>
 <td>the model that decides links</td>
 </tr>
 <tr>
+<td><code>V2_LINK_FIXES</code></td>
+<td><code>1</code></td>
+<td>the first round of linking improvements: newer passage cutting and record-key rules</td>
+</tr>
+<tr>
+<td><code>V2_LINK_P2</code></td>
+<td><code>1</code></td>
+<td>the second round: follow-up on prose value by value, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link</td>
+</tr>
+<tr>
 <td><code>V2_SHORTLIST_MODEL</code></td>
 <td><code>mistral-medium-latest</code></td>
 <td>the model that shortlists candidates</td>
@@ -1685,6 +1798,32 @@ See <a href="../output-c/">Table rows</a>.</p>
 <p>The Cloudera Data Engineering connection can also be set in the workspace, in <code>connections.json</code>.
 Sign-in by access key exchanges a key pair for a workload token with the <code>cdp</code> CLI.
 That exchange has not been run against a live service.</p>
+<h2 id="administration-pages">Administration pages<a class="headerlink" href="#administration-pages" title="Permanent link">&para;</a></h2>
+<p>An admin account sees a group "Administration" in the left menu. The three pages are read-only. A change is made in the settings above and needs a restart.</p>
+<table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Shows</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Tracing &amp; monitoring</td>
+<td>Whether tracing is on and where it goes, a link to the tracing UI, and the runs of the last 24 hours with status, duration, model calls and guard results</td>
+</tr>
+<tr>
+<td>Guardrails</td>
+<td>The guard model and the pre-built cards for questions and answers. Each card shows what it checks and whether it blocks or flags</td>
+</tr>
+<tr>
+<td>Models</td>
+<td>The address, the model names and the key state of each role (chat, OCR, transcription, embeddings), with a Test button</td>
+</tr>
+</tbody>
+</table>
+<p>The pages never show a key, a header or a full address. The Test button asks the provider for its model list; it calls no model.
+On the Ask page an answer shows a chip when a guardrail blocked or flagged it, or could not check it.</p>
 <h2 id="what-is-untested">What is untested<a class="headerlink" href="#what-is-untested" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -1696,6 +1835,18 @@ That exchange has not been run against a live service.</p>
 <tbody>
 <tr>
 <td>The AMP on a real Cloudera AI workspace</td>
+<td>Not yet run</td>
+</tr>
+<tr>
+<td>The guard cards against a live guard model</td>
+<td>Not yet run</td>
+</tr>
+<tr>
+<td>The Phoenix collector beside the Docker container</td>
+<td>Not yet run</td>
+</tr>
+<tr>
+<td>A provider address other than Mistral</td>
 <td>Not yet run</td>
 </tr>
 <tr>
