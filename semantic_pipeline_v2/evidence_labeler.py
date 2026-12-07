@@ -10,6 +10,8 @@ from urllib.request import Request, build_opener
 from .extracted_fields import mask_extracted
 from .ocr import NoRedirects
 from .semantic_retrieval import DefinitionCatalog, words
+from . import providers
+from . import telemetry
 
 
 BATCH_SIZE = 16
@@ -45,8 +47,9 @@ class MistralLabeler:
     def available(self):
         return bool(self._key) and not any(character.isspace() for character in self._key)
 
+    @telemetry.traced("provider.chat", "LLM")
     def label(self, anchors, definitions):
-        request = Request("https://api.mistral.ai/v1/chat/completions", headers={
+        request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
             "model": self.model,
@@ -64,7 +67,9 @@ class MistralLabeler:
                 body = response.read(MAX_RESPONSE + 1)
             if len(body) > MAX_RESPONSE:
                 raise ValueError
-            choice = json.loads(body)["choices"][0]
+            reply = json.loads(body)
+            telemetry.usage(reply)
+            choice = reply["choices"][0]
             if choice.get("finish_reason") != "stop":
                 raise ValueError
             return json.loads(choice["message"]["content"])

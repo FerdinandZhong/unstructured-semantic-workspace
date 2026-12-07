@@ -28,6 +28,7 @@ from .interpreter import (BATCH_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_CAP,
 from . import foundation as fd
 from . import key_match
 from . import link_measures as lm
+from . import telemetry
 from .chunk_index import _LIST_ITEM, field_passages_enabled
 from . import zh_text
 from .semantic_store import _jsonb, _lit, _opt
@@ -416,7 +417,7 @@ def _pool_map(fn, *iterables):
         return list(map(fn, *iterables))
     with _POOLS_LOCK:
         pool = _POOLS.setdefault(workers, ThreadPoolExecutor(max_workers=workers, thread_name_prefix="interpret"))
-    return list(pool.map(fn, *iterables))
+    return list(pool.map(telemetry.carry(fn), *iterables))
 
 
 def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, degrade_bad_replies=False, progress=None,

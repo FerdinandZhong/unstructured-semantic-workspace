@@ -656,5 +656,12 @@ window.V2I18n?.register('zh-CN', {
   "Back to Sources": "返回来源",
   "When you process a file, its content is sent to the configured model provider.": "处理文件时，文件内容会发送到已配置的模型提供方。",
   "Running OCR: this file is sent to the configured model provider.": "运行 OCR 时，此文件会发送到已配置的模型提供方。",
-  "Send the file to the configured model provider and read its text.": "将文件发送到已配置的模型提供方并读取文本。"
+  "Send the file to the configured model provider and read its text.": "将文件发送到已配置的模型提供方并读取文本。",
+  "Administration": "管理",
+  "Tracing & monitoring": "追踪与监控",
+  "Guardrails": "安全规则",
+  "Models": "模型",
+  "Whether agent runs are recorded, and the runs of the last 24 hours.": "智能体运行是否被记录，以及最近 24 小时的运行。",
+  "The checks that run on each question and each answer.": "对每个问题和每个回答执行的检查。",
+  "The address and model of each kind of model call.": "每类模型调用的地址和模型。"
 });

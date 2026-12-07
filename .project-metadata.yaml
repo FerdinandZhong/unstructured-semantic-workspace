@@ -57,6 +57,58 @@ environment_variables:
     default: ""
     description: "OPTIONAL SECRET. Workload token (JWT) for the Trino route. Never printed."
     required: false
+  V2_TRACE_DIR:
+    default: ""
+    description: >-
+      OPTIONAL. Absolute folder for trace files, one JSON line per span (provider calls, file ingest, Ask questions).
+      Empty means no tracing. A trace holds ids, counts, model names and durations, never a secret.
+    required: false
+  PHOENIX_COLLECTOR_ENDPOINT:
+    default: ""
+    description: "OPTIONAL. Address of a Phoenix collector; traces are also sent there. Empty disables it."
+    required: false
+  V2_TRACE_CONTENT:
+    default: ""
+    description: "OPTIONAL. Set to full to record the text of questions, passages and replies in traces. Empty records none."
+    required: false
+  V2_TRACE_UI_URL:
+    default: ""
+    description: "OPTIONAL. Address (http or https) of the tracing UI, for example your Phoenix. The Administration page and Ask replies link to it. Empty shows no link."
+    required: false
+  V2_GUARD_MODEL:
+    default: ""
+    description: >-
+      OPTIONAL. Guard model for Ask, for example mistral-small-latest. It checks each question and each reply and adds
+      model requests. Empty means guardrails are inactive. A guard failure flags the answer and does not block it.
+    required: false
+  V2_PROVIDER_BASE_URL:
+    default: ""
+    description: "OPTIONAL. Base address (http or https, for example http://host:8000/v1) for every model call: chat, OCR, transcription and embeddings. Empty keeps Mistral."
+    required: false
+  V2_CHAT_BASE_URL:
+    default: ""
+    description: "OPTIONAL. Base address for chat calls only. Wins over V2_PROVIDER_BASE_URL."
+    required: false
+  V2_OCR_BASE_URL:
+    default: ""
+    description: "OPTIONAL. Base address for OCR only. The address must serve the Mistral OCR request shape."
+    required: false
+  V2_TRANSCRIBE_BASE_URL:
+    default: ""
+    description: "OPTIONAL. Base address for transcription only. The address must serve the Mistral transcription request shape."
+    required: false
+  V2_EMBED_BASE_URL:
+    default: ""
+    description: "OPTIONAL. Base address for embeddings only. Wins over V2_PROVIDER_BASE_URL. A changed embedding space needs a new index."
+    required: false
+  V2_EMBED_MODEL:
+    default: ""
+    description: "OPTIONAL. Embedding model name. Empty means mistral-embed. A changed embedding space needs a new index."
+    required: false
+  V2_EMBED_DIMENSION:
+    default: ""
+    description: "OPTIONAL. Embedding dimension, a positive whole number. Empty means 1024. A changed embedding space needs a new index."
+    required: false
 
 runtimes:
   - editor: Workbench

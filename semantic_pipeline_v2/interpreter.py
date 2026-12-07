@@ -22,6 +22,8 @@ from urllib.request import Request, build_opener
 from .ocr import NoRedirects
 from .path1 import _ALLEGATION, _card_unit, _passage_units
 from . import link_measures as lm
+from . import providers
+from . import telemetry
 from . import zh_text
 
 PROMPT_VERSION = "interp-v3"
@@ -257,9 +259,10 @@ class MistralChat:
         return MistralChat(self._key, model, opener=self._opener, max_tokens=max(self.max_tokens, 6000),
                            timeout=max(self.timeout, 180))
 
+    @telemetry.traced("provider.chat", "LLM")
     def complete(self, system, user, sample=0):
         """`sample` is the seed: a repeat of the same prompt (V2_AGREE_K) is a new draw, 0 is the ordinary call."""
-        request = Request("https://api.mistral.ai/v1/chat/completions", headers={
+        request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
             "model": self.model, "temperature": 0, "top_p": 1, "random_seed": sample, "max_tokens": self.max_tokens,
@@ -271,7 +274,9 @@ class MistralChat:
                 body = response.read(MAX_RESPONSE + 1)
             if len(body) > MAX_RESPONSE:
                 raise ValueError
-            choice = json.loads(body)["choices"][0]
+            reply = json.loads(body)
+            telemetry.usage(reply)
+            choice = reply["choices"][0]
             if choice.get("finish_reason") != "stop":
                 raise ValueError
             content = choice["message"]["content"]

@@ -73,6 +73,15 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | `V2_TRINO_URL` | No | empty | HTTPS URL of the Trino endpoint |
 | `V2_TRINO_CA` | No | empty | CA bundle for the Trino endpoint, inside the project |
 | `CDE_TOKEN` | No | empty | Workload token (JWT) for the Trino route. A secret. Never printed. |
+| `V2_PROVIDER_BASE_URL` | No | empty | Base address for every model call (chat, OCR, transcription, embeddings), for example `http://host:8000/v1`. The address must end in `/v1`. A bad address stops the server at start. Empty keeps Mistral. |
+| `V2_CHAT_BASE_URL` | No | empty | Base address for chat calls only. Wins over `V2_PROVIDER_BASE_URL`. |
+| `V2_OCR_BASE_URL` | No | empty | Base address for OCR only. Wins over `V2_PROVIDER_BASE_URL`. |
+| `V2_TRANSCRIBE_BASE_URL` | No | empty | Base address for transcription only. Wins over `V2_PROVIDER_BASE_URL`. |
+| `V2_EMBED_BASE_URL` | No | empty | Base address for embeddings only. Wins over `V2_PROVIDER_BASE_URL`. A changed embedding space needs a new index. |
+| `V2_EMBED_MODEL` | No | empty | Embedding model name; default `mistral-embed`. A changed embedding space needs a new index. |
+| `V2_EMBED_DIMENSION` | No | empty | Embedding dimension; default `1024`. A changed embedding space needs a new index. |
+
+OCR and transcription keep Mistral-shaped requests, so their address must serve that request shape. The API key setting keeps its name; for a server without authentication set any value.
 
 ### Injected by Cloudera AI
 
@@ -103,8 +112,24 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | `V2_MAX_LINKED_CHUNKS` | 256 | Chunks interpreted per source |
 | `V2_FIELD_PASSAGES` | on | `0` turns field passages off |
 | `V2_ASK_CATALOG` | `published` | Any other value stops answers from reading the published catalog |
-| `V2_LINK_FIXES` | off | `1` turns on newer passage cutting and record-key rules for linking. It is not in the version profile |
-| `V2_LINK_P2` | off | Unset is off. `1` turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of `prose`, `cap`, `linekeys`, `verify` turns on only those. It is not in the version profile |
+| `V2_LINK_FIXES` | off | `1` turns on newer passage cutting and record-key rules for linking. The version profile sets it to `1` |
+| `V2_LINK_P2` | off | Unset is off. `1` turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of `prose`, `cap`, `linekeys`, `verify` turns on only those. The version profile sets it to `1` |
+
+Tracing and guardrails are off unless set.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `V2_TRACE_DIR` | unset | Folder for trace files, one JSON line per span. Unset means no tracing |
+| `PHOENIX_COLLECTOR_ENDPOINT` | unset | Address of a Phoenix collector. Traces are also sent there |
+| `V2_TRACE_CONTENT` | unset | `full` records the text of questions, passages and replies. The default records ids, counts, model names and durations only |
+| `V2_TRACE_UI_URL` | unset | Address (http or https) of the tracing UI. The Administration page and Ask replies link to it. A bad address stops the server at start |
+| `V2_GUARD_MODEL` | unset | Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive |
+
+Tracing needs the `trace` extra of the package (the lock file includes it).
+A trace never holds a secret, an exception message or a stack trace.
+A violated guardrail replaces the answer with a notice. The out-of-scope card only flags the question: the answer is returned and marked `flagged`.
+When the guard model fails or times out, the answer is returned with the status `not_checked`.
+The guardrails cover `/api/ask` only. They do not cover `/api/answer`, the write preview and confirm routes, or document text at ingestion.
 
 ## Version profile
 
@@ -131,6 +156,8 @@ An empty project setting counts as unset; to turn a switch off, set it to `0`.
 | `V2_ZH_LINKING` | `1` | Chinese-aware linking: normalised dates and numbers, an English gloss for retrieval, and Chinese entity words |
 | `V2_ZH_SOURCES` | `1` | adds the Chinese manufacturing contracts to the sources |
 | `V2_DECISION_MODEL` | `mistral-medium-latest` | the model that decides links |
+| `V2_LINK_FIXES` | `1` | the first round of linking improvements: newer passage cutting and record-key rules |
+| `V2_LINK_P2` | `1` | the second round: follow-up on prose value by value, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link |
 | `V2_SHORTLIST_MODEL` | `mistral-medium-latest` | the model that shortlists candidates |
 
 ## Proxy host setting
@@ -166,11 +193,27 @@ The Cloudera Data Engineering connection can also be set in the workspace, in `c
 Sign-in by access key exchanges a key pair for a workload token with the `cdp` CLI.
 That exchange has not been run against a live service.
 
+## Administration pages
+
+An admin account sees a group "Administration" in the left menu. The three pages are read-only. A change is made in the settings above and needs a restart.
+
+| Page | Shows |
+| --- | --- |
+| Tracing & monitoring | Whether tracing is on and where it goes, a link to the tracing UI, and the runs of the last 24 hours with status, duration, model calls and guard results |
+| Guardrails | The guard model and the pre-built cards for questions and answers. Each card shows what it checks and whether it blocks or flags |
+| Models | The address, the model names and the key state of each role (chat, OCR, transcription, embeddings), with a Test button |
+
+The pages never show a key, a header or a full address. The Test button asks the provider for its model list; it calls no model.
+On the Ask page an answer shows a chip when a guardrail blocked or flagged it, or could not check it.
+
 ## What is untested
 
 | Item | Status |
 | --- | --- |
 | The AMP on a real Cloudera AI workspace | Not yet run |
+| The guard cards against a live guard model | Not yet run |
+| The Phoenix collector beside the Docker container | Not yet run |
+| A provider address other than Mistral | Not yet run |
 | Linux installation of the lock file | Untested |
 | Public host from `CDSW_DOMAIN` | Assumed |
 | Sign-in by access key | Not run against a live service |

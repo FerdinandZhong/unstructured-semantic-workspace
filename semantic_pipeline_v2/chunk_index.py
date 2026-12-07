@@ -26,13 +26,15 @@ from pathlib import Path
 from multimedia_rag.chunking import ChunkConfig, assemble, chunks_for
 
 from .core import EmbeddingSpace, atomic_json
+from . import providers
+from . import telemetry
 from . import zh_text
 
 # ponytail: IVF_FLAT needs no codebook training and trained fine on 10 rows in lancedb 0.41.0, but an
 # index only pays off on larger tables. Below this row count search is exact (brute force).
 VECTOR_INDEX_MIN_ROWS = 256
 BATCH = 16
-EMBED_MODEL, EMBED_DIMENSION = "mistral-embed", 1024
+EMBED_MODEL, EMBED_DIMENSION = providers.embed_model(), providers.embed_dimension()
 TABLE = "chunks"
 # A copy of `text` under a second full-text index that segments Chinese (ICU word segmentation). `text` keeps the
 # English index (stemming), which ICU lowers; a query with CJK characters uses this column. Measured on 26 November
@@ -641,7 +643,8 @@ class MistralEmbedder:
     def embed(self, texts):
         if self._client is None:
             from mistralai.client import Mistral
-            self._client = Mistral(api_key=self._key, timeout_ms=INGEST_TIMEOUT_MS)   # mistralai 3.8: per-call default
+            server = providers.sdk_server_url()
+            self._client = Mistral(api_key=self._key, timeout_ms=INGEST_TIMEOUT_MS, **({"server_url": server} if server else {}))   # mistralai 3.8: per-call default
         vectors = []
         for i in range(0, len(texts), BATCH):
             batch = texts[i:i + BATCH]
@@ -653,6 +656,7 @@ class MistralEmbedder:
         return vectors
 
 
+    @telemetry.traced("provider.embed", "EMBEDDING")
     def _create(self, batch):
         """One provider call, repeated after a dropped connection, a timeout or a provider error (bounded: the waits
         of EMBED_BACKOFF). The last error is raised unchanged. An Ask-time embedding (`ASK_TIME`, set by

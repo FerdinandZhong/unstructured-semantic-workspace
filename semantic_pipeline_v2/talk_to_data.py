@@ -9,6 +9,8 @@ from urllib.error import URLError
 from urllib.request import Request, build_opener
 
 from .ocr import NoRedirects
+from . import providers
+from . import telemetry
 from .semantic_retrieval import DefinitionCatalog, _GENERIC, words
 from .workspace import ROOT
 
@@ -316,12 +318,13 @@ class MistralInterpretation:
     def available(self):
         return bool(self._key)
 
+    @telemetry.traced("provider.chat", "LLM")
     def choose(self, question, candidates):
         if not self.available:
             raise TalkError(503, "Mistral interpretation is unavailable. Choose local interpretation.")
         options = {str(index): {key: item[key] for key in ("title", "definition")}
                    for index, item in enumerate(candidates)}
-        request = Request("https://api.mistral.ai/v1/chat/completions", headers={
+        request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
             "model": "mistral-small-latest", "temperature": 0, "max_tokens": 200,

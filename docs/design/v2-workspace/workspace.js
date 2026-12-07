@@ -3,9 +3,12 @@
 const pipelineSteps = [
   ['ingest', 'Sources', 'doc'], ['model', 'Model', 'table'], ['evidence', 'Evidence', 'quote'],
   ['concepts', 'Concepts', 'graph'], ['review', 'Publish', 'check'], ['ask', 'Ask', 'search'],
-  ['entity', 'Entity 360', 'user', 'later'], ['knowledge', 'Knowledge', 'graph', 'hidden']
+  ['entity', 'Entity 360', 'user', 'later'], ['knowledge', 'Knowledge', 'graph', 'hidden'],
+  // Administration (admin accounts of a running server only; read only): pages of app/src/Admin.jsx
+  ['admin-tracing', 'Tracing & monitoring', 'pulse', 'admin'], ['admin-guardrails', 'Guardrails', 'shield', 'admin'],
+  ['admin-models', 'Models', 'chip', 'admin']
 ];
-const reactSteps = new Set(['model', 'evidence', 'concepts', 'ask', 'entity']);   // entity: Financial Services only (entity.js)
+const reactSteps = new Set(['model', 'evidence', 'concepts', 'ask', 'entity', 'admin-tracing', 'admin-guardrails', 'admin-models']);   // entity: Financial Services only (entity.js)
 const stepStateLabels = {empty: 'Empty', ready: 'Ready', review: 'Needs review', changes: 'Changes to publish', done: 'Done'};
 // "1 dataset", "2 datasets": every printed count agrees with its number (shared by the workspace scripts).
 function counted(n, word, many = word + 's') { return t(`{n} ${n === 1 ? word : many}`, {n: typeof n === 'number' ? V2I18n.number(n) : n}); }
@@ -30,7 +33,10 @@ const icons = {
   quote: '<path d="M4 6h16M4 11h10M4 16h7M16 14l2 2 3-4"/>',
   doc: '<path d="M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6"/>',
   arrow: '<path d="M4 12h15m-6-6 6 6-6 6"/>',
-  search: '<circle cx="10" cy="10" r="5.5"/><path d="m15 15 4 4"/>'
+  search: '<circle cx="10" cy="10" r="5.5"/><path d="m15 15 4 4"/>',
+  pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
+  shield: '<path d="M12 3 5 6v5c0 4.5 3 8 7 10 4-2 7-5.5 7-10V6z"/><path d="m9 12 2 2 4-4"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3m6-3v3M9 18v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/>'
 };
 // English as written when i18n.js did not load (a server started before i18n.js joined its allow-list).
 window.V2I18n ??= {lang: 'en', languages: {}, t: (key, vars) => vars ? key.replace(/\{(\w+)\}/g, (all, name) => name in vars ? String(vars[name]) : all) : key,
@@ -56,6 +62,7 @@ let principal = null;
 let accounts = [];
 let ocrConnector = {available:false, model:null};
 const readOnly = () => localRuntime && principal?.role !== 'admin';
+const adminPages = () => localRuntime && principal?.role === 'admin';
 const permittedDataset = id => prepared.has(id) && Object.hasOwn(fixtures, id) &&
   (!localRuntime || principal?.datasets.includes(id));
 
@@ -84,6 +91,7 @@ function parseRoute(fragment) {
   if (!permittedDataset(id)) return {stage:'denied'};
   const stage = alias?.[1] || (steps.some(([key]) => key === second) ? second : 'ingest');
   if (readOnly() && stage === 'review') return {dataset:id, stage:'denied'};
+  if (stage.startsWith('admin-') && !adminPages()) return {dataset:id, stage:'denied'};
   const requested = first === 'source' ? second || 'amendment' : alias ? second : third;
   const detail = stage === 'ingest' && ['workbook','finance-model','manufacturing-model'].includes(requested) ? 'structured' : requested;
   return {dataset:id, stage, detail, observation:fourth};
@@ -157,6 +165,7 @@ function renderShell() {
   rail.innerHTML = `<a href="#datasets" class="brand" aria-label="${html(t('Cloudera data sources'))}"><img class="brand-logo" src="cloudera-logo.png" alt="Cloudera" width="5132" height="626"></a>
     <div class="status-line${localRuntime ? ' ready' : ''}"><span class="connection-dot"></span><span>${t(localRuntime ? 'Local rehearsal' : 'Offline design preview')}</span></div>
     <nav aria-label="${html(t('Workflow'))}">${steps.filter(step => !step[3]).map(([key, title, glyph], index) => navItem(key, title, glyph, index + 1, stage[0])).join('')}
+    ${adminPages() ? `<p class="nav-group">${t('Administration')}</p>${steps.filter(step => step[3] === 'admin').map(([key, title, glyph]) => navItem(key, title, glyph, '', stage[0])).join('')}` : ''}
     ${locationView.dataset === 'financial-services' ? `<p class="nav-group">${t('Customer view')}</p>${steps.filter(step => step[3] === 'later').map(([key, title, glyph]) => navItem(key, title, glyph, '', stage[0])).join('')}` : ''}</nav>
     <label class="field workspace-choice">${t('Data source')}<select id="workspace-choice">${Object.entries(fixtures).filter(([id]) => permittedDataset(id)).map(([id, data]) => `<option value="${id}"${id === locationView.dataset ? ' selected' : ''}>${html(data.name)}</option>`).join('')}</select></label>`;
   top.innerHTML = `<a href="#datasets">${t('Data sources')}</a> <span>/</span> <strong>${html(name)}</strong> <span>/</span> <strong>${html(t(stage[1]))}</strong>${accountControl()}`;
@@ -344,7 +353,8 @@ function showAction(action) {
 }
 
 const views = { ingest: renderIngest, knowledge: () => uploadPage() ? renderUpload() : renderKnowledge(), review: renderReview, entity: renderEntity,
-  model: renderReactStep, evidence: renderReactStep, concepts: renderReactStep, ask: renderReactStep };
+  model: renderReactStep, evidence: renderReactStep, concepts: renderReactStep, ask: renderReactStep,
+  'admin-tracing': renderReactStep, 'admin-guardrails': renderReactStep, 'admin-models': renderReactStep };
 function mountReactPage() {
   const host = main.querySelector('#pf-root');
   if (!host) return;
@@ -378,7 +388,10 @@ const pageIntro = {
   model: 'The business vocabulary of the structured data: each table, what its columns mean, and how tables connect. Documents are matched against it.',
   evidence: 'Each document passage beside the model fields it is about. A fill-in form can also load rows into the model.',
   concepts: 'Business concepts found in the evidence, and the definitions they match.',
-  ask: 'Answers keep database facts and document passages apart.'
+  ask: 'Answers keep database facts and document passages apart.',
+  'admin-tracing': 'Whether agent runs are recorded, and the runs of the last 24 hours.',
+  'admin-guardrails': 'The checks that run on each question and each answer.',
+  'admin-models': 'The address and model of each kind of model call.'
 };
 function renderReactStep() {
   return heading(stageTitle(locationView.stage), `${dataset().name} · ${t(pageIntro[locationView.stage])}`) + '<div id="pf-root"></div>';

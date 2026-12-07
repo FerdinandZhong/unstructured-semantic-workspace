@@ -10,13 +10,37 @@ services:
     image: v2-workspace:standalone
     platform: linux/amd64
     ports:
-      - "127.0.0.1:8137:8137"
+      - "127.0.0.1:${V2_HOST_PORT:-8137}:8137"
     environment:
       MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
-      V2_ALLOWED_HOSTS: localhost:8137,127.0.0.1:8137
+      V2_ALLOWED_HOSTS: localhost:${V2_HOST_PORT:-8137},127.0.0.1:${V2_HOST_PORT:-8137}
+      V2_TRACE_DIR: ${V2_TRACE_DIR:-}
+      PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-}
+      V2_TRACE_CONTENT: ${V2_TRACE_CONTENT:-}
+      V2_TRACE_UI_URL: ${V2_TRACE_UI_URL:-}
+      V2_GUARD_MODEL: ${V2_GUARD_MODEL:-}
+      V2_PROVIDER_BASE_URL: ${V2_PROVIDER_BASE_URL:-}
+      V2_CHAT_BASE_URL: ${V2_CHAT_BASE_URL:-}
+      V2_OCR_BASE_URL: ${V2_OCR_BASE_URL:-}
+      V2_TRANSCRIBE_BASE_URL: ${V2_TRANSCRIBE_BASE_URL:-}
+      V2_EMBED_BASE_URL: ${V2_EMBED_BASE_URL:-}
+      V2_EMBED_MODEL: ${V2_EMBED_MODEL:-}
+      V2_EMBED_DIMENSION: ${V2_EMBED_DIMENSION:-}
     volumes:
       - workspace-state:/data/state
     restart: unless-stopped
     stop_grace_period: 30s   # PostgreSQL needs time for its fast stop
+  # Optional trace collector: docker compose --profile trace up. A plain `up` does not start it.
+  phoenix:
+    image: arizephoenix/phoenix:version-22.1.0
+    profiles: ["trace"]
+    ports:
+      - "127.0.0.1:${V2_PHOENIX_PORT:-6006}:6006"
+    environment:
+      PHOENIX_WORKING_DIR: /mnt/data
+    volumes:
+      - phoenix-data:/mnt/data
+    restart: unless-stopped
 volumes:
   workspace-state:
+  phoenix-data:

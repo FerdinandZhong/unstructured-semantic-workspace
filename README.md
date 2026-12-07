@@ -127,6 +127,10 @@ Requirements: a Python 3.12 runtime, a Mistral API key, 2 CPU and 8 GB per job a
 | `V2_TRINO_URL` | No | HTTPS URL of the Trino endpoint |
 | `V2_TRINO_CA` | No | CA bundle for the Trino endpoint |
 | `CDE_TOKEN` | No | Workload token for the Trino route; a secret |
+| `V2_TRACE_DIR` | No | Folder for trace files; empty means no tracing |
+| `PHOENIX_COLLECTOR_ENDPOINT` | No | Address of a Phoenix collector for traces |
+| `V2_TRACE_CONTENT` | No | `full` records question, passage and reply text in traces |
+| `V2_GUARD_MODEL` | No | Guard model for Ask; empty means guardrails are inactive |
 
 The start script sets `V2_ALLOWED_HOSTS` to `semantic-workspace.<CDSW_DOMAIN>` so the server accepts the application proxy host.
 Set it yourself if the public host differs.

@@ -235,3 +235,45 @@ def test_the_server_replaces_the_entrypoint_so_it_gets_sigterm(run, monkeypatch)
 
 def test_compose_gives_postgresql_time_to_stop():
     assert "stop_grace_period: 30s" in (ROOT / "deploy/docker/compose.yaml").read_text()
+
+
+# Tracing, guardrail and provider settings in the compose file (plan 2026-12-07, stage 2A/1).
+SETTINGS = ["V2_TRACE_DIR", "PHOENIX_COLLECTOR_ENDPOINT", "V2_TRACE_CONTENT", "V2_TRACE_UI_URL", "V2_GUARD_MODEL",
+            "V2_PROVIDER_BASE_URL", "V2_CHAT_BASE_URL", "V2_OCR_BASE_URL", "V2_TRANSCRIBE_BASE_URL", "V2_EMBED_BASE_URL",
+            "V2_EMBED_MODEL", "V2_EMBED_DIMENSION"]
+
+
+def compose():
+    import yaml
+    return yaml.safe_load((ROOT / "deploy" / "docker" / "compose.yaml").read_text())["services"]
+
+
+def test_compose_passes_every_setting_with_an_empty_default():
+    env = compose()["workspace"]["environment"]
+    for name in SETTINGS:
+        assert env[name] == "${%s:-}" % name, name
+
+
+def test_phoenix_runs_only_under_the_trace_profile_on_loopback():
+    services = compose()
+    phoenix = services["phoenix"]
+    assert phoenix["profiles"] == ["trace"]
+    assert "profiles" not in services["workspace"]
+    assert phoenix["image"].startswith("arizephoenix/phoenix:") and not phoenix["image"].endswith(":")
+    assert not phoenix["image"].endswith(":latest")
+    assert phoenix["ports"] == ["127.0.0.1:${V2_PHOENIX_PORT:-6006}:6006"]
+    assert set(phoenix.get("environment", {})) <= {"PHOENIX_WORKING_DIR"}          # no secret reaches the collector
+    assert "depends_on" not in services["workspace"]                                # a plain start never pulls the collector in
+
+
+def test_host_port_is_a_setting_and_allowed_hosts_follow_it():
+    workspace = compose()["workspace"]
+    assert workspace["ports"] == ["127.0.0.1:${V2_HOST_PORT:-8137}:8137"]
+    assert workspace["environment"]["V2_ALLOWED_HOSTS"] == "localhost:${V2_HOST_PORT:-8137},127.0.0.1:${V2_HOST_PORT:-8137}"
+
+
+def test_env_example_lists_every_setting_without_a_value():
+    lines = (ROOT / "deploy" / "docker" / "env.example").read_text().splitlines()
+    for name in SETTINGS + ["V2_HOST_PORT"]:
+        found = [line for line in lines if line.lstrip("# ").startswith(name + "=")]
+        assert found and all(line.split("=", 1)[1] == "" for line in found), name

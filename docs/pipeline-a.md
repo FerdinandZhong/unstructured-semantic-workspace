@@ -160,7 +160,7 @@ They can be exported as JSON lines from `/api/evidence-links/export`.
 ## Improvement rounds, off by default { #link-improvements }
 
 Two rounds of linking improvements sit behind two switches.
-Both are off by default. Neither is in the version profile.
+Both are off by default in the code. The version profile of the AMP and the Docker image sets both to `1`.
 They came from the error analysis of a lost comparison. See [Evaluation](evaluation.md#linking-baselines).
 The given semantic model and ontology are never changed.
 

@@ -28,6 +28,8 @@ from multimedia_rag.chunking import ChunkConfig
 from .extracted_fields import mask_extracted
 from .interpreter import ChatError, ChatMiss, MistralChat
 from .originals import checked_original, load_originals
+from . import providers
+from . import telemetry
 
 PROMPT_VERSION = "induce-v2"
 DEFAULT_MODEL = "mistral-small-latest"
@@ -84,8 +86,9 @@ class InductionError(ValueError):
 class InductionChat(MistralChat):
     """Like `MistralChat` with room for a list of concepts in the reply."""
 
+    @telemetry.traced("provider.chat", "LLM")
     def complete(self, system, user):
-        request = Request("https://api.mistral.ai/v1/chat/completions", headers={
+        request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
             "model": self.model, "temperature": 0, "top_p": 1, "max_tokens": 8192,
@@ -97,7 +100,9 @@ class InductionChat(MistralChat):
                 body = response.read(MAX_RESPONSE + 1)
             if len(body) > MAX_RESPONSE:
                 raise ValueError
-            choice = json.loads(body)["choices"][0]
+            reply = json.loads(body)
+            telemetry.usage(reply)
+            choice = reply["choices"][0]
             if choice.get("finish_reason") != "stop":
                 raise ValueError
             return choice["message"]["content"]

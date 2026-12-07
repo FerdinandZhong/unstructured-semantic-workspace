@@ -160,7 +160,7 @@ flowchart LR
 ## 改进轮次，默认关闭 { #link-improvements }
 
 两轮链接改进分别由两个开关控制。
-两个开关默认都关闭，也都不在版本配置中。
+两个开关在代码中默认关闭。AMP 与 Docker 镜像的版本配置把两者都设为 `1`。
 它们来自一次输掉的比较之后的错误分析。见[评估](evaluation.md#linking-baselines)。
 给定的语义模型和本体始终不被更改。
 

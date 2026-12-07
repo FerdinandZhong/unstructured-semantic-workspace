@@ -1,0 +1,41 @@
+# Editable install only: `uv pip install -e .` from the repository root.
+# The code reads demo_data/ and docs/design/v2-workspace/ by a path relative to the repository,
+# and a wheel does not carry them. Stage 2 decides the data packaging.
+# Lower bounds equal the versions in requirements-v2.lock.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "semantic-workspace"
+version = "0.2.5"
+description = "Maps documents, forms and recorded calls onto a given semantic layer."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+  "defusedxml>=0.7.1",
+  "httpx>=0.28.1",
+  "jsonschema>=4.25.1",
+  "lancedb>=0.41.0",
+  "mistral-common>=1.13.1",
+  "mistralai>=3.8.0",
+  "mistralai-search-toolkit[text-splitter-langchain]>=0.2.0",
+  "numpy>=2.3.5",
+  "pyarrow>=26.0.1",
+  "pydantic>=2.14.3",
+  "pydantic-ai-slim>=2.75.0",
+  "pypdf>=6.21.4",
+  "pyyaml>=6.0.3",
+  "sqlglot>=30.12.0",
+]
+
+[project.optional-dependencies]
+trace = ["opentelemetry-sdk==1.45.2", "opentelemetry-exporter-otlp-proto-http==1.45.2"]
+
+[project.scripts]
+semantic-workspace = "semantic_pipeline_v2.workspace_server:main"
+semantic-workspace-prepare = "semantic_pipeline_v2.prepare_demo:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["semantic_pipeline_v2", "multimedia_rag"]
+exclude = ["**/.omc/**", "**/__pycache__/**"]

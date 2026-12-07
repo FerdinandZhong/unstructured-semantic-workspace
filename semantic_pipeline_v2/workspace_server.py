@@ -37,7 +37,7 @@ from .ocr import MAX_DOCUMENT, MAX_REQUEST, OcrError, configuration, document_in
 from .ocr_tables import document_tables, restore_document_tables
 from .transcribe import (MAX_MEDIA, checked_upload_audio, configuration as transcription_configuration,
                          is_media_upload)
-from .chunk_index import ChunkIndex, configured_embedder, units_from_observations, units_from_pages
+from .chunk_index import EMBED_DIMENSION, EMBED_MODEL, ChunkIndex, configured_embedder, units_from_observations, units_from_pages
 from .chunk_index import visible as chunk_visible
 from .call_segments import call_segments_enabled, segment_units, with_segments
 from .core import EmbeddingSpace
@@ -49,7 +49,7 @@ from .definition_cards import load_cards
 from .evidence_links import EntityKeys, EvidenceLinks, build_links, overlay, to_jsonl
 from .link_measures import identity_keys, identity_link, on as switch_on
 from .interpreter import Interpreter, configured_chat
-from . import concept_gates, foundation, ontology_view, ui_lang, uploads
+from . import admin_status, concept_gates, foundation, guardrails, ontology_view, providers, telemetry, ui_lang, uploads
 from .physical_mapping import (
     PhysicalRows, StalePreview, build_rows, declared, fingerprint, merge_links, row_values, template_links)
 from .iceberg_target import ALLOWED as ICEBERG_ALLOWED, IcebergJobs, IcebergTarget, load as load_iceberg, table_name as iceberg_table
@@ -214,6 +214,8 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             return entity_report.handle(self, "GET")
         if path.path in ("/api/upload", "/api/uploads"):
             return uploads.handle(self, "GET")
+        if path.path in ("/api/admin/status", "/api/admin/runs"):
+            return self.admin_read(path.path)
         if path.path == "/api/talk-to-data":
             if self.principal() is not None:
                 self.send_json(200, {"mistralAvailable": self.server.talk_interpretation.available})
@@ -528,6 +530,35 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
                        [("Content-Disposition", f'attachment; filename="{dataset}{suffix}"')])
         except PilotDatabaseError:
             self.send_json(503, {"error": "Private PostgreSQL access is unavailable"})
+
+    def admin_principal(self):
+        principal = self.principal()
+        if principal is not None and principal["role"] != "admin":
+            self.send_json(403, {"error": "Administration pages require an admin account"})
+            return None
+        return principal
+
+    def admin_read(self, path):
+        if self.admin_principal() is None:
+            return
+        if path == "/api/admin/status":
+            self.send_json(200, admin_status.status(os.environ, self.server.guard))
+        else:
+            self.send_json(200, admin_status.runs(os.environ.get("V2_TRACE_DIR"), time.time()))
+
+    def admin_test(self):
+        if self.admin_principal() is None:
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= MAX_BODY or self.headers.get_content_type() != "application/json":
+                raise ValueError("Require a bounded JSON body")
+            body = json.loads(self.rfile.read(size))
+            role = body.get("role") if isinstance(body, dict) else None
+            clients = getattr(self.server, "admin_clients", None) or admin_status.live_clients()
+            self.send_json(200, admin_status.test_role(role, clients))
+        except (UnicodeError, ValueError) as error:
+            self.send_json(400, {"error": str(error)})
 
     def catalog_correction(self):
         principal = self.principal()
@@ -1061,6 +1092,10 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             return
         units = (units_from_observations(result["evidence"]["observations"]) if kind == "transcript"
                  else units_from_pages(result["pages"]))
+        # ponytail: a regex over the serialised unit, whatever its shape; a count on the span, nothing is blocked (stage 1 measures)
+        if telemetry.enabled():
+            telemetry.note(**{"ingest.passages": len(units), "ingest.instruction_like": sum(
+                guardrails.instruction_like(json.dumps(u, ensure_ascii=False, default=str)) for u in units)})
         quotes = {o["id"]: o["quote"] for o in mapped["observations"]}
         labels = [m["agentLabel"] for m in mapped["mappings"] if "agentLabel" in m]
         labels += [{"definitionId": m["path1"]["selected"], "quote": quotes[m["observationId"]]}
@@ -1243,6 +1278,8 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             return entity_report.handle(self, "POST")
         if self.path.startswith("/api/upload/"):
             return uploads.handle(self, "POST")
+        if self.path == "/api/admin/models/test":
+            return self.admin_test()
         if self.path == "/api/ocr":
             self.run_ocr()
             return
@@ -1505,6 +1542,7 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
         ):
             raise OcrError(403, "This account cannot edit the requested evidence")
 
+    @telemetry.traced("ingest.file")
     def process_ocr(self, body, principal):
         if (not isinstance(body, dict) or set(body) - {"dataset", "sourceId", "file", "options", "mode"}
                 or ("sourceId" in body) == ("file" in body) or not isinstance(body.get("dataset"), str)):
@@ -1775,6 +1813,7 @@ def create_server(port, review_store=None, *, ocr=None, transcriber=None, eviden
     server.transcriber = transcription_configuration() if transcriber is None else transcriber
     server.evidence_labeler = configured_labeler() if evidence_labeler is None else evidence_labeler
     server.talk_interpretation = configured_interpretation() if talk_interpretation is None else talk_interpretation
+    server.guard = guardrails.guard_from_env()
     if evidence_dir is not None:
         from .mapped_evidence import MappedEvidence
         evidence = MappedEvidence(evidence_dir, source_pins=server.source_pins)
@@ -1782,7 +1821,7 @@ def create_server(port, review_store=None, *, ocr=None, transcriber=None, eviden
     # Chunk rows are written whenever evidence is stored. Embedding runs only when a key is configured.
     server.chunk_embedder = configured_embedder(os.environ) if chunk_embedder is _ENV else chunk_embedder
     space = chunk_space or getattr(server.chunk_embedder, "space", None) or EmbeddingSpace(
-        "mistral-embed", "provider-alias", 1024, "chunk-retrieval")
+        EMBED_MODEL, "provider-alias", EMBED_DIMENSION, "chunk-retrieval")
     server.chunk_index = ChunkIndex(Path(evidence_dir) / "chunk-index", space) if evidence_dir is not None else None
     # Path 1 maps each passage with vectors when a key is configured. Embeddings persist beside the evidence.
     if mapping_embedder is _ENV:
@@ -1882,6 +1921,12 @@ def main():
     parser.add_argument("--import-models", action="store_true",
                         help="with --state-dir: import both workspace models into the private database (idempotent)")
     args = parser.parse_args()
+    providers.check()
+    telemetry.ui_url()
+    try:
+        telemetry.setup()
+    except Exception as error:  # noqa: BLE001 - a missing tracing package or an unwritable folder never stops the server
+        print(f"Tracing unavailable: {type(error).__name__}", flush=True)
 
     def terminate(*_):
         raise KeyboardInterrupt

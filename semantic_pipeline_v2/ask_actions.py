@@ -39,7 +39,7 @@ from . import ask_verify, answer_detail, ask_trace, ask_agent
 from ._pilot_postgres import PilotDatabaseError
 from .ask_router import _LAKE, _NOT_A_TABLE, _ONE_TABLE, WHY, _document, _named, clarification, route, routed
 from .ask_trace import Progress, Trace
-from . import ui_lang
+from . import guardrails, telemetry, ui_lang
 from .chunk_index import visible as chunk_visible
 from .connections import ICEBERG, LABELS, POSTGRES, Connections, run_test
 from .trino_target import LABEL as TRINO_LABEL, from_env as trino_from_env
@@ -1126,7 +1126,64 @@ def _connections(req, principal, store, target, action, body):
         raise _Refusal(400, str(error)) from None
 
 
+class _Reply:
+    """The request seen by `_ask_checked`: everything is the real request's, except that `send_json` passes through `sent`."""
+
+    def __init__(self, req, sent):
+        self._req, self._sent = req, sent
+
+    def __getattr__(self, name):
+        return getattr(self._req, name)
+
+    def send_json(self, status, value, headers=()):
+        self._req.send_json(status, self._sent(status, value), headers)
+
+
 def _ask(req, principal, writer, store, body):
+    """One Ask request inside one trace span, with the guardrails around it (plan 2026-12-06). The question is checked
+    before the handler runs, and only when the handler would take it (a request it refuses costs no guard call). Every
+    text of the reply is checked before it is sent. A blocked question or answer is replaced by a notice, and the steps
+    that hold the answer go with it; a guard that fails gives `not_checked` and changes nothing."""
+    text = body.get("text") if isinstance(body, dict) else None
+    dataset = body.get("dataset") if isinstance(body, dict) else None
+    guard = getattr(req.server, "guard", None)
+    zh = ui_lang.current() == ui_lang.ZH
+    unchecked = {"status": "not_checked" if guard is not None else "inactive", "violations": []}
+    checks = {"input": dict(unchecked), "output": dict(unchecked)}
+
+    def sent(status, value):
+        if not isinstance(value, dict):
+            return value
+        result = value.get("result")
+        if status == 200 and isinstance(result, dict) and checks["input"]["status"] != "blocked":
+            shown = guardrails.texts(result)
+            if shown:
+                checks["output"] = guardrails.check_output(guard, shown)
+            if checks["output"]["status"] == "blocked":     # the notice alone: no step, no other key of the reply
+                asked = {k: value[k] for k in ("question", "questionEnglish", "questionStandalone") if k in value}
+                value = {"tool": "answer", "result": guardrails.blocked_result(result, checks["output"], zh), "trace": [], **asked}
+        value = {**value, "guardrails": checks}
+        if telemetry.enabled():
+            value = {**value, **({"trace_id": tid} if (tid := telemetry.trace_id()) else {})}
+            telemetry.note(**telemetry.question_attributes(value), **{"http.status": status, "guardrails.input": checks["input"]["status"],
+                                                                     "guardrails.output": checks["output"]["status"]})
+        return value
+
+    with telemetry.span("ask.question", "AGENT", **{"ask.dataset": dataset if isinstance(dataset, str) else None,
+                                                    "ask.request_id": body.get("requestId") if isinstance(body, dict) else None}):
+        telemetry.content(**{"input.value": text})
+        taken = (isinstance(text, str) and text.strip() and len(text) <= 2000 and isinstance(dataset, str)
+                 and dataset in (principal.get("datasets") or ()))
+        if taken:
+            checks["input"] = guardrails.check_input(guard, text)
+        if checks["input"]["status"] == "blocked":
+            result = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh)
+            req.send_json(200, sent(200, {"tool": "answer", "result": result}))
+            return
+        _ask_checked(_Reply(req, sent), principal, writer, store, body)
+
+
+def _ask_checked(req, principal, writer, store, body):
     started = _clock()      # the question's limit (V2_ASK_FIRST) starts with the request: rewrite and routing calls count
     if (not isinstance(body, dict) or not {"dataset", "text"} <= set(body) <= {"dataset", "text", "context", "requestId", "history", "hint", "definition", "conversation"}
             or not isinstance(body.get("conversation") or "", str) or len(body.get("conversation") or "") > 100

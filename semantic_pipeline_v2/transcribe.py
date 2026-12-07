@@ -13,6 +13,8 @@ from urllib.request import Request, build_opener
 from uuid import uuid4
 
 from .ocr import MAX_DOCUMENT, NoRedirects, OcrError
+from . import providers
+from . import telemetry
 
 
 MAX_MEDIA = 25 * 1024 * 1024
@@ -126,6 +128,7 @@ class MistralTranscribe:
             raise OcrError(413, "The extracted audio track exceeds 25 MiB. Use a shorter video.")
         return audio
 
+    @telemetry.traced("provider.transcribe", "TOOL")
     def _post(self, name, mime, data):
         boundary = uuid4().hex
         fields = {"model": self.model, "diarize": "true", "timestamp_granularities": "segment"}
@@ -134,7 +137,7 @@ class MistralTranscribe:
             for key, value in fields.items())
         body += (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{_ascii(name)}"\r\n'
                  f"Content-Type: {mime}\r\n\r\n").encode() + data + f"\r\n--{boundary}--\r\n".encode()
-        request = Request(URL, method="POST", data=body, headers={
+        request = Request(providers.url("transcribe"), method="POST", data=body, headers={
             "Content-Type": f"multipart/form-data; boundary={boundary}", "Authorization": "Bearer " + self._key})
         try:
             with self._opener.open(request, timeout=300) as response:

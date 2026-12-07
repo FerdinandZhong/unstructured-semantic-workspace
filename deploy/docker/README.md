@@ -46,3 +46,29 @@ Remove that file only when no other container uses the volume:
 ## One replica only
 
 Run one container per volume. The embedded PostgreSQL and the state lock allow a single writer. Do not scale it.
+
+## Tracing and guardrails
+
+Tracing is off unless a target is set (`V2_TRACE_DIR` or `PHOENIX_COLLECTOR_ENDPOINT` in `deploy/docker/.env`; see `env.example`).
+For `V2_TRACE_DIR` use a folder on the volume, for example `/data/state/traces`. Other folders are read-only or are lost with the container.
+Start without a collector:
+
+    docker compose -f deploy/docker/compose.yaml up
+
+Start with the Phoenix collector beside the workspace:
+
+    docker compose -f deploy/docker/compose.yaml --profile trace up
+
+Set `PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006` and `V2_TRACE_UI_URL=http://127.0.0.1:6006` in `deploy/docker/.env` first. Open Phoenix at http://127.0.0.1:6006/.
+Spans sent while Phoenix is down are lost. Clear `PHOENIX_COLLECTOR_ENDPOINT` when you start without the profile.
+Phoenix has no login. It is published on 127.0.0.1 only. Do not change that while it holds question text.
+Remove Phoenix and its traces:
+
+    docker compose -f deploy/docker/compose.yaml --profile trace down -v
+
+This also deletes the workspace state. `V2_PHOENIX_PORT` changes the Phoenix host port (default 6006).
+The text of questions is recorded only with `V2_TRACE_CONTENT=full`.
+Guardrails are off unless `V2_GUARD_MODEL` is set.
+`V2_PROVIDER_BASE_URL` moves every role, OCR and transcription included. OCR and transcription requests stay Mistral-shaped, so they need a Mistral-compatible server or their own `V2_OCR_BASE_URL` and `V2_TRANSCRIBE_BASE_URL`.
+Every provider address receives `MISTRAL_API_KEY` as the bearer token. Point it only at a server you trust, and use https off this machine.
+`V2_HOST_PORT` changes the host port (default 8137). Use a port above 1024.

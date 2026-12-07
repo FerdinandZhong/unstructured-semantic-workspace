@@ -6,6 +6,7 @@ import {createPortal} from 'react-dom';
 import {allLinks, buildModel, shortSource, humanize, serverText, t, withLang} from './lib.js';
 import {Tag, Elapsed, Seg} from './ui.jsx';
 import Flow from './Flow.jsx';
+import {GuardChips} from './Admin.jsx';
 import {SemanticContext, SemanticCard, WriteCard, ConnectionsPanel, useConnections, icebergReadyOf} from './AskTools.jsx';
 import {ProgressPanel, InlineSteps, StepRail} from './AskProgress.jsx';
 
@@ -396,7 +397,7 @@ export function currencyOf(answer) {
 }
 
 // One exchange: the question as the user's bubble, then the reply card with its steps at the top.
-function AnswerCard({ctx, model, text, answer, trace, onAsk, icebergReady, onOpenSteps, past, trimmed}) {
+function AnswerCard({ctx, model, text, answer, trace, onAsk, icebergReady, onOpenSteps, past, trimmed, guard, traceId, uiUrl}) {
   const [tab, setTab] = useState('answer');
   const [write, setWrite] = useState(null);
   const [label, tone] = STATE[answer.status] ? [t(STATE[answer.status][0]), STATE[answer.status][1]] : [serverText(answer.status), ''];
@@ -411,6 +412,7 @@ function AnswerCard({ctx, model, text, answer, trace, onAsk, icebergReady, onOpe
       <InlineSteps model={model} steps={trace} onOpenPanel={() => onOpenSteps(text, trace)} />
       <header><Tag tone={tone}>{label}</Tag>
         <Seg value={tab} onChange={setTab} options={[['answer', t('Answer')], ['table', t('Table & chart')], ['path', t('Path')]]} label={t('Answer view')} /></header>
+      <GuardChips guard={guard} traceId={traceId} uiUrl={uiUrl} />
       {tab === 'answer' && <>
         {answer.status !== 'answered' ? <p className={'pf-refusal ' + answer.status} data-refusal>{serverText(answer.reason || answer.summary || answer.error)}</p>
           : <div className="pf-verdict">
@@ -581,6 +583,8 @@ export default function Ask({ctx}) {
   const setCurrent = id => setStore(previous => ({...previous, current: id}));
   const [showHistory, setShowHistory] = useState(wide);
   const [head, setHead] = useState(null);           // the page header, where the Connections button goes
+  const [uiUrl, setUiUrl] = useState(null);         // the tracing UI, for "View trace": an admin reads it; no other account may
+  useEffect(() => { if (!ctx.readOnly) ctx.request('/api/admin/status').then(status => setUiUrl(status.tracing?.ui_url || null), () => {}); }, [ctx]);
   const stopPolling = useRef(() => {});
   const thread = useRef(null);
   useEffect(() => () => stopPolling.current(), []);
@@ -669,6 +673,7 @@ export default function Ask({ctx}) {
             const common = {ctx, model, icebergReady, onOpenSteps: openSteps};
             return turn.reply.tool === 'answer'
               ? <AnswerCard key={turn.id} {...common} text={turn.text} answer={turn.reply.result} trace={turn.reply.trace || turn.reply.result?.trace} onAsk={ask}
+                guard={turn.reply.guardrails} traceId={turn.reply.trace_id} uiUrl={uiUrl}
                 past={turn.past} trimmed={turn.trimmed} />
               : <ToolCard key={turn.id} {...common} turn={turn} onClose={() => drop(turn.id)} onDone={result => done(turn.id, result)} />;
           })}

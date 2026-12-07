@@ -9,11 +9,13 @@ import Ask from './Ask.jsx';
 import {EntityNode} from './Ontology.jsx';
 import Entity360 from './Entity360.jsx';
 import Upload from './Upload.jsx';
+import {AdminTracing, AdminGuardrails, AdminModels} from './Admin.jsx';
 import {PfNode} from './ui.jsx';
 import {allLinks, getCatalog, forget, dataLabel, buildModel} from './lib.js';
 
 const nodeTypes = {pfNode: PfNode, pfTable: TableNode, pfEntity: EntityNode};   // module level: an inline object remounts every node
-const pages = {evidence: Evidence, concepts: Concepts, model: Model, ask: Ask, entity: Entity360, upload: Upload};
+const pages = {evidence: Evidence, concepts: Concepts, model: Model, ask: Ask, entity: Entity360, upload: Upload,
+  'admin-tracing': AdminTracing, 'admin-guardrails': AdminGuardrails, 'admin-models': AdminModels};
 
 window.V2Pipeline = {
   forget: dataset => forget(dataset + ':'),

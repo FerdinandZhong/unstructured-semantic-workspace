@@ -23,6 +23,7 @@ from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .. import answer_path as ap
+from .. import providers
 from .. import ask_trace, ui_lang
 from . import LIMITS
 from ..periods import parse_periods
@@ -529,8 +530,8 @@ def _agents(model, lookup=False):
     """The understand agent and the loop agent; `lookup` (V2_ASK_ONTOLOGY with a foundation) adds the lookup tool and
     LOOKUP_RULE, and without it the agent is exactly as before. Every tool is sequential (N1 S4): the calls of one turn
     run one after another in the order the model wrote them, so the ids they hand out (F, K, P) follow that order."""
-    understand = Agent(model, output_type=Understood, instructions=UNDERSTAND, retries=1, model_settings=settings())
-    agent = Agent(model, deps_type=Session, output_type=[Answer, Clarify, ProposeWrite, Refuse],
+    understand = Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Understood, instructions=UNDERSTAND, retries=1, model_settings=settings())
+    agent = Agent(providers.agent_model(model) if isinstance(model, str) else model, deps_type=Session, output_type=[Answer, Clarify, ProposeWrite, Refuse],
                   instructions=LOOP + LOOKUP_RULE if lookup else LOOP, retries={"tools": 1, "output": 2}, model_settings=settings())
 
     @agent.tool(sequential=True)
@@ -592,7 +593,7 @@ def _agents(model, lookup=False):
 
 
 def _judge(model):
-    return Agent(model, output_type=Verdict, instructions=EVALUATE, retries=1, model_settings=settings())
+    return Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Verdict, instructions=EVALUATE, retries=1, model_settings=settings())
 
 
 HEADLINE = 40           # the widest headline, a CJK character counting two: a value with its unit, a name, a short phrase
@@ -702,7 +703,7 @@ def _ineligible(s: Session, u: Understood, resume):
 
 
 def _planner(model):
-    planner = Agent(model, deps_type=Session, output_type=PlanStep, instructions=PLAN, retries=1, model_settings=settings())
+    planner = Agent(providers.agent_model(model) if isinstance(model, str) else model, deps_type=Session, output_type=PlanStep, instructions=PLAN, retries=1, model_settings=settings())
 
     @planner.output_validator
     def checked(ctx: RunContext[Session], out: PlanStep):

@@ -40,6 +40,8 @@ import numpy as np
 import yaml
 
 from . import concept_induction as ci
+from . import providers
+from . import telemetry
 from .definition_cards import load_cards
 from .embedding_cache import DEFAULT_DIR as SHARED_EMBEDDINGS, CachedEmbedder, EmbeddingCache
 from .extracted_fields import mask_extracted
@@ -211,10 +213,11 @@ class DecisionChat(ci.InductionChat):
 
     max_tokens, timeout = 6000, 90   # the ontology stage (T3.4) raises both for its longer replies
 
+    @telemetry.traced("provider.chat", "LLM")
     def complete(self, system, user):
         from urllib.request import Request
         from urllib.error import HTTPError, URLError
-        request = Request("https://api.mistral.ai/v1/chat/completions", headers={
+        request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
             "model": self.model, "temperature": 0, "top_p": 1, "max_tokens": self.max_tokens,
@@ -226,7 +229,9 @@ class DecisionChat(ci.InductionChat):
                 body = response.read(ci.MAX_RESPONSE + 1)
             if len(body) > ci.MAX_RESPONSE:
                 raise ValueError
-            choice = json.loads(body)["choices"][0]
+            reply = json.loads(body)
+            telemetry.usage(reply)
+            choice = reply["choices"][0]
             if choice.get("finish_reason") != "stop":   # T3.4b diagnostic: the stop reason and the reply length only
                 raise ci.ChatError(f"The provider stopped with finish_reason {str(choice.get('finish_reason'))[:20]!r} after {len(str((choice.get('message') or {}).get('content') or ''))} reply characters.")
             return choice["message"]["content"]

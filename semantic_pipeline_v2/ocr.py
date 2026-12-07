@@ -9,6 +9,8 @@ import os
 import re
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from . import providers
+from . import telemetry
 
 
 MAX_DOCUMENT = 12 * 1024 * 1024
@@ -163,6 +165,7 @@ class MistralOcr:
     def available(self):
         return bool(self._key)
 
+    @telemetry.traced("provider.ocr", "TOOL")
     def process(self, filename, mime, payload, options, *, source_id=None, definitions=()):
         checked_document(mime, payload)
         settings = request_options(options, definitions)
@@ -170,7 +173,7 @@ class MistralOcr:
             raise OcrError(503, "Mistral OCR is unavailable. Configure MISTRAL_API_KEY on the server.")
         kind = "document_url" if mime == "application/pdf" else "image_url"
         encoded = b64encode(payload).decode("ascii")
-        request = Request(OCR_URL, method="POST", headers={
+        request = Request(providers.url("ocr"), method="POST", headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key
         }, data=json.dumps({
             "model": self.model,

@@ -127,6 +127,10 @@ AMP 创建两个作业和一个应用。它尚未在真实的 Cloudera AI 工作
 | `V2_TRINO_URL` | 否 | Trino 端点的 HTTPS URL |
 | `V2_TRINO_CA` | 否 | Trino 端点的 CA 包 |
 | `CDE_TOKEN` | 否 | Trino 路径的工作负载令牌；机密 |
+| `V2_TRACE_DIR` | 否 | 追踪文件所在的文件夹；留空即不追踪 |
+| `PHOENIX_COLLECTOR_ENDPOINT` | 否 | 接收追踪的 Phoenix 收集器地址 |
+| `V2_TRACE_CONTENT` | 否 | `full` 在追踪中记录问题、段落和回答的文本 |
+| `V2_GUARD_MODEL` | 否 | 提问使用的检查模型；留空即安全规则不生效 |
 
 启动脚本把 `V2_ALLOWED_HOSTS` 设置为 `semantic-workspace.<CDSW_DOMAIN>`，使服务器接受应用代理的主机。
 如果公共主机不同，请自行设置。
