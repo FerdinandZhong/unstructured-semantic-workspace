@@ -27,7 +27,15 @@ flowchart LR
 | Job `prepare_demo` | `cai/prepare_demo.py` | Ingests the registered sources of both datasets and builds each concept catalog | 2 CPU, 8 GB, 90 min timeout |
 | Application `Semantic Workspace` | `cai/start_app.py` | Serves the workspace on `CDSW_APP_PORT` with the private PostgreSQL of the demo state | 2 CPU, 8 GB |
 
-The runtime is a Workbench editor with a Python 3.12 kernel.
+The runtime is a PBJ Workbench editor with a Python 3.12 kernel, Standard edition.
+
+On the launch page:
+
+- If the page says the recommended runtime is not present, pick PBJ Workbench, Python 3.12 and Standard by hand.
+- Switch **Enable Spark** off. The workspace does not use Spark, and the first step fails when the Spark add-on is not available.
+- `MISTRAL_API_KEY` cannot be empty; the launch page refuses it.
+
+The setup removes the runtime's `PIP_USER` default for its own commands, because pip cannot install "for the user" into the venv.
 
 `setup_environment` calls no provider. It is safe to rerun. Rerun it after a `git pull`.
 `prepare_demo` is resumable. It takes about 15 minutes.

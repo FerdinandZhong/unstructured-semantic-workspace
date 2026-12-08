@@ -27,7 +27,15 @@ flowchart LR
 | 作業 `prepare_demo` | `cai/prepare_demo.py` | 擷取兩個資料集中已登錄的來源，並建置各自的概念目錄 | 2 CPU、8 GB、逾時 90 分鐘 |
 | 應用程式 `Semantic Workspace` | `cai/start_app.py` | 在 `CDSW_APP_PORT` 上提供工作區，使用示範狀態中的私有 PostgreSQL | 2 CPU、8 GB |
 
-執行階段是 Workbench 編輯器，搭配 Python 3.12 核心。
+執行階段是 PBJ Workbench 編輯器，搭配 Python 3.12 核心，Standard 版本。
+
+在啟動頁面上：
+
+- 如果頁面提示建議的執行階段不存在，請手動選擇 PBJ Workbench、Python 3.12 和 Standard。
+- 關閉 **Enable Spark**。工作區不使用 Spark；當 Spark 附加元件無法使用時，第一個步驟會失敗。
+- `MISTRAL_API_KEY` 不能留空，啟動頁面會拒絕空值。
+
+設定指令碼會為自己的指令移除執行階段預設的 `PIP_USER`，因為 pip 無法在 venv 中進行「使用者層級」安裝。
 
 `setup_environment` 不呼叫任何模型提供者。重新執行是安全的。執行 `git pull` 之後，請重新執行它。
 `prepare_demo` 可以接續執行。它大約需要 15 分鐘。

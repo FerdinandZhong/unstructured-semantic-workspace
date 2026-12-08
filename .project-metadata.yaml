@@ -119,7 +119,7 @@ environment_variables:
     required: false
 
 runtimes:
-  - editor: Workbench
+  - editor: PBJ Workbench
     kernel: Python 3.12
     edition: Standard
 

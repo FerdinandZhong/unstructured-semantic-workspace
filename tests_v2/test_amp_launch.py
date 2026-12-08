@@ -145,3 +145,10 @@ def test_profile_values_hold_no_host_path_or_secret():
 def test_empty_environment_value_falls_back_to_the_profile():
     env = launch.run_env({"V2_ASK_AGENT": "", "V2_ONTOLOGY": "0"})
     assert env["V2_ASK_AGENT"] == "1" and env["V2_ONTOLOGY"] == "0"
+
+
+def test_clean_env_drops_the_runtime_pip_user_default():
+    """Lab finding, 8 December 2026: the Cloudera AI runtime sets PIP_USER=1; with it, pip in the venv (and
+    `python -I -m pip`) stops with "Can not perform a '--user' install" and the setup job fails."""
+    env = launch.clean_env({"PATH": "/bin", "PIP_USER": "1", "PIP_INDEX_URL": "https://mirror.example/simple"})
+    assert "PIP_USER" not in env and env["PIP_INDEX_URL"] == "https://mirror.example/simple"
