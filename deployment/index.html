@@ -1299,8 +1299,8 @@
 
 <h1 id="deployment">Deployment<a class="headerlink" href="#deployment" title="Permanent link">&para;</a></h1>
 <p>The workspace ships as an AMP for Cloudera AI.
-The AMP creates two jobs and one application.
-The jobs build a Python environment and the demo state. The application serves the workspace.</p>
+The AMP creates two jobs and two applications.
+The jobs build a Python environment and the demo state. One application serves the workspace. The other serves this documentation site.</p>
 <div class="admonition warning">
 <p class="admonition-title">Untested on a real workspace</p>
 <p>The AMP has not yet run on a real Cloudera AI workspace.
@@ -1311,6 +1311,7 @@ The public-host setting for the application proxy is an assumption until it runs
 <pre class="mermaid"><code>flowchart LR
   J1[Job 1&lt;br/&gt;setup_environment&lt;br/&gt;no provider call] --&gt; J2[Job 2&lt;br/&gt;prepare_demo&lt;br/&gt;live Mistral calls]
   J2 --&gt; APP[Application&lt;br/&gt;Semantic Workspace]
+  DOCS[Application&lt;br/&gt;Semantic Workspace docs&lt;br/&gt;no dependency]
   J1 -.creates.-&gt; V[(venv)]
   J1 -.creates.-&gt; AC[(app copy)]
   J2 -.builds.-&gt; ST[(state directory)]
@@ -1325,6 +1326,12 @@ The public-host setting for the application proxy is an assumption until it runs
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>Application <code>Semantic Workspace docs</code></td>
+<td><code>cai/start_docs.py</code></td>
+<td>Builds this documentation site with <code>mkdocs build</code> from its own small venv and serves it on <code>CDSW_APP_PORT</code>. It needs neither job and calls no provider</td>
+<td>1 CPU, 2 GB</td>
+</tr>
 <tr>
 <td>Job <code>setup_environment</code></td>
 <td><code>cai/setup_environment.py</code></td>
@@ -1345,6 +1352,7 @@ The public-host setting for the application proxy is an assumption until it runs
 </tr>
 </tbody>
 </table>
+<p>The docs application is the first task. It waits for no job and does not read the workspace state.</p>
 <p>The runtime is a PBJ Workbench editor with a Python 3.12 kernel, Standard edition.</p>
 <p>On the launch page:</p>
 <ul>

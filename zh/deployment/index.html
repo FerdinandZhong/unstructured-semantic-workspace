@@ -1299,8 +1299,8 @@
 
 <h1 id="_1">部署<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
 <p>工作区以 AMP 的形式随附，运行在 Cloudera AI 上。
-AMP 创建两个作业和一个应用。
-作业构建 Python 环境和演示状态。应用提供工作区服务。</p>
+AMP 创建两个作业和两个应用。
+作业构建 Python 环境和演示状态。一个应用提供工作区服务，另一个应用提供本文档站点。</p>
 <div class="admonition warning">
 <p class="admonition-title">未在真实工作区上测试</p>
 <p>AMP 尚未在真实的 Cloudera AI 工作区上运行过。
@@ -1311,6 +1311,7 @@ AMP 创建两个作业和一个应用。
 <pre class="mermaid"><code>flowchart LR
   J1[作业 1&lt;br/&gt;setup_environment&lt;br/&gt;无提供方调用] --&gt; J2[作业 2&lt;br/&gt;prepare_demo&lt;br/&gt;实际的 Mistral 调用]
   J2 --&gt; APP[应用&lt;br/&gt;Semantic Workspace]
+  DOCS[应用&lt;br/&gt;Semantic Workspace docs&lt;br/&gt;无依赖]
   J1 -.创建.-&gt; V[(venv)]
   J1 -.创建.-&gt; AC[(应用副本)]
   J2 -.构建.-&gt; ST[(状态目录)]
@@ -1325,6 +1326,12 @@ AMP 创建两个作业和一个应用。
 </tr>
 </thead>
 <tbody>
+<tr>
+<td>应用 <code>Semantic Workspace docs</code></td>
+<td><code>cai/start_docs.py</code></td>
+<td>在自己的小型 venv 中用 <code>mkdocs build</code> 构建本文档站点，并在 <code>CDSW_APP_PORT</code> 上提供服务。它不依赖任何作业，也不调用提供方</td>
+<td>1 CPU、2 GB</td>
+</tr>
 <tr>
 <td>作业 <code>setup_environment</code></td>
 <td><code>cai/setup_environment.py</code></td>
@@ -1345,6 +1352,7 @@ AMP 创建两个作业和一个应用。
 </tr>
 </tbody>
 </table>
+<p>文档应用是第一个任务。它不等待任何作业，也不读取工作区状态。</p>
 <p>运行时是带 Python 3.12 内核的 PBJ Workbench 编辑器，Standard 版本。</p>
 <p>在启动页面上：</p>
 <ul>
