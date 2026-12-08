@@ -1360,7 +1360,7 @@ The public-host setting for the application proxy is an assumption until it runs
 <li>Switch <strong>Enable Spark</strong> off. The workspace does not use Spark, and the first step fails when the Spark add-on is not available.</li>
 <li><code>MISTRAL_API_KEY</code> cannot be empty; the launch page refuses it.</li>
 </ul>
-<p>The setup removes the runtime's <code>PIP_USER</code> default for its own commands, because pip cannot install "for the user" into the venv.</p>
+<p>The setup turns the runtime's "install for the user" default of pip off (<code>PIP_USER=0</code>) for its own commands, because pip cannot install "for the user" into the venv.</p>
 <p><code>setup_environment</code> calls no provider. It is safe to rerun. Rerun it after a <code>git pull</code>.
 <code>prepare_demo</code> is resumable. It takes about 15 minutes.
 Stop the application before a rerun of <code>prepare_demo</code>, because the state has one lock.</p>

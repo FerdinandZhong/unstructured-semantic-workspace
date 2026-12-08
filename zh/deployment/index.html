@@ -1360,7 +1360,7 @@ AMP 创建两个作业和两个应用。
 <li>关闭 <strong>Enable Spark</strong>。工作区不使用 Spark；当 Spark 附加组件不可用时，第一步会失败。</li>
 <li><code>MISTRAL_API_KEY</code> 不能为空，启动页面会拒绝空值。</li>
 </ul>
-<p>设置脚本会为自己的命令移除运行时默认的 <code>PIP_USER</code>，因为 pip 无法在 venv 中进行“用户级”安装。</p>
+<p>设置脚本会为自己的命令关闭运行时默认的 pip“用户级安装”（<code>PIP_USER=0</code>），因为 pip 无法在 venv 中进行“用户级”安装。</p>
 <p><code>setup_environment</code> 不调用任何提供方。可以安全地重新运行。在 <code>git pull</code> 之后请重新运行它。
 <code>prepare_demo</code> 可以续跑。它大约需要 15 分钟。
 重新运行 <code>prepare_demo</code> 之前请停止应用，因为状态只有一把锁。</p>
