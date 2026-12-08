@@ -1,12 +1,13 @@
 # =============================================================================
 # AMP project metadata (exported as .project-metadata.yaml)
 #
+#   App    Semantic Workspace docs  cai/start_docs.py (first; waits for nothing)
 #   Job 1  setup_environment  venv /home/cdsw/.venv-semantic-workspace, app copy, manufacturing tables, checks
 #   Job 2  prepare_demo       demo state in /home/cdsw/.semantic-workspace-state (live Mistral calls, ~15 min)
 #   App    Semantic Workspace  cai/start_app.py on CDSW_APP_PORT
 #
 # Workbench-injected variables (CDSW_APP_PORT, CDSW_DOMAIN) are read at run time and not declared here.
-# All data is synthetic or public-licence. Not yet run on a real Cloudera AI workspace.
+# All data is synthetic or public-licence.
 # =============================================================================
 
 name: Semantic Workspace for Unstructured Data
@@ -124,6 +125,18 @@ runtimes:
     edition: Standard
 
 tasks:
+  - type: start_application
+    name: Semantic Workspace docs
+    subdomain: semantic-workspace-docs
+    script: cai/start_docs.py
+    short_summary: Start the documentation site.
+    long_summary: >-
+      Builds and serves the documentation site in English, Simplified Chinese and Traditional Chinese. No provider
+      call. It does not read the workspace state. Needs neither setup_environment nor prepare_demo.
+    kernel: python3
+    cpu: 1
+    memory: 2
+
   - type: create_job
     name: setup_environment
     entity_label: setup_environment

@@ -1,8 +1,8 @@
 # Deployment
 
 The workspace ships as an AMP for Cloudera AI.
-The AMP creates two jobs and one application.
-The jobs build a Python environment and the demo state. The application serves the workspace.
+The AMP creates two jobs and two applications.
+The jobs build a Python environment and the demo state. One application serves the workspace. The other serves this documentation site.
 
 !!! warning "Untested on a real workspace"
     The AMP has not yet run on a real Cloudera AI workspace.
@@ -15,6 +15,7 @@ The jobs build a Python environment and the demo state. The application serves t
 flowchart LR
   J1[Job 1<br/>setup_environment<br/>no provider call] --> J2[Job 2<br/>prepare_demo<br/>live Mistral calls]
   J2 --> APP[Application<br/>Semantic Workspace]
+  DOCS[Application<br/>Semantic Workspace docs<br/>no dependency]
   J1 -.creates.-> V[(venv)]
   J1 -.creates.-> AC[(app copy)]
   J2 -.builds.-> ST[(state directory)]
@@ -23,9 +24,12 @@ flowchart LR
 
 | Step | Script | What it does | Resources |
 | --- | --- | --- | --- |
+| Application `Semantic Workspace docs` | `cai/start_docs.py` | Builds this documentation site with `mkdocs build` from its own small venv and serves it on `CDSW_APP_PORT`. It needs neither job and calls no provider | 1 CPU, 2 GB |
 | Job `setup_environment` | `cai/setup_environment.py` | Installs `requirements-v2.lock` and `pgserver` into a venv; copies the code to an app folder; downloads the pinned AdventureWorks sample and builds its tables; checks the PostgreSQL tools and the imports | 2 CPU, 8 GB, 45 min timeout |
 | Job `prepare_demo` | `cai/prepare_demo.py` | Ingests the registered sources of both datasets and builds each concept catalog | 2 CPU, 8 GB, 90 min timeout |
 | Application `Semantic Workspace` | `cai/start_app.py` | Serves the workspace on `CDSW_APP_PORT` with the private PostgreSQL of the demo state | 2 CPU, 8 GB |
+
+The docs application is the first task. It waits for no job and does not read the workspace state.
 
 The runtime is a PBJ Workbench editor with a Python 3.12 kernel, Standard edition.
 

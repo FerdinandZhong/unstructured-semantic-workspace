@@ -1,8 +1,8 @@
 # 部署
 
 工作区以 AMP 的形式随附，运行在 Cloudera AI 上。
-AMP 创建两个作业和一个应用。
-作业构建 Python 环境和演示状态。应用提供工作区服务。
+AMP 创建两个作业和两个应用。
+作业构建 Python 环境和演示状态。一个应用提供工作区服务，另一个应用提供本文档站点。
 
 !!! warning "未在真实工作区上测试"
     AMP 尚未在真实的 Cloudera AI 工作区上运行过。
@@ -15,6 +15,7 @@ AMP 创建两个作业和一个应用。
 flowchart LR
   J1[作业 1<br/>setup_environment<br/>无提供方调用] --> J2[作业 2<br/>prepare_demo<br/>实际的 Mistral 调用]
   J2 --> APP[应用<br/>Semantic Workspace]
+  DOCS[应用<br/>Semantic Workspace docs<br/>无依赖]
   J1 -.创建.-> V[(venv)]
   J1 -.创建.-> AC[(应用副本)]
   J2 -.构建.-> ST[(状态目录)]
@@ -23,9 +24,12 @@ flowchart LR
 
 | 步骤 | 脚本 | 作用 | 资源 |
 | --- | --- | --- | --- |
+| 应用 `Semantic Workspace docs` | `cai/start_docs.py` | 在自己的小型 venv 中用 `mkdocs build` 构建本文档站点，并在 `CDSW_APP_PORT` 上提供服务。它不依赖任何作业，也不调用提供方 | 1 CPU、2 GB |
 | 作业 `setup_environment` | `cai/setup_environment.py` | 把 `requirements-v2.lock` 和 `pgserver` 安装到 venv；把代码复制到应用文件夹；下载固定的 AdventureWorks 示例并构建它的表；检查 PostgreSQL 工具和导入 | 2 CPU、8 GB、45 分钟超时 |
 | 作业 `prepare_demo` | `cai/prepare_demo.py` | 摄取两个数据集的已注册来源，并构建每个概念目录 | 2 CPU、8 GB、90 分钟超时 |
 | 应用 `Semantic Workspace` | `cai/start_app.py` | 在 `CDSW_APP_PORT` 上提供工作区服务，使用演示状态的私有 PostgreSQL | 2 CPU、8 GB |
+
+文档应用是第一个任务。它不等待任何作业，也不读取工作区状态。
 
 运行时是带 Python 3.12 内核的 PBJ Workbench 编辑器，Standard 版本。
 

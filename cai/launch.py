@@ -18,6 +18,8 @@ HOME = Path("/home/cdsw")
 VENV = Path(os.environ.get("SEMANTIC_WORKSPACE_VENV") or HOME / ".venv-semantic-workspace")
 APP_DIR = Path(os.environ.get("SEMANTIC_WORKSPACE_APP_DIR") or HOME / ".semantic-workspace-app")
 STATE_DIR = Path(os.environ.get("SEMANTIC_WORKSPACE_STATE_DIR") or HOME / ".semantic-workspace-state")
+DOCS_VENV = Path(os.environ.get("SEMANTIC_WORKSPACE_DOCS_VENV") or HOME / ".venv-semantic-workspace-docs")
+DOCS_SITE = Path(os.environ.get("SEMANTIC_WORKSPACE_DOCS_SITE") or HOME / ".semantic-workspace-docs-site")
 PGSERVER = "pgserver==0.1.4"           # PostgreSQL 16 wheels; no root or Docker needed (same pin as the V1 app)
 PG_TOOLS = ("initdb", "pg_ctl", "psql")
 SUBDOMAIN = "semantic-workspace"       # must match `subdomain` in .project-metadata.yaml
@@ -86,6 +88,23 @@ def check_command(python):
 def server_command(python, port, state_dir):
     return module_command(python, "semantic_pipeline_v2.workspace_server",
                           "--port", port, "--state-dir", state_dir, "--import-models")
+
+
+def docs_install_command(python, requirements):
+    return [str(python), "-I", "-m", "pip", "install", "--quiet", "-r", str(requirements)]
+
+
+def docs_build_command(mkdocs, site, config, strict=False):
+    """Not strict in the workbench: a warning of a newer MkDocs must not stop the application. Tests build strictly."""
+    return [str(mkdocs), "build", *(["--strict"] if strict else []), "-f", str(config), "-d", str(site)]
+
+
+def docs_server(site, port, server_class=None):
+    """Loopback server for the built docs site. SimpleHTTPRequestHandler drops `..` and absolute parts of a path,
+    so nothing outside `site` is served."""
+    from functools import partial
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+    return (server_class or ThreadingHTTPServer)(("127.0.0.1", port), partial(SimpleHTTPRequestHandler, directory=str(site)))
 
 
 def prepare_command(python, state_dir, hold_out=()):
