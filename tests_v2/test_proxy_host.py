@@ -56,3 +56,35 @@ def test_the_port_defaults_to_the_application_port(monkeypatch):
     assert ws.default_port() == 8100
     monkeypatch.delenv("CDSW_APP_PORT")
     assert ws.default_port() == 8137
+
+
+WILD = "semantic-workspace-*.ml-1234.example.cloudera.site"
+
+
+def test_a_workbench_suffix_is_accepted_through_one_star(monkeypatch):
+    """Found in a Cloudera AI workbench, 9 December 2026: the application's host is `<subdomain>-<random suffix>.<domain>`
+    (for example semantic-workspace-vokh42), so the exact name the start script guessed was refused."""
+    monkeypatch.setenv("V2_ALLOWED_HOSTS", WILD)
+    host = "semantic-workspace-vokh42.ml-1234.example.cloudera.site"
+    assert _Request({"Host": host}).local_request()
+    assert _Request({"Host": host, "Origin": f"https://{host}"}).local_request(mutating=True)
+
+
+@pytest.mark.parametrize("host", [
+    "semantic-workspace-.ml-1234.example.cloudera.site",              # empty suffix
+    "semantic-workspace-a.b.ml-1234.example.cloudera.site",           # the star never spans a dot
+    "semantic-workspace-vokh42.ml-1234.example.cloudera.site.evil.org",
+    "evil-semantic-workspace-vokh42.ml-1234.example.cloudera.site",
+    "semantic-workspace-VOKH42.ml-1234.example.cloudera.site:443x",
+])
+def test_the_star_matches_one_suffix_label_only(monkeypatch, host):
+    monkeypatch.setenv("V2_ALLOWED_HOSTS", WILD)
+    request = _Request({"Host": host})
+    assert not request.local_request() and request.sent == 403
+
+
+def test_a_matched_host_still_needs_its_own_origin(monkeypatch):
+    monkeypatch.setenv("V2_ALLOWED_HOSTS", WILD)
+    host = "semantic-workspace-vokh42.ml-1234.example.cloudera.site"
+    other = "semantic-workspace-docs-c8onct.ml-1234.example.cloudera.site"
+    assert not _Request({"Host": host, "Origin": f"https://{other}"}).local_request(mutating=True)

@@ -26,10 +26,12 @@ def test_port_comes_from_cdsw_app_port():
 
 @pytest.mark.parametrize("environ, expected", [
     ({}, ""),
-    ({"CDSW_DOMAIN": "ml-1234.example.cloudera.site"}, "semantic-workspace.ml-1234.example.cloudera.site"),
-    ({"CDSW_DOMAIN": "d.example.org.", "V2_ALLOWED_HOSTS": " a.example.org ,"}, "a.example.org,semantic-workspace.d.example.org"),
-    ({"CDSW_DOMAIN": "d.example.org", "SEMANTIC_WORKSPACE_SUBDOMAIN": "sw2"}, "sw2.d.example.org"),
-    ({"CDSW_DOMAIN": "d.example.org", "V2_ALLOWED_HOSTS": "semantic-workspace.d.example.org"}, "semantic-workspace.d.example.org"),
+    ({"CDSW_DOMAIN": "ml-1234.example.cloudera.site"},
+     "semantic-workspace.ml-1234.example.cloudera.site,semantic-workspace-*.ml-1234.example.cloudera.site"),
+    ({"CDSW_DOMAIN": "d.example.org.", "V2_ALLOWED_HOSTS": " a.example.org ,"}, "a.example.org,semantic-workspace.d.example.org,semantic-workspace-*.d.example.org"),
+    ({"CDSW_DOMAIN": "d.example.org", "SEMANTIC_WORKSPACE_SUBDOMAIN": "sw2"}, "sw2.d.example.org,sw2-*.d.example.org"),
+    ({"CDSW_DOMAIN": "d.example.org", "V2_ALLOWED_HOSTS": "semantic-workspace.d.example.org"},
+     "semantic-workspace.d.example.org,semantic-workspace-*.d.example.org"),
 ])
 def test_allowed_hosts(environ, expected):
     assert launch.allowed_hosts(environ) == expected

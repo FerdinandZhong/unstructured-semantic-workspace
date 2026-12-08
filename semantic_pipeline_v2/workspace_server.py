@@ -155,7 +155,12 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
         if port == 80:
             allowed.update(("127.0.0.1", "localhost"))
         # Behind an application proxy (Cloudera AI) the browser uses the app's public host. The deployment names it.
-        public = {h.strip() for h in os.environ.get("V2_ALLOWED_HOSTS", "").split(",") if h.strip()}
+        listed = {h.strip() for h in os.environ.get("V2_ALLOWED_HOSTS", "").split(",") if h.strip()}
+        # A Cloudera AI workbench adds a random suffix to the application subdomain: one `*` stands for one run of
+        # lowercase letters and digits inside a label, never a dot.
+        public = {h for h in listed if "*" not in h} | {
+            host for pattern in listed if "*" in pattern and host
+            if re.fullmatch("[a-z0-9]+".join(map(re.escape, pattern.split("*"))), host)}
         origins = {f"http://{host}"} | ({f"https://{host}"} if host in public else set())
         origin = self.headers.get("Origin")
         if (host not in allowed | public or self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}

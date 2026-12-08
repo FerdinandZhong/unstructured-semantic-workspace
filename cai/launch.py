@@ -66,14 +66,16 @@ def app_port(environ):
 
 
 def allowed_hosts(environ, subdomain=SUBDOMAIN):
-    """V2_ALLOWED_HOSTS for the server: hosts already listed, plus `<subdomain>.<CDSW_DOMAIN>` when the domain is known.
-    # ponytail: assumes the public app host is subdomain + CDSW_DOMAIN; untested on a real workspace."""
+    """V2_ALLOWED_HOSTS for the server: hosts already listed, plus `<subdomain>.<CDSW_DOMAIN>` and
+    `<subdomain>-*.<CDSW_DOMAIN>` when the domain is known. A workbench (2.1, 9 December 2026) serves the application
+    at `<subdomain>-<random suffix>.<CDSW_DOMAIN>`; the server reads `*` as one run of lowercase letters and digits."""
     hosts = [h.strip() for h in environ.get("V2_ALLOWED_HOSTS", "").split(",") if h.strip()]
     domain = environ.get("CDSW_DOMAIN", "").strip().strip(".")
     if domain:
-        public = f"{environ.get('SEMANTIC_WORKSPACE_SUBDOMAIN') or subdomain}.{domain}"
-        if public not in hosts:
-            hosts.append(public)
+        name = environ.get("SEMANTIC_WORKSPACE_SUBDOMAIN") or subdomain
+        for public in (f"{name}.{domain}", f"{name}-*.{domain}"):
+            if public not in hosts:
+                hosts.append(public)
     return ",".join(hosts)
 
 
