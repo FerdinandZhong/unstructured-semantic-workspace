@@ -1,6 +1,6 @@
 # Localization
 
-The workspace UI shows English or Simplified Chinese.
+The workspace UI shows English, Simplified Chinese or Traditional Chinese as written in Taiwan.
 English is the default.
 A switch in the top bar stores the choice and reloads the page.
 The server keeps its English text. The browser translates what it shows.
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 `i18n.js` loads before any page script.
-It reads the choice from `localStorage['v2.lang']`. The values are `en` and `zh-CN`.
+It reads the choice from `localStorage['v2.lang']`. The values are `en`, `zh-CN` and `zh-TW`.
 It sets the `lang` attribute of the document.
 The dictionary files register after it, one area per file.
 
@@ -87,6 +87,8 @@ Attribute text is translated the same way and then escaped.
 | `i18n/zh-CN.pipeline.js` | The React pages |
 
 Each file holds one call: `window.V2I18n?.register('zh-CN', { ... })`.
+The `zh-TW` files (`i18n/zh-TW.server.js`, `zh-TW.shell.js`, `zh-TW.pipeline.js`) hold the same keys in Traditional Chinese.
+A new key goes into both Chinese dictionaries.
 The object is strict JSON.
 One area per file means parallel work never edits one shared file.
 
@@ -101,6 +103,7 @@ That page keeps English. `workspace.js` defines an English fallback when `i18n.j
 ## Glossary
 
 The glossary heads `zh-CN.server.js`. Every file uses its terms.
+The Traditional Chinese glossary heads `zh-TW.server.js`.
 
 | English | Chinese |
 | --- | --- |

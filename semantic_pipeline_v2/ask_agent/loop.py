@@ -42,9 +42,9 @@ def model_name(env="V2_ASK_AGENT_MODEL", default=DEFAULT_MODEL):
     return name if ":" in name else f"mistral:{name}"
 
 
-def _say(en, zh):
-    """A text code writes, in the page language."""
-    return zh if ui_lang.current() == ui_lang.ZH else en
+def _say(en, zh, tw):
+    """A text code writes, in the page language: English, Simplified (zh-CN) or Taiwan Traditional (zh-TW) Chinese."""
+    return {ui_lang.ZH: zh, ui_lang.ZH_TW: tw}.get(ui_lang.current(), en)
 
 
 def settings():
@@ -349,7 +349,7 @@ def _gate(s: Session, u: Understood, text):
     """A clarification before any query, or None to go on. What it looks up is handed to the loop (`s.first`)."""
     if u.kind == "out_of_scope":
         return {"kind": "refuse", "code": "out_of_scope", "reason": _say("The question is not about the data or the documents of this dataset.",
-                                                 "这个问题与本数据集的数据和文件无关。")}
+                                                 "这个问题与本数据集的数据和文件无关。", "這個問題與本資料集的資料和文件無關。")}
     # words such as total, number or count name how to measure, not what: alone they ground nothing
     named = " ".join(w for c in u.concepts for w in c.split() if ap._stem(w.lower()) not in ap._GENERIC)
     looked = s.call("find_concepts", words=named) if named.strip() else {}
@@ -375,11 +375,11 @@ def _gate(s: Session, u: Understood, text):
             return None
         if len(docs) > 1:
             return _clarify(u.clarify_question or _say("Several documents state this. Which one should I read?",
-                                                       "多份文件都提到这一点。应该读哪一份？"),
-                            [{"label": d, "value": d, "reply": _say(f"{text} (in {d})", f"{text}（{d}）")} for d in docs[:6]])
+                                                       "多份文件都提到这一点。应该读哪一份？", "多份文件都提到這一點。應該讀哪一份？"),
+                            [{"label": d, "value": d, "reply": _say(f"{text} (in {d})", f"{text}（{d}）", f"{text}（{d}）")} for d in docs[:6]])
     if u.kind == "unclear" or u.unclear:
         return _clarify(u.clarify_question or _say("What should I measure or look up? Choose one.",
-                                                   "要统计或查找什么？请选择一项。"), _gate_choices(s, hits))
+                                                   "要统计或查找什么？请选择一项。", "要統計或查閱什麼？請選擇一項。"), _gate_choices(s, hits))
     if hits or u.kind in ("action", "reply"):
         return None
     if u.kind == "meaning" and s.call("search_passages", words=words).get("passages"):
@@ -395,13 +395,16 @@ def _gate(s: Session, u: Understood, text):
         if len(choices) < 2:
             return {"kind": "refuse", "code": "not_held", "reason": _say(
                 f"No definition, field, value or document of this dataset holds {held}, so {named} cannot be measured "
-                "or looked up.", f"本数据集中没有任何定义、字段、取值或文件包含 {held}，因此无法统计或查找{named}。")}
+                "or looked up.", f"本数据集中没有任何定义、字段、取值或文件包含 {held}，因此无法统计或查找{named}。",
+                f"本資料集中沒有任何定義、欄位、值或文件包含 {held}，因此無法統計或查閱{named}。")}
         return _clarify(_say(f"No definition, field, value or document of this dataset holds {held}, so {named} cannot be "
                              "measured. Choose a measure the data holds instead.",
-                             f"本数据集中没有任何定义、字段、取值或文件包含 {held}，因此无法统计{named}。请改选数据中有的度量。"),
+                             f"本数据集中没有任何定义、字段、取值或文件包含 {held}，因此无法统计{named}。请改选数据中有的度量。",
+                             f"本資料集中沒有任何定義、欄位、值或文件包含 {held}，因此無法統計{named}。請改選資料中有的度量。"),
                         choices)
     return _clarify(u.clarify_question or _say(f"No definition of the semantic layer matches {named}. Choose what to "
-                                               "measure or look up.", f"语义层中没有与{named}匹配的定义。请选择要统计或查找什么。"),
+                                               "measure or look up.", f"语义层中没有与{named}匹配的定义。请选择要统计或查找什么。",
+                                               f"語意層中沒有與{named}相符的定義。請選擇要統計或查閱什麼。"),
                     choices)
 
 
@@ -519,9 +522,11 @@ def _after_gaps(s: Session, v: Verdict, gap):
         if len(hits) >= 2:
             open_ = "; ".join(v.chose_for_user)
             return _clarify(_say(f"The question leaves open: {open_}. Which one do you mean?",
-                                 f"问题中有一项需要您选择：{open_}。您指的是哪一项？"), _gate_choices(s, hits))
+                                 f"问题中有一项需要您选择：{open_}。您指的是哪一项？",
+                                 f"問題中有一項需要您選擇：{open_}。您指的是哪一項？"), _gate_choices(s, hits))
     return {"kind": "refuse", "code": "evaluator_gap", "reason": _say(f"No answer passed the check, so no answer is given: {gap}",
-                                             f"没有答案通过检查，因此不给出答案：{gap}")}
+                                             f"没有答案通过检查，因此不给出答案：{gap}",
+                                             f"沒有答案通過檢查，因此不給出答案：{gap}")}
 
 
 # ---------------------------------------------------------------- the run
@@ -725,7 +730,8 @@ def _sentence(s: Session, fids, kid):
     sentence, the comparison's result. Values as the tool returned them, so every number passes `check_answer`."""
     parts = [s.facts[f].get("sentence") or f"{s.facts[f]['label']}: {s.facts[f]['value']}" for f in fids]
     if kid:
-        parts.append(_say(f"result: {s.comparisons[kid]['value']}", f"结果：{s.comparisons[kid]['value']}"))
+        parts.append(_say(f"result: {s.comparisons[kid]['value']}", f"结果：{s.comparisons[kid]['value']}",
+                                  f"結果：{s.comparisons[kid]['value']}"))
     return "; ".join(parts)
 
 
@@ -810,7 +816,8 @@ def _planned(s: Session, u: Understood, text, history, usage, left, model, judge
     if s.clarified:         # N1 S3: a name two records share; no evaluator call and no loop
         return _code_clarify(*s.clarified)
     if out.get("error") == WITHHELD_DATA:
-        return {"kind": "refuse", "code": "withheld", "reason": _say(WITHHELD_DATA, "所需的数据对本账户不可见（withheld）。")}
+        return {"kind": "refuse", "code": "withheld", "reason": _say(WITHHELD_DATA, "所需的数据对本账户不可见（withheld）。",
+                                                                                  "所需的資料對本帳號不可見（withheld）。")}
     if "error" in out or out.get("needs"):      # a business date the person did not give goes to the loop, as before
         record["result"] = out
         return handover("business_date" if out.get("needs") else "query_error")
@@ -830,7 +837,8 @@ def _planned(s: Session, u: Understood, text, history, usage, left, model, judge
     if v is None:
         return {"kind": "refuse", "code": "not_checked", "error": "evaluator", "reason": _say(
             "The answer could not be checked (not checked), so no answer is given. Ask again.",
-            "答案未能通过检查（not checked），因此不给出答案。请重新提问。")}
+            "答案未能通过检查（not checked），因此不给出答案。请重新提问。",
+            "答案未能通過檢查（not checked），因此不給出答案。請重新提問。")}
     gap = _gap(_unpicked(s, v, a))
     if gap is None:
         return {"kind": "answer", **_resolved(s, a)}
@@ -938,7 +946,8 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
                 # be the one the withheld source changes, so no document answer is given
                 return done({"kind": "refuse", "code": "withheld", "reason": _say(
                     "The source that answers this question is withheld for this account.",
-                    "回答这个问题的来源对本账户不可见（withheld）。")})
+                    "回答这个问题的来源对本账户不可见（withheld）。",
+                    "回答這個問題的來源對本帳號不可見（withheld）。")})
             ask_trace.mark("decide")
             conflict = _conflict(s, out)
             if conflict is not None:        # N1 S2: the older path's rule and words; no evaluator call is made
@@ -947,7 +956,8 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
             if v is None:
                 return done({"kind": "refuse", "code": "not_checked", "error": "evaluator", "reason": _say(
                     "The answer could not be checked (not checked), so no answer is given. Ask again.",
-                    "答案未能通过检查（not checked），因此不给出答案。请重新提问。")})
+                    "答案未能通过检查（not checked），因此不给出答案。请重新提问。",
+            "答案未能通過檢查（not checked），因此不給出答案。請重新提問。")})
             v = _unpicked(s, v, out)
             gap = _gap(v)
             if gap is None:
@@ -968,24 +978,30 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
             return done({"kind": "refuse", "code": "budget", "reason": _say(
                 f"No checked answer was found within the budget of {calls} search and query calls, so no answer is given. "
                 "Ask a narrower question, or name the measure, the condition or the document.",
-                f"在 {calls} 次搜索和查询的调用预算内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。")})
+                f"在 {calls} 次搜索和查询的调用预算内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。",
+                f"在 {calls} 次搜尋和查詢的呼叫預算內沒有找到經過檢查的答案，因此不給出答案。請縮小問題範圍，或指明度量、條件或文件。")})
         if s.steps_run >= s.max_steps:      # the cap on all steps was reached and the model went on calling
             return done({"kind": "refuse", "code": "limit", "reason": _say(
                 f"No checked answer was found within the limit of {s.max_steps} steps for one question, so no answer is "
                 "given. Ask a narrower question, or name the measure, the condition or the document.",
-                f"在单个问题 {s.max_steps} 个步骤的上限内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。")})
+                f"在单个问题 {s.max_steps} 个步骤的上限内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。",
+                f"在單一問題 {s.max_steps} 個步驟的上限內沒有找到經過檢查的答案，因此不給出答案。請縮小問題範圍，或指明度量、條件或文件。")})
         return done({"kind": "refuse", "code": "limit", "reason": _say(      # the backstop or the request limit stopped the run first
             "No checked answer was found within the limit of tool calls and model turns for one question, so no answer "
             "is given. Ask a narrower question, or name the measure, the condition or the document.",
-            "在单个问题的工具调用和模型轮次上限内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。")})
+            "在单个问题的工具调用和模型轮次上限内没有找到经过检查的答案，因此不给出答案。请缩小问题范围，或指明度量、条件或文件。",
+            "在單一問題的工具呼叫和模型輪次上限內沒有找到經過檢查的答案，因此不給出答案。請縮小問題範圍，或指明度量、條件或文件。")})
     except (AgentRunError, UserError, OSError) as e:      # a provider failure, a timeout or replies that never pass the checks
         timed_out = type(e).__name__ == "RunTimedOut" or time.monotonic() - started >= seconds
         return done({"kind": "refuse", "code": "timeout" if timed_out else "failed", "error": type(e).__name__, "reason": _say(
             f"No checked answer was found within {int(seconds)} seconds, so no answer is given." if timed_out else
             "No answer passed the checks, or the model could not be reached, so no answer is given.",
             f"在 {int(seconds)} 秒内没有找到经过检查的答案，因此不给出答案。" if timed_out else
-            "没有答案通过检查，或无法连接模型，因此不给出答案。")
-            + _say(" Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。")})
+            "没有答案通过检查，或无法连接模型，因此不给出答案。",
+            f"在 {int(seconds)} 秒內沒有找到經過檢查的答案，因此不給出答案。" if timed_out else
+            "沒有答案通過檢查，或無法連線至模型，因此不給出答案。")
+            + _say(" Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。",
+                   "請重新提問，或指明度量、條件或文件。")})
     if isinstance(out, Answer):
         return done({"kind": "answer", **_resolved(s, out)})
     if isinstance(out, Clarify):

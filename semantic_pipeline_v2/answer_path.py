@@ -2909,7 +2909,7 @@ def _primary(plan, found):
 def _adds_figure(summary, allowed):
     """True when the summary states a number the allowed set does not hold. On the Chinese path (Z6) a figure written
     with 万 or 亿 also counts: it is a converted number, even when its digits happen to be allowed."""
-    return bool(_numbers(summary) - allowed) or (ui_lang.current() == ui_lang.ZH and ui_lang.magnitude(summary))
+    return bool(_numbers(summary) - allowed) or (ui_lang.chinese_ui() and ui_lang.magnitude(summary))
 
 
 def _contradicts(summary, conclusion, found):
@@ -3515,16 +3515,16 @@ def _hints(ctx, cause, plan):
 # a ranking, a share, "any" over many records. Each is answered, or said plainly; never answered as another question.
 
 _AVERAGE = re.compile(r"\b(?:average|mean|avg)\b|平均", re.I)
-_MEDIAN = re.compile(r"\b(?:median|percentile|quartile)s?\b|中位数", re.I)
+_MEDIAN = re.compile(r"\b(?:median|percentile|quartile)s?\b|中位数|中位數", re.I)
 _SHARE = re.compile(r"\b(?:what|which)\s+(?:share|proportion|fraction|percentage|per\s?cent)\b|"
-                    r"\b(?:share|proportion|fraction|percentage)\s+of\b|占比|份额|百分比", re.I)
+                    r"\b(?:share|proportion|fraction|percentage)\s+of\b|占比|份额|百分比|佔比|份額", re.I)
 # Chinese ranking words (no word boundaries in Chinese): "前5", "最高的5个", "最少"
-_RANKING_ZH = re.compile(r"前\s*(\d+)|最(高|多|大|低|少|小)(?:的)?\s*(?:(\d+)\s*[个名家])?")
+_RANKING_ZH = re.compile(r"前\s*(\d+)|最(高|多|大|低|少|小)(?:的)?\s*(?:(\d+)\s*[个個名家])?")
 _WHY = re.compile(r"^\W*(?:why|how\s+come)\b|\b(?:what|which)\s+(?:caused|causes|explains?|drove|drives)\b|"
-                  r"\breasons?\s+(?:for|why|behind)\b|为什么|为何|原因", re.I)
+                  r"\breasons?\s+(?:for|why|behind)\b|为什么|为何|原因|為什麼|為何", re.I)
 # records with no matching rows: an anti-join this path does not compute
 _NEVER = re.compile(r"\bnever\b|\bnot\s+(?:yet\s+)?(?:been\s+)?(?:ordered|sold|bought|used|placed|shipped|made)\b|"
-                    r"\bwithout\s+any\b|\bno\s+(?:orders|sales|transactions)\b|从未|从来没有", re.I)
+                    r"\bwithout\s+any\b|\bno\s+(?:orders|sales|transactions)\b|从未|从来没有|從未|從來沒有", re.I)
 _WORD_NUMBERS = {w: n for n, w in enumerate(("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"), 1)}
 _RANKING = re.compile(r"\b(top|bottom)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b|"
                       r"\bwhich\b(?:\W+\w+){0,8}?\W+(most|least|fewest|highest|lowest|largest|smallest|biggest|greatest|"
@@ -3533,11 +3533,11 @@ _RANK_N = re.compile(r"(?<![\d.,-])\b(\d{1,2}|one|two|three|four|five|six|seven|
                      r"lowest|largest|smallest|biggest|greatest|best|worst|top|bottom)\b", re.I)
 _BUCKET = re.compile(r"\b(month|quarter|year)\s+(?:by|on|over)\s+\1\b|\b(?:by|per|each|every|for\s+each)\s+(month|quarter|year)\b|"
                      r"\b(month|quarter|year)ly\b", re.I)
-_BUCKET_ZH = {"month": re.compile(r"每个?月|按月|逐月"), "quarter": re.compile(r"每个?季度|按季度?|逐季"),
+_BUCKET_ZH = {"month": re.compile(r"每个?月|按月|逐月|每個月"), "quarter": re.compile(r"每个?季度|按季度?|逐季|每個季度"),
               "year": re.compile(r"每一?年|按年|逐年")}
 _LOW = {"bottom", "least", "fewest", "lowest", "smallest", "worst"}
 _EVERY = re.compile(r"\b(?:any|every|all)\b", re.I)
-_GROW = re.compile(r"\b(?:grow|grew|grown|growth|increas\w*|rise|rose|risen|higher|larger|bigger|greater|more|up)\b|增长|增加|上升", re.I)
+_GROW = re.compile(r"\b(?:grow|grew|grown|growth|increas\w*|rise|rose|risen|higher|larger|bigger|greater|more|up)\b|增长|增加|上升|增長", re.I)
 _FALL = re.compile(r"\b(?:declin\w*|decreas\w*|fall|fell|fallen|drop\w*|lower|smaller|less|fewer|down|shrink|shrank)\b|下降|减少|下跌", re.I)
 # a count of records by a condition on each record's own count ("customers who have more than one account")
 _PER_RECORD = re.compile(r"\b(?:more\s+than|at\s+least|at\s+most|over|fewer\s+than|less\s+than|under|above|below)\s+"
@@ -3958,7 +3958,7 @@ def _all_facts(ctx, plan, offers):
 
 _THAN = re.compile(r"\bthan\b", re.I)
 _HOW_MUCH = re.compile(r"\bhow\s+much\b|\bby\s+how\b|\bdifference\b|\bchange[sd]?\b|\bgrowth\b|\bgr[eo]w\b|\bgrown\b|"
-                       r"\bincreas\w*|\bdecreas\w*|\bdeclin\w*|增长|增加|下降|减少|变化", re.I)
+                       r"\bincreas\w*|\bdecreas\w*|\bdeclin\w*|增长|增加|下降|减少|变化|增長", re.I)
 YES_HIGHER = "Yes. {high} ({x}) is higher than {low} ({y}) by {diff}."
 NO_HIGHER = "No. {high} ({x}) is higher than {low} ({y}) by {diff}."
 YES_EQUAL = "Yes. {a} and {b} are equal ({x})."

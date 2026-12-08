@@ -56,16 +56,19 @@ function Tracing({ctx}) {
   const {tracing} = status;
   const refresh = () => { reload(); reloadRuns(); };
   const KIND = {ask: t('Ask'), ingest: t('Ingest')};
+  const refused = tracing.enabled && tracing.collector === 'failing';
   return <div className="pf-page ad-page" data-admin="tracing">
     <section className="panel ad-panel">
       <Head title={t('Agent run tracing')} text={tracing.enabled ? t('Each question and each file read is recorded as a run with its model calls.') : t('Tracing is off. Set V2_TRACE_DIR or PHOENIX_COLLECTOR_ENDPOINT on the server to turn it on.')}>
         <div className="ad-tools">
-          <Tag tone={tracing.enabled ? 'green' : 'blue'}>{tracing.enabled ? t('Collecting') : t('Not configured')}</Tag>
+          {refused ? <Tag tone="red">{t('Collector refuses traces')}</Tag>
+            : <Tag tone={tracing.enabled ? 'green' : 'blue'}>{tracing.enabled ? t('Collecting') : t('Not configured')}</Tag>}
           {tracing.ui_url && <a className="button secondary small" href={tracing.ui_url} target="_blank" rel="noopener noreferrer">{t('Open Phoenix')}</a>}
           <button type="button" className="button secondary small" onClick={refresh}>{t('Refresh')}</button>
         </div>
       </Head>
       <div className="panel-body ad-facts">
+        {refused && <p className="ad-collector">{t('The collector did not accept the last traces. Check its address and key.')}</p>}
         <dl className="ad-kv">
           <div><dt>{t('Sent to')}</dt><dd>{tracing.targets.length ? tracing.targets.map(x => <Tag key={x}>{x === 'phoenix' ? t('Phoenix collector') : t('Trace folder')}</Tag>) : '–'}</dd></div>
           <div><dt>{t('Recorded')}</dt><dd>{tracing.content === 'full' ? t('Metadata and the text of questions, passages and replies') : t('Metadata only: ids, counts, model names and durations')}</dd></div>

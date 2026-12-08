@@ -29,6 +29,7 @@ from . import zh_text
 
 ROOT = Path(__file__).resolve().parents[1]
 SWITCH = "V2_FOUNDATION"
+REACH = "V2_OFFER_REACH"
 PACKS = {"manufacturing": "demo_data/manufacturing", "finance": "demo_data/finance",
          "financial-services": "demo_data/finance"}
 MODELS = {"manufacturing": "demo_data/manufacturing/semantics/manufacturing.ossie.yaml",
@@ -187,7 +188,14 @@ class Foundation:
 
     def offered_fields(self, entity):
         """The model fields of every relationship in the neighbourhood of `entity`: identity, values and links."""
-        return list(dict.fromkeys(f for e in sorted(self.neighbourhood(entity)) for f in self.bound[e]["all"]))
+        near = sorted(self.neighbourhood(entity))
+        fields = list(dict.fromkeys(f for e in near for f in self.bound[e]["all"]))
+        if (os.environ.get(REACH) or "").strip().lower() not in ("1", "on", "true", "yes"):
+            return fields
+        # V2_OFFER_REACH (off by default, under measurement): also the entities the neighbourhood reaches by its own links,
+        # the same set `holds` gives the entity choice, so a record the choice counts as held has its fields offered.
+        extra = (f for e in sorted(self.holds(entity) - set(near)) for f in self.bound[e]["all"])
+        return list(dict.fromkeys([*fields, *extra]))
 
     def words(self):
         """{entity: [terms]} from the ontology's own ai_context, for mapped entity types."""

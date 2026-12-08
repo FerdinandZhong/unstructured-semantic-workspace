@@ -30,9 +30,9 @@ CATALOG = [
     ("personal_data", "Personal data in the answer", "National id, phone, email or account number.", "output", "block")]
 
 
-def status(on):
+def status(on, collector="ok"):
     return {"tracing": {"enabled": on, "targets": ["phoenix", "folder"] if on else [], "content": "metadata",
-                        "ui_url": "http://127.0.0.1:6006" if on else None},
+                        "ui_url": "http://127.0.0.1:6006" if on else None, "collector": collector if on else None},
             "guardrails": {"active": on, "model": "mistral-small-latest" if on else None, "on_failure": "flag",
                            "cards": [{"id": i, "title": ti, "summary": s, "definition": "The text is checked. " + s, "stage": st, "action": a, "applied": True}
                                      for i, ti, s, st, a in CATALOG]},
@@ -61,13 +61,13 @@ def launch(playwright):
         return playwright.chromium.launch(channel="chrome")
 
 
-def check_admin(base, width, lang, on):
+def check_admin(base, width, lang, on, collector="ok"):
     errors, tested = [], []
     with sync_playwright() as playwright, launch(playwright) as browser:
         page = browser.new_page(viewport={"width": width, "height": 900})
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
-        page.route("**/api/admin/status", lambda r: r.fulfill(json=status(on)))
+        page.route("**/api/admin/status", lambda r: r.fulfill(json=status(on, collector)))
         page.route("**/api/admin/runs", lambda r: r.fulfill(json=RUNS if on else NO_RUNS))
 
         def test(route):
@@ -95,8 +95,16 @@ def check_admin(base, width, lang, on):
         assert nav.locator("a.nav-item[data-step^=admin-]").count() == 3
         host = page.locator("#pf-root")
         expect(host.get_by_role("heading", name=T("Agent run tracing", "智能体运行追踪"))).to_be_visible()
-        if on:
+        refused = T("Collector refuses traces", "收集器拒绝接收追踪")
+        if collector == "failing":                  # the red tag and the line replace "Collecting"
+            expect(host.get_by_text(refused, exact=True)).to_be_visible()
+            expect(host.locator(".ad-collector")).to_have_text(T("The collector did not accept the last traces. Check its address and key.", "收集器未接收最近的追踪。请检查它的地址和密钥。"))
+            assert host.get_by_text(T("Collecting", "采集中"), exact=True).count() == 0
+        else:
+            assert host.get_by_text(refused, exact=True).count() == 0 and host.locator(".ad-collector").count() == 0
+        if on and collector != "failing":
             expect(host.get_by_text(T("Collecting", "采集中"), exact=True)).to_be_visible()
+        if on:
             expect(host.get_by_role("link", name=T("Open Phoenix", "打开 Phoenix"))).to_have_attribute("href", "http://127.0.0.1:6006")
             expect(host.locator("[data-tiles] .ad-tile")).to_have_count(4)
             expect(host.locator("tbody tr")).to_have_count(3)
@@ -104,7 +112,7 @@ def check_admin(base, width, lang, on):
             expect(host.get_by_text(T("Not configured", "未配置"), exact=True)).to_be_visible()
             assert host.get_by_role("link", name=T("Open Phoenix", "打开 Phoenix")).count() == 0
             expect(host.locator("[data-tiles]")).to_have_count(0)
-        fit("tracing")
+        fit("tracing" if collector == "ok" else "tracing-failing")
 
         open_page("guardrails")
         host = page.locator("#pf-root")
@@ -239,6 +247,7 @@ if __name__ == "__main__":
             for lang in ("en", "zh-CN"):
                 for on in (True, False):
                     check_admin(url, width, lang, on)
+                check_admin(url, width, lang, True, "failing")
         for width in (1440, 980, 390):
             for lang in ("en", "zh-CN"):
                 check_chips(url, width, lang)

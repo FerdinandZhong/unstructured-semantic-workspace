@@ -240,7 +240,7 @@ def test_compose_gives_postgresql_time_to_stop():
 # Tracing, guardrail and provider settings in the compose file (plan 2026-12-07, stage 2A/1).
 SETTINGS = ["V2_TRACE_DIR", "PHOENIX_COLLECTOR_ENDPOINT", "V2_TRACE_CONTENT", "V2_TRACE_UI_URL", "V2_GUARD_MODEL",
             "V2_PROVIDER_BASE_URL", "V2_CHAT_BASE_URL", "V2_OCR_BASE_URL", "V2_TRANSCRIBE_BASE_URL", "V2_EMBED_BASE_URL",
-            "V2_EMBED_MODEL", "V2_EMBED_DIMENSION"]
+            "V2_EMBED_MODEL", "V2_EMBED_DIMENSION", "PHOENIX_API_KEY"]
 
 
 def compose():
@@ -262,7 +262,9 @@ def test_phoenix_runs_only_under_the_trace_profile_on_loopback():
     assert phoenix["image"].startswith("arizephoenix/phoenix:") and not phoenix["image"].endswith(":")
     assert not phoenix["image"].endswith(":latest")
     assert phoenix["ports"] == ["127.0.0.1:${V2_PHOENIX_PORT:-6006}:6006"]
-    assert set(phoenix.get("environment", {})) <= {"PHOENIX_WORKING_DIR"}          # no secret reaches the collector
+    env = phoenix.get("environment", {})
+    assert set(env) == {"PHOENIX_WORKING_DIR", "PHOENIX_ENABLE_AUTH"}              # no secret reaches the collector
+    assert env["PHOENIX_ENABLE_AUTH"] == "false"
     assert "depends_on" not in services["workspace"]                                # a plain start never pulls the collector in
 
 

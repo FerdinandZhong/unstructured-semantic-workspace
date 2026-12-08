@@ -11,6 +11,7 @@ from pathlib import Path
 SECRET_ENV = ("MISTRAL_API_KEY", "CDE_TOKEN", "PHOENIX_API_KEY", "OPENAI_API_KEY")
 _tracer = _provider = None
 _secrets = ()
+_collector = None   # {'ok': bool or None} of the last export to the collector; None when no collector is configured
 
 
 def enabled():
@@ -45,13 +46,14 @@ def trace_id():
 
 def setup(env=os.environ, exporter=None):
     """Start tracing when a target is configured (or a test passes an exporter). Returns the provider, or None."""
-    global _tracer, _provider, _secrets
+    global _tracer, _provider, _secrets, _collector
     directory = (env.get("V2_TRACE_DIR") or "").strip()
     endpoint = (env.get("PHOENIX_COLLECTOR_ENDPOINT") or "").strip().rstrip("/")
     if not (directory or endpoint or exporter is not None):
         return None
     if _provider is not None:
         shutdown()
+    _collector = None
     from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcessor
@@ -63,8 +65,11 @@ def setup(env=os.environ, exporter=None):
     if endpoint:
         from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
         url = endpoint if endpoint.endswith("/v1/traces") else endpoint + "/v1/traces"
-        provider.add_span_processor(BatchSpanProcessor(_safe(OTLPSpanExporter(endpoint=url))))
-    _secrets = tuple(v for k, v in env.items() if k in SECRET_ENV and v)
+        key = (env.get("PHOENIX_API_KEY") or "").strip()
+        otlp = OTLPSpanExporter(endpoint=url, **({"headers": {"authorization": f"Bearer {key}"}} if key else {}))
+        _collector = {"ok": None}
+        provider.add_span_processor(BatchSpanProcessor(_safe(_watched(otlp, _collector))))
+    _secrets = tuple(s for k, v in env.items() if k in SECRET_ENV and (s := (v or "").strip()))
     _provider, _tracer = provider, provider.get_tracer("semantic_pipeline_v2")
     from pydantic_ai import Agent
     from pydantic_ai.models.instrumented import InstrumentationSettings
@@ -72,13 +77,43 @@ def setup(env=os.environ, exporter=None):
     return provider
 
 
+def collector_state():
+    """"ok" or "failing" by the last export to the collector, "unknown" before the first, None with no collector."""
+    if _collector is None:
+        return None
+    return "unknown" if _collector["ok"] is None else "ok" if _collector["ok"] else "failing"
+
+
+def _watched(exporter, state):
+    """The exporter, unchanged, with the result of each export remembered in `state` (one writer: the batch thread)."""
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+
+    class Watched(SpanExporter):
+        def export(self, spans):
+            try:
+                result = exporter.export(spans)
+            except Exception:
+                state["ok"] = False
+                raise
+            state["ok"] = result == SpanExportResult.SUCCESS
+            return result
+
+        def shutdown(self):
+            exporter.shutdown()
+
+        def force_flush(self, timeout_millis=30000):
+            return exporter.force_flush(timeout_millis)
+
+    return Watched()
+
+
 def shutdown():
-    global _tracer, _provider, _secrets
+    global _tracer, _provider, _secrets, _collector
     if _provider is not None:
         from pydantic_ai import Agent
         Agent.instrument_all(False)
         _provider.shutdown()
-    _tracer = _provider = None
+    _tracer = _provider = _collector = None
     _secrets = ()
 
 

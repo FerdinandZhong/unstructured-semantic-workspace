@@ -10,7 +10,7 @@
 
 > **仅为示例数据。** 随工作区提供的两个数据集都是用于演示的示例数据集。它们是合成数据或公开的示例数据，不包含任何真实客户、账户或交易。所有结果都是在这些示例数据和合成测试文档上测得的，不代表任何生产系统。
 
-文档站点：<https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh/>，由 `mkdocs.yml` 和 `docs/` 构建（见[文档](#文档)）。
+文档站点：<https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh/>（另有 [English](https://ferdinandzhong.github.io/unstructured-semantic-workspace/) 和[繁體中文](https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh-TW/)），由 `mkdocs.yml` 和 `docs/` 构建（见[文档](#文档)）。
 架构讲解页：<https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html>，一个交互页面，包含架构图、两条流水线和实测结果（另有 [English](https://ai-data-architecture.pages.dev/semantic-workspace/) 和[繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)）。
 
 ## 为什么重要
@@ -98,7 +98,7 @@ AI 助手和智能体现在处理企业数据。
 提问运行一个最多 30 步的代理循环，并在运行时用实时日志显示每一步动作。
 回答包含事实、结论、最多四条引用和摘要，或者包含拒答及其原因。
 
-顶部栏的开关可在英文和简体中文之间切换 UI 语言。
+顶部栏的开关可在英文、简体中文和台湾用法的繁体中文之间切换 UI 语言。
 服务器保持英文。标识符、数字和掩码后的值从不翻译。
 
 ## 用 Docker 运行

@@ -16,6 +16,7 @@ services:
       V2_ALLOWED_HOSTS: localhost:${V2_HOST_PORT:-8137},127.0.0.1:${V2_HOST_PORT:-8137}
       V2_TRACE_DIR: ${V2_TRACE_DIR:-}
       PHOENIX_COLLECTOR_ENDPOINT: ${PHOENIX_COLLECTOR_ENDPOINT:-}
+      PHOENIX_API_KEY: ${PHOENIX_API_KEY:-}
       V2_TRACE_CONTENT: ${V2_TRACE_CONTENT:-}
       V2_TRACE_UI_URL: ${V2_TRACE_UI_URL:-}
       V2_GUARD_MODEL: ${V2_GUARD_MODEL:-}
@@ -38,6 +39,7 @@ services:
       - "127.0.0.1:${V2_PHOENIX_PORT:-6006}:6006"
     environment:
       PHOENIX_WORKING_DIR: /mnt/data
+      PHOENIX_ENABLE_AUTH: "false"     # published on 127.0.0.1 only
     volumes:
       - phoenix-data:/mnt/data
     restart: unless-stopped

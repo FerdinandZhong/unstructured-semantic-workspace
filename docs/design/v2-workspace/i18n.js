@@ -1,12 +1,12 @@
-// Fixed UI text in English or Simplified Chinese (plan 2026-11-23-v2-zh-amp, step Z2). Loaded first; the dictionary
+// Fixed UI text in English, Simplified Chinese or Traditional Chinese as written in Taiwan (plans 2026-11-23-v2-zh-amp, step Z2, and 2026-12-08-v2-zh-tw-ui). Loaded first; the dictionary
 // files in i18n/ register after it, before any page script runs. Convention and rules: i18n/README.md.
 //   t('Confirm write')                       English source text is the key; missing entry -> the English text.
 //   t('{count} rows in {table}', {count, table})   {name} placeholders are filled from vars (values used as given).
 //   V2I18n.server(text)                     text the server sent (a code, a label, a sentence) -> Chinese or as sent.
 //   V2I18n.number(n, options)               Intl.NumberFormat for the current language.
-//   V2I18n.setLang('zh-CN' | 'en')          stores the choice in localStorage['v2.lang'] and reloads the page.
+//   V2I18n.setLang('zh-CN' | 'zh-TW' | 'en')          stores the choice in localStorage['v2.lang'] and reloads the page.
 const V2I18n = (() => {
-  const LANGS = {en: 'English', 'zh-CN': '中文'};
+  const LANGS = {en: 'English', 'zh-CN': '简体中文', 'zh-TW': '繁體中文'};
   let lang = 'en';
   try { lang = LANGS[localStorage.getItem('v2.lang')] ? localStorage.getItem('v2.lang') : 'en'; } catch { /* storage blocked */ }
   document.documentElement.lang = lang;

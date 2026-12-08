@@ -61,7 +61,8 @@ def status(env=os.environ, guard=None):
               "transcribe": [{"use": "transcription", "model": (env.get("MISTRAL_AUDIO_MODEL") or "").strip() or "default"}],
               "embed": [{"use": "embeddings", "model": embed["model"]}]}
     return {"tracing": {"enabled": telemetry.enabled(), "targets": targets,
-                        "content": "full" if env.get("V2_TRACE_CONTENT") == "full" else "metadata", "ui_url": ui},
+                        "content": "full" if env.get("V2_TRACE_CONTENT") == "full" else "metadata", "ui_url": ui,
+                        "collector": telemetry.collector_state()},
             "guardrails": {"active": guard is not None, "model": getattr(guard, "model", None) if guard is not None else None,
                            "cards": [{**c, "applied": True} for c in guardrails.CATALOG], "on_failure": "flag"},
             "models": [{"role": role, "address": _address(role, env), "models": models[role], "key": key}
@@ -98,9 +99,13 @@ def runs(directory, now=None):
         trace, name, attributes = row.get("trace_id"), str(row.get("name", "")), row["attributes"]
         if name in ROOTS and isinstance(row.get("start_ns"), int) and row["start_ns"] / 1e9 >= since:
             roots[trace] = row
-        if name.startswith("provider."):
+        chat = attributes.get("gen_ai.operation.name") == "chat"
+        if name.startswith("provider.") or chat:
             calls[trace] = calls.get(trace, 0) + 1
         count = attributes.get("llm.token_count.total")
+        if not isinstance(count, int) and chat:     # a span of the agent library; its parent span repeats these, so only chat counts
+            parts = [attributes.get(f"gen_ai.usage.{k}_tokens") for k in ("input", "output")]
+            count = sum(parts) if all(isinstance(p, int) for p in parts) else None
         if isinstance(count, int):
             tokens[trace] = tokens.get(trace, 0) + count
     found = []

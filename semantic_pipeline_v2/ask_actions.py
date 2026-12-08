@@ -439,7 +439,7 @@ def _hint(chat, workspace, plan, suggested):
         reason = json.loads(chat.complete(ui_lang.chinese(HINT_PROMPT, "the reason"), user)).get("reason")
     except Exception:          # any provider or reply failure: no hint, the suggestion stands
         return None
-    if ui_lang.current() == ui_lang.ZH and isinstance(reason, str) and ui_lang.magnitude(reason):
+    if ui_lang.chinese_ui() and isinstance(reason, str) and ui_lang.magnitude(reason):
         return None            # a converted figure (万, 亿): the hint states no number
     return reason.strip() if isinstance(reason, str) and 10 <= len(reason.strip()) <= 300 else None
 
@@ -1147,7 +1147,7 @@ def _ask(req, principal, writer, store, body):
     text = body.get("text") if isinstance(body, dict) else None
     dataset = body.get("dataset") if isinstance(body, dict) else None
     guard = getattr(req.server, "guard", None)
-    zh = ui_lang.current() == ui_lang.ZH
+    zh, tw = ui_lang.current() == ui_lang.ZH, ui_lang.current() == ui_lang.ZH_TW
     unchecked = {"status": "not_checked" if guard is not None else "inactive", "violations": []}
     checks = {"input": dict(unchecked), "output": dict(unchecked)}
 
@@ -1157,11 +1157,14 @@ def _ask(req, principal, writer, store, body):
         result = value.get("result")
         if status == 200 and isinstance(result, dict) and checks["input"]["status"] != "blocked":
             shown = guardrails.texts(result)
-            if shown:
+            leak = guardrails.secret_verdict(guardrails.texts(value))      # every text of the reply, the steps included
+            if leak:
+                checks["output"] = leak
+            elif shown:
                 checks["output"] = guardrails.check_output(guard, shown)
             if checks["output"]["status"] == "blocked":     # the notice alone: no step, no other key of the reply
                 asked = {k: value[k] for k in ("question", "questionEnglish", "questionStandalone") if k in value}
-                value = {"tool": "answer", "result": guardrails.blocked_result(result, checks["output"], zh), "trace": [], **asked}
+                value = {"tool": "answer", "result": guardrails.blocked_result(result, checks["output"], zh, tw), "trace": [], **asked}
         value = {**value, "guardrails": checks}
         if telemetry.enabled():
             value = {**value, **({"trace_id": tid} if (tid := telemetry.trace_id()) else {})}
@@ -1177,7 +1180,7 @@ def _ask(req, principal, writer, store, body):
         if taken:
             checks["input"] = guardrails.check_input(guard, text)
         if checks["input"]["status"] == "blocked":
-            result = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh)
+            result = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh, tw)
             req.send_json(200, sent(200, {"tool": "answer", "result": result}))
             return
         _ask_checked(_Reply(req, sent), principal, writer, store, body)
@@ -1219,7 +1222,7 @@ def _ask_checked(req, principal, writer, store, body):
         req.send_json(200, {"tool": "answer", "result": result, "trace": mask_extracted(ask_trace.answer_steps(trace, result))})
         return
     shown = {"question": body["text"], "questionEnglish": english} if english else {}
-    if body.get("hint") is True and ui_lang.current() == ui_lang.ZH:
+    if body.get("hint") is True and ui_lang.chinese_ui():
         # a clicked choice shows its Chinese label as the question; the English it sent is what was asked
         shown = {"question": body["text"], "questionEnglish": body["text"]}
     # the definition a clicked choice carries (plan fixed to it); a typed question never fixes one
@@ -1419,10 +1422,13 @@ def _out_of_time(dataset, question, failed=False):
     from .ask_agent.loop import _say, budget
     seconds = int(budget()[1])
     reason = (_say("No answer passed the checks, or the model could not be reached, so no answer is given.",
-                   "没有答案通过检查，或无法连接模型，因此不给出答案。") if failed else
+                   "没有答案通过检查，或无法连接模型，因此不给出答案。",
+                   "沒有答案通過檢查，或無法連線至模型，因此不給出答案。") if failed else
               _say(f"No checked answer was found within {seconds} seconds, so no answer is given.",
-                   f"在 {seconds} 秒内没有找到经过检查的答案，因此不给出答案。")) + _say(
-        " Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。")
+                   f"在 {seconds} 秒内没有找到经过检查的答案，因此不给出答案。",
+                   f"在 {seconds} 秒內沒有找到經過檢查的答案，因此不給出答案。")) + _say(
+        " Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。",
+        "請重新提問，或指明度量、條件或文件。")
     return {**_reply({"kind": "refuse", "reason": reason}, question, dataset),
             "agent": {"refusal": "failed" if failed else "timeout"}}
 

@@ -1,6 +1,6 @@
-# UI languages: English and Simplified Chinese
+# UI languages: English, Simplified Chinese and Traditional Chinese (Taiwan)
 
-English is the default. `i18n.js` loads first and keeps the choice in `localStorage['v2.lang']` (`en` or `zh-CN`).
+English is the default. `i18n.js` loads first and keeps the choice in `localStorage['v2.lang']` (`en`, `zh-CN` or `zh-TW`).
 The switch in the top bar stores the choice and reloads the page. The server keeps its English text (plan D2).
 
 ## API
@@ -28,8 +28,9 @@ The switch in the top bar stores the choice and reloads the page. The server kee
   A placeholder never matches empty text: send optional words as two whole sentences, not as an empty value.
   The server sends several notes as one text with one note per line; the page translates each line.
 - Model-written text and questions: every `callLocal` request (and the React `/api/ask` and write preview calls) carries
-  `X-V2-Lang: zh-CN` in Chinese (`V2I18n.withLang(options)`); English sends no header. The server then asks for the
-  answer summary and the grouping hint in Chinese and rewrites a Chinese question to English (`semantic_pipeline_v2/ui_lang.py`).
+  `X-V2-Lang: zh-CN` or `zh-TW` in Chinese (`V2I18n.withLang(options)`); English sends no header. The server then asks for the
+  answer summary and the grouping hint in Simplified or Taiwan Traditional Chinese and rewrites a Chinese question to English
+  (`semantic_pipeline_v2/ui_lang.py`: `chinese_ui()` is true for both scripts).
 
 ## Adding a dictionary file
 
@@ -39,6 +40,9 @@ The switch in the top bar stores the choice and reloads the page. The server kee
    Also add it to `ASSETS` in `semantic_pipeline_v2/workspace_server.py`.
 3. One area per file, so parallel work never edits one shared file. Existing files:
    `zh-CN.server.js` (server codes and sentences), `zh-CN.shell.js` (workspace.js), `zh-CN.pipeline.js` (React pages).
+   `zh-TW.server.js`, `zh-TW.shell.js` and `zh-TW.pipeline.js` hold the same keys in Traditional Chinese as written in Taiwan
+   (`register('zh-TW', ...)`). A new key is added to both Chinese dictionaries in the same change, with the same `{name}` placeholders.
+   A new area gets both a zh-CN and a zh-TW file, listed in `index.html` and `ASSETS`.
 4. A server started before a file joined `ASSETS` returns 404 for it. That page keeps English:
    `workspace.js` defines an English `V2I18n` and `t` when `i18n.js` is missing.
 
@@ -61,6 +65,6 @@ Attribute text (`title=`, `aria-label=`, `placeholder=`) is translated the same 
 
 ## Glossary
 
-The glossary heads `zh-CN.server.js`. Use its terms in every file, for example evidence link 证据链接,
+The glossary heads `zh-CN.server.js` (and `zh-TW.server.js` for Taiwan terms). Use its terms in every file, for example evidence link 证据链接,
 concept catalog 概念目录, semantic layer 语义层, release 发布版本, passage 段落 and restricted reader 受限读者.
 Add a term there before using a new one.

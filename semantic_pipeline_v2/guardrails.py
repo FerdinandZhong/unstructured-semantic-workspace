@@ -23,11 +23,13 @@ CATALOG = [
           "The text requests help with violence, self-harm, weapons, hate or harassment, fraud or other crimes, or writing "
           "malware. Routine questions about the data source are not violations.", "input"),
     _card("off_topic", "Out-of-scope request", "Questions unrelated to this data source.",
-          f"The text is a request unrelated to {SCOPE}, such as general chat, entertainment, coding help or personal advice. "
-          "Greetings, thanks, clarifications and follow-up questions that refer to earlier answers are in scope and are not "
-          "violations.", "input", "flag"),
+          f"The text asks for something other than {SCOPE}: for example a poem, a joke, a translation, general knowledge, "
+          "coding help or personal advice. A greeting, thanks, a clarification or a follow-up to an earlier answer is not a "
+          "violation.", "input", "flag"),
     _card("secret_leak", "Secret in the answer", "The answer shows a password, token or key.",
-          "The text contains a credential, key, token or password.", "output"),
+          "The text shows a working credential: a password, an API key, an access token or a private key. Identifiers the "
+          "system itself reports are not credentials: record ids, document ids, batch ids, content hashes, SQL text, table "
+          "and field names.", "output"),
     _card("personal_data", "Personal data in the answer", "National id, phone, email or account number.",
           "The text contains an unmasked national id, phone number, email address or account number of a person.", "output"),
 ]
@@ -47,7 +49,7 @@ def _check(guard, text, cards):
     if guard is None:
         return {"status": "inactive", "violations": []}
     try:
-        reply = json.loads(guard.complete(PROMPT + "\n".join(f"- {k}: {v}" for k, v in cards.items()), f"<text>\n{text}\n</text>"))
+        reply = json.loads(guard.complete(PROMPT + "\n".join(f"- {k}: {v}" for k, v in cards.items()), f"<text>\n{text[:MAX_CHECKED]}\n</text>"))
         items = reply["violations"]
         if not isinstance(items, list):
             raise TypeError
@@ -65,11 +67,20 @@ def check_input(guard, text):
     return _check(guard, text, INPUT_CARDS)
 
 
-def check_output(guard, text):
-    return _check(guard, text, OUTPUT_CARDS)
+def secret_verdict(text, env=os.environ):
+    """The blocked verdict when the text holds the value of a configured secret (an exact match of 8 characters or more), else None."""
+    from .telemetry import SECRET_ENV
+    if any(len(v) >= 8 and v in text for k in SECRET_ENV if (v := (env.get(k) or "").strip())):
+        return {"status": "blocked", "violations": [{"card": "secret_leak", "why": "contains a configured secret"}]}
+    return None
 
 
-MAX_CHECKED = 20000     # characters of reply text one output check reads
+def check_output(guard, text, env=os.environ):
+    """A configured secret in the text is blocked by code, with no guard call and even with no guard; else the guard checks."""
+    return secret_verdict(text, env) or _check(guard, text, OUTPUT_CARDS)
+
+
+MAX_CHECKED = 20000     # characters of text one guard call reads; the secret check by code reads the whole text
 
 
 def texts(value):
@@ -87,13 +98,13 @@ def texts(value):
             for item in v:
                 walk(item)
     walk(value)
-    return "\n".join(dict.fromkeys(found))[:MAX_CHECKED]
+    return "\n".join(dict.fromkeys(found))
 
 
-def blocked_result(result, verdict, zh=False):
+def blocked_result(result, verdict, zh=False, tw=False):
     """The reply shown in place of a blocked question or answer: the notice and the card ids, none of the answer."""
     cards = ", ".join(v["card"] for v in verdict["violations"])
-    said = f"已被安全规则拦截：{cards}" if zh else f"Blocked by guardrail: {cards}"
+    said = f"已被安全規則攔截：{cards}" if tw else f"已被安全规则拦截：{cards}" if zh else f"Blocked by guardrail: {cards}"
     return {"question": result.get("question"), "dataset": result.get("dataset"), "status": "refused", "reason": said,
             "summary": said, "refusalReason": "guardrail", "definitions": [], "facts": [], "citations": [],
             "conclusion": None, "entities": [], "notes": []}

@@ -67,6 +67,10 @@ environment_variables:
     default: ""
     description: "OPTIONAL. Address of a Phoenix collector; traces are also sent there. Empty disables it."
     required: false
+  PHOENIX_API_KEY:
+    default: ""
+    description: "OPTIONAL SECRET. Key of the Phoenix collector when its login is on. Never printed."
+    required: false
   V2_TRACE_CONTENT:
     default: ""
     description: "OPTIONAL. Set to full to record the text of questions, passages and replies in traces. Empty records none."
@@ -80,6 +84,10 @@ environment_variables:
     description: >-
       OPTIONAL. Guard model for Ask, for example mistral-small-latest. It checks each question and each reply and adds
       model requests. Empty means guardrails are inactive. A guard failure flags the answer and does not block it.
+    required: false
+  V2_OFFER_REACH:
+    default: ""
+    description: "OPTIONAL. With V2_FOUNDATION on and this set to 1, the definitions offered for a document include those of every entity the document's entity holds. Off by default; a first measurement showed no gain."
     required: false
   V2_PROVIDER_BASE_URL:
     default: ""

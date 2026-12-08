@@ -705,3 +705,4 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
   .ad-kv > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .ad-cards, .ad-roles { grid-template-columns: minmax(0, 1fr); }
 }
+.ad-collector { margin: 0 0 12px; color: #a3262d; font-size: 12px; }

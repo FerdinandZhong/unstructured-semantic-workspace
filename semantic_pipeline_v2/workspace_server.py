@@ -80,6 +80,7 @@ ASSETS = {
     "pipeline.js", "pipeline.css",   # the built React pages (docs/design/v2-workspace/app)
     # Chinese UI text (plan 2026-11-23-v2-zh-amp): list each new i18n/ dictionary here and in index.html
     "i18n.js", "i18n/zh-CN.pipeline.js", "i18n/zh-CN.server.js", "i18n/zh-CN.shell.js",
+    "i18n/zh-TW.pipeline.js", "i18n/zh-TW.server.js", "i18n/zh-TW.shell.js",
 }
 STATIC = (ROOT / EXPORT).parent
 RUNTIME_MARKER = b'<meta name="workspace-runtime" content="local">'

@@ -41,13 +41,14 @@ def digest(text):
 
 # ---------------------------------------------------------------- the header: one place, unknown values are English
 
-def test_the_header_is_read_in_one_place_and_only_zh_cn_is_chinese():
+def test_the_header_is_read_in_one_place_and_only_the_two_chinese_codes_are_chinese():
     users = [p.name for p in PKG.glob("*.py") if "X-V2-Lang" in p.read_text() or "ui_lang.HEADER" in p.read_text()]
     assert sorted(users) == ["ui_lang.py", "workspace_server.py"], users
     assert (PKG / "workspace_server.py").read_text().count("ui_lang.HEADER") == 1
-    for value in (None, "", "en", "fr", "zh", "zh-TW", "ZH-cn ", "zh-CN;q=1"):
+    for value in (None, "", "en", "fr", "zh", "zh-tw", "zh-Hant", "ZH-cn ", "zh-CN;q=1", "zh-TW;q=1"):
         assert ui_lang.of(value) == "en", value
     assert ui_lang.of("zh-CN") == "zh-CN" and ui_lang.of(" zh-CN ") == "zh-CN"
+    assert ui_lang.of("zh-TW") == "zh-TW" and ui_lang.of(" zh-TW ") == "zh-TW"      # Traditional Chinese, 8 December 2026
     assert ui_lang.current() == "en"
 
 

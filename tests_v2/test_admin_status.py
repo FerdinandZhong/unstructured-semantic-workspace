@@ -11,7 +11,7 @@ from test_original_text import Running
 from test_catalog_graph import pg_bin, session
 
 KEY = "sk-very-secret-key-123"
-ENV = {"MISTRAL_API_KEY": KEY, "V2_CHAT_BASE_URL": "https://llm.internal.example:8443/v1/private/path",
+ENV = {"MISTRAL_API_KEY": KEY, "V2_CHAT_BASE_URL": "https://llm.internal.example:8443/v1/hidden/path",
        "V2_TRACE_DIR": "/x", "V2_TRACE_CONTENT": "full", "V2_TRACE_UI_URL": "https://phoenix.example:6006/ui",
        "V2_GUARD_MODEL": "guard-m", "V2_ANSWER_MODEL": "answer-m"}
 
@@ -24,7 +24,7 @@ def test_a4_status_shape(monkeypatch):
     monkeypatch.setattr(telemetry, "enabled", lambda: True)
     out = admin_status.status({"MISTRAL_API_KEY": KEY, "V2_TRACE_DIR": "/x", "PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006",
                                "V2_TRACE_UI_URL": "http://h:6006", "V2_ANSWER_MODEL": "answer-m"}, Guard())
-    assert out["tracing"] == {"enabled": True, "targets": ["phoenix", "folder"], "content": "metadata", "ui_url": "http://h:6006"}
+    assert out["tracing"] == {"enabled": True, "targets": ["phoenix", "folder"], "content": "metadata", "ui_url": "http://h:6006", "collector": None}
     assert out["guardrails"]["active"] is True and out["guardrails"]["model"] == "guard-m" and out["guardrails"]["on_failure"] == "flag"
     assert [c["id"] for c in out["guardrails"]["cards"]] == [c["id"] for c in guardrails.CATALOG]
     assert all(c["applied"] is True for c in out["guardrails"]["cards"])
@@ -37,7 +37,7 @@ def test_a4_status_shape(monkeypatch):
 
 def test_a4_everything_off():
     out = admin_status.status({}, None)
-    assert out["tracing"] == {"enabled": False, "targets": [], "content": "metadata", "ui_url": None}
+    assert out["tracing"] == {"enabled": False, "targets": [], "content": "metadata", "ui_url": None, "collector": None}
     assert out["guardrails"]["active"] is False and out["guardrails"]["model"] is None
     assert {m["key"] for m in out["models"]} == {"missing"}
 
@@ -45,7 +45,7 @@ def test_a4_everything_off():
 def test_a5_no_secret_and_no_address_detail(monkeypatch):
     out = admin_status.status(ENV, Guard())
     text = json.dumps(out)
-    assert KEY not in text and "private" not in text and "/v1" not in text
+    assert KEY not in text and "hidden" not in text and "/v1" not in text
     assert out["models"][0]["address"] == "https://llm.internal.example:8443"
     for bad in ("https://user:pw@h.example/v1", "https://h.example/v1?token=abc"):
         text = json.dumps(admin_status.status({"V2_CHAT_BASE_URL": bad}, None))
@@ -211,3 +211,22 @@ def test_r9_invalid_address_text_has_chinese():
 def test_r10_a_bad_dimension_does_not_break_status():
     out = admin_status.status({"V2_EMBED_DIMENSION": "abc"}, None)
     assert out["embedding"]["dimension"] == "invalid setting"
+
+
+# --- live findings of 7 December 2026 (L1, L3)
+def test_l1_status_reports_the_collector_state(monkeypatch):
+    monkeypatch.setattr(telemetry, "collector_state", lambda: "failing")
+    assert admin_status.status({"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006"}, None)["tracing"]["collector"] == "failing"
+
+
+def test_l3_agent_run_counts_every_model_call_and_token_once(tmp_path):
+    now = time.time()
+    rows = [span("t1", "ask.question", now - 100, now - 98)]
+    rows += [span("t1", "provider.chat", now - 99, now - 98.5, parent="x", **{"llm.token_count.total": 10}) for _ in range(4)]
+    rows += [span("t1", "chat mistral-large-latest", now - 99, now - 98.5, parent="x",
+                  **{"gen_ai.operation.name": "chat", "gen_ai.usage.input_tokens": 30, "gen_ai.usage.output_tokens": 5}),
+             span("t1", "invoke_agent understand", now - 99, now - 98.5, parent="x",
+                  **{"gen_ai.operation.name": "invoke_agent", "gen_ai.aggregated_usage.input_tokens": 30, "gen_ai.aggregated_usage.output_tokens": 5})]
+    (tmp_path / "a.jsonl").write_text("\n".join(json.dumps(r) for r in rows))
+    out = admin_status.runs(tmp_path, now)
+    assert out["runs"][0]["model_calls"] == 5 and out["totals"]["tokens"] == 75

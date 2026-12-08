@@ -204,3 +204,100 @@ def test_odd_reply_shapes_never_raise(spans):
     out = telemetry.question_attributes(payload)
     assert out["ask.passages_read"] == [] and out["ask.tools"] == ["read_passage"] and out["ask.model_calls"] is None
     assert telemetry.question_attributes({"result": "text"})["ask.status"] is None
+
+
+# --- live findings of 7 December 2026 (L1): the collector's key and its state
+class FakeOtlp:
+    made, results = [], []
+
+    def __init__(self, **kwargs):
+        FakeOtlp.made.append(kwargs)
+
+    def export(self, spans):
+        from opentelemetry.sdk.trace.export import SpanExportResult
+        return FakeOtlp.results.pop(0) if FakeOtlp.results else SpanExportResult.SUCCESS
+
+    def shutdown(self):
+        pass
+
+    def force_flush(self, timeout_millis=30000):
+        return True
+
+
+@pytest.fixture
+def fake_otlp(monkeypatch):
+    import opentelemetry.exporter.otlp.proto.http.trace_exporter as module
+    monkeypatch.setattr(module, "OTLPSpanExporter", FakeOtlp)
+    FakeOtlp.made, FakeOtlp.results = [], []
+    yield FakeOtlp
+    telemetry.shutdown()
+
+
+def test_l1_the_collector_key_is_sent_as_a_bearer_header(fake_otlp):
+    telemetry.setup({"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006", "PHOENIX_API_KEY": " ph-key-1 "})
+    assert fake_otlp.made[-1]["headers"] == {"authorization": "Bearer ph-key-1"}
+    for env in ({"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006"}, {"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006", "PHOENIX_API_KEY": "  "}):
+        telemetry.setup(env)
+        assert not fake_otlp.made[-1].get("headers")
+
+
+def test_l1_the_key_never_reaches_a_span(fake_otlp):
+    seen = InMemorySpanExporter()
+    telemetry.setup({"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006", "PHOENIX_API_KEY": "ph-key-1"}, exporter=seen)
+    with telemetry.span("x", a="used ph-key-1 here"):
+        pass
+    assert "ph-key-1" not in json.dumps([dict(s.attributes) for s in seen.get_finished_spans()])
+
+
+def test_l1_collector_state_follows_the_last_export(fake_otlp):
+    from opentelemetry.sdk.trace.export import SpanExportResult
+    telemetry.shutdown()
+    assert telemetry.collector_state() is None
+    telemetry.setup({}, exporter=InMemorySpanExporter())
+    assert telemetry.collector_state() is None                   # no collector configured
+    provider = telemetry.setup({"PHOENIX_COLLECTOR_ENDPOINT": "http://h:6006"})
+    assert telemetry.collector_state() == "unknown"
+    fake_otlp.results = [SpanExportResult.FAILURE]
+    with telemetry.span("a"):
+        pass
+    provider.force_flush()
+    assert telemetry.collector_state() == "failing"
+    with telemetry.span("b"):
+        pass
+    provider.force_flush()
+    assert telemetry.collector_state() == "ok"
+    telemetry.shutdown()
+    assert telemetry.collector_state() is None
+
+
+def test_review_secrets_are_stripped_before_redaction_and_a_raising_exporter_is_failing():
+    from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
+
+    class Memory(SpanExporter):
+        def __init__(self):
+            self.spans = []
+
+        def export(self, spans):
+            self.spans.extend(spans)
+            return SpanExportResult.SUCCESS
+
+    memory = Memory()
+    telemetry.setup({"PHOENIX_API_KEY": " ph-key-12345\n", "CDE_TOKEN": "  "}, exporter=memory)
+    try:
+        with telemetry.span("unit"):
+            telemetry.note(detail="uses ph-key-12345 here")
+    finally:
+        telemetry.shutdown()
+    assert all("ph-key-12345" not in str(dict(s.attributes)) for s in memory.spans) and memory.spans
+
+    class Raises(SpanExporter):
+        def export(self, spans):
+            raise OSError("down")
+
+    state = {"ok": None}
+    watched = telemetry._watched(Raises(), state)
+    try:
+        watched.export([])
+    except OSError:
+        pass
+    assert state["ok"] is False

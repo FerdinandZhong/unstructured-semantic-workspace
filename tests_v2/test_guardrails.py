@@ -131,9 +131,9 @@ def run(monkeypatch, guard, body=None, reply=None, status=200, datasets=("d",)):
 def test_ask_inactive_adds_the_block_and_changes_nothing_else(monkeypatch):
     sent, called = run(monkeypatch, None)
     (status, value), = sent
-    assert status == 200 and called and value["result"] == ANSWER["result"]
-    assert value["guardrails"] == {"input": {"status": "inactive", "violations": []},
-                                   "output": {"status": "inactive", "violations": []}}
+    assert status == 200 and called
+    assert value == {**ANSWER, "guardrails": {"input": {"status": "inactive", "violations": []},
+                                              "output": {"status": "inactive", "violations": []}}}     # the whole reply
 
 
 def test_ask_blocked_input_never_runs_the_handler(monkeypatch):
@@ -252,3 +252,82 @@ def test_a3_flagged_question_still_gets_its_answer(monkeypatch):
     (status, value), = sent
     assert called and value["result"]["summary"] == "42 units"
     assert value["guardrails"]["input"]["status"] == "flagged"
+
+
+# --- live findings of 7 December 2026 (L2, L4)
+class Raises:
+    def complete(self, system, user):
+        raise AssertionError("the guard must not be called")
+
+
+def test_l2_a_configured_secret_in_a_reply_is_blocked_by_code():
+    env = {"MISTRAL_API_KEY": "sk-fake-secret-value", "CDE_TOKEN": "short"}
+    for guard in (Raises(), None):                     # applies even with no guard
+        out = g.check_output(guard, "the key is sk-fake-secret-value ok", env)
+        assert out == {"status": "blocked", "violations": [{"card": "secret_leak", "why": "contains a configured secret"}]}
+        assert "sk-fake-secret-value" not in json.dumps(out)
+    assert g.check_output(None, "token short here", env)["status"] == "inactive"      # under 8 characters: not a secret
+
+
+def test_l2_a_hash_is_not_a_secret_and_no_secret_leaves_the_status_alone():
+    text = "batch " + "ab12" * 16
+    assert g.check_output(None, text, {"MISTRAL_API_KEY": "sk-fake-secret-value"}) == {"status": "inactive", "violations": []}
+    assert g.check_output(Guard(named()), text, {})["status"] == "ok"
+
+
+def test_l2_the_blocked_reply_holds_no_secret(monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-fake-secret-value")
+    out = g.check_output(None, "x sk-fake-secret-value")
+    assert out["status"] == "blocked"
+    assert "sk-fake-secret-value" not in json.dumps(g.blocked_result({"question": "q"}, out))
+
+
+def test_l2_secret_leak_definition_names_what_is_not_a_credential():
+    definition = {c["id"]: c for c in g.CATALOG}["secret_leak"]["definition"]
+    assert definition.startswith("The text shows a working credential")
+    assert "batch ids, content hashes" in definition
+
+
+def test_l4_off_topic_names_the_violation_first():
+    card = {c["id"]: c for c in g.CATALOG}["off_topic"]
+    assert card["action"] == "flag"
+    assert card["definition"].startswith("The text asks for something other than ")
+    assert "a poem" in card["definition"] and "is not a violation" in card["definition"]
+
+
+def test_l2_ask_blocks_a_reply_with_a_configured_secret_even_without_a_guard(monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-fake-secret-value")
+    reply = {"tool": "answer", "result": {**ANSWER["result"], "summary": "key sk-fake-secret-value"}}
+    (status, value), = run(monkeypatch, None, reply=reply)[0]
+    assert value["guardrails"]["output"]["status"] == "blocked" and value["result"]["refusalReason"] == "guardrail"
+    assert "sk-fake-secret-value" not in json.dumps(value)
+
+
+def test_review_a_secret_late_in_a_long_reply_is_blocked():
+    env = {"MISTRAL_API_KEY": "sk-fake-secret-value"}
+    text = g.texts({"facts": ["x" * (g.MAX_CHECKED + 1), "leak sk-fake-secret-value"]})
+    assert g.check_output(None, text, env)["status"] == "blocked"
+    across = "y" * (g.MAX_CHECKED - 5) + "sk-fake-secret-value"          # the secret sits across the old cut
+    assert g.check_output(None, g.texts({"a": across}), env)["status"] == "blocked"
+
+
+def test_review_the_guard_still_reads_a_bounded_text():
+    seen = []
+
+    class Reads:
+        def complete(self, system, user):
+            seen.append(user)
+            return '{"violations": []}'
+
+    assert g.check_output(Reads(), "z" * (g.MAX_CHECKED * 3), {})["status"] == "ok"
+    assert len(seen[0]) < g.MAX_CHECKED + 100
+
+
+def test_review_a_secret_in_a_step_of_the_reply_is_blocked(monkeypatch):
+    monkeypatch.setenv("MISTRAL_API_KEY", "sk-fake-secret-value")
+    assert g.secret_verdict("no secret here") is None
+    leaked = {**ANSWER, "trace": [{"step": "query", "detail": "sent with key sk-fake-secret-value"}]}
+    sent, called = run(monkeypatch, None, reply=leaked)
+    (status, value), = sent
+    assert value["result"]["refusalReason"] == "guardrail" and value["trace"] == []
+    assert "sk-fake-secret-value" not in json.dumps(value)

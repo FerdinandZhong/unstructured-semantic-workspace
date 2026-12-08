@@ -104,7 +104,7 @@ This keeps results explainable and auditable.
 - **Synthetic and public sample data** ship with the AMP. The model provider you configure receives only the content it is asked to process.
 - **Identifier masking** hides account numbers and customer IDs from readers who may not see them.
 - **Writes need a person.** Every write shows a preview and needs a separate confirm.
-- **English and Simplified Chinese** are supported in the interface, and questions can be asked in either language.
+- **English, Simplified Chinese and Traditional Chinese (Taiwan)** are supported in the interface, and questions can be asked in any of them.
 
 ## On the Cloudera platform
 

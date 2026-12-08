@@ -121,9 +121,12 @@ Tracing and guardrails are off unless set.
 | --- | --- | --- |
 | `V2_TRACE_DIR` | unset | Folder for trace files, one JSON line per span. Unset means no tracing |
 | `PHOENIX_COLLECTOR_ENDPOINT` | unset | Address of a Phoenix collector. Traces are also sent there |
+| `PHOENIX_API_KEY` | unset | Key of the Phoenix collector when its login is on. Never printed |
 | `V2_TRACE_CONTENT` | unset | `full` records the text of questions, passages and replies. The default records ids, counts, model names and durations only |
 | `V2_TRACE_UI_URL` | unset | Address (http or https) of the tracing UI. The Administration page and Ask replies link to it. A bad address stops the server at start |
 | `V2_GUARD_MODEL` | unset | Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive |
+
+A Phoenix collector has its login on by default; without a key it refuses traces, and the Tracing page then shows that the collector refuses traces.
 
 Tracing needs the `trace` extra of the package (the lock file includes it).
 A trace never holds a secret, an exception message or a stack trace.

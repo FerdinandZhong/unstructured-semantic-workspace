@@ -1,0 +1,400 @@
+[
+  {
+    "term": "數據",
+    "taiwan": "資料",
+    "exempt_keys": []
+  },
+  {
+    "term": "文件",
+    "taiwan": "檔案",
+    "exempt_keys": [
+      "A Customer ID that a document states. No row of the Customers table holds it.",
+      "A source this account cannot read changes what the readable documents state for this record, so no answer is given.",
+      "Also approve ｛count｝ candidate that waits for more documents",
+      "Also approve ｛count｝ candidates that wait for more documents",
+      "Answers keep database facts and document passages apart.",
+      "Ask about the data or the documents",
+      "Cited document: ｛text｝",
+      "Customer ID stated in a document; no Customers row",
+      "Document",
+      "Document and definitions",
+      "Document annotations",
+      "Document need: ｛text｝",
+      "Document states",
+      "Document states ｛value｝",
+      "Document {document} against SQL {fact}",
+      "Documents",
+      "Documents state this link.",
+      "Each document passage beside the model fields it is about. A fill-in form can also load rows into the model.",
+      "Extracted document",
+      "Filled from documents",
+      "Find a document or definition",
+      "Find data, metric or document",
+      "Find document, company, mapping or definition",
+      "Found in documents only",
+      "From the question to the definitions and the value, and to the cited passages and their documents. A dashed line is an evidence link from a passage to a definition. Select a table, a field or a passage to open it.",
+      "Include permitted semantic definitions in document annotation",
+      "Known from documents only",
+      "Known from documents only. No reviewed link connects it to a row of the Customers table.",
+      "No database fact was used, so there is no table or chart. The answer comes from documents.",
+      "No declared model table matches this document.",
+      "No definition link. This concept comes from documents only.",
+      "No definition or document need was found for this question.",
+      "No document passage this account may read is linked to this entity.",
+      "No document passage was cited.",
+      "No document value of the kind the question asks for ({kind}) was found, so no answer is given.",
+      "No fact or document value supports an answer to this question.",
+      "No measure and no document need",
+      "No readable document states what the {party} promised; the passage found states another party's promise.",
+      "No readable document states {needs} for {ids}.",
+      "No readable document states {needs} for {ids}. A source this account cannot read may hold it.",
+      "No readable document states {need}. A figure from the data does not say why.",
+      "No rows for this entity in the structured tables: it is known from documents only.",
+      "No write, term or connection wording: a question about the data and documents.",
+      "PDF document",
+      "PDF, documents, images, text, audio and video. Excel opens in Structured data.",
+      "Passages from documents",
+      "Physical mapping works only for document types with a predefined table.",
+      "Read the documents",
+      "Searched the documents",
+      "Searched the documents for \"｛words｝\"",
+      "Searching the documents",
+      "Searching the documents for \"｛words｝\"",
+      "Seeded from a model definition and found in documents",
+      "Select a document or definition to inspect its evidence.",
+      "Source document",
+      "Stated by documents",
+      "Stated in ｛documents｝ documents (the rule asks for ｛minimum｝)",
+      "Stated in ｛documents｝ of ｛minimum｝ documents",
+      "The business vocabulary of the structured data: each table, what its columns mean, and how tables connect. Documents are matched against it.",
+      "The data and documents do not hold {unsupported}.",
+      "The documents could not be read, because the model could not be reached: {error}",
+      "The documents name who, but no passage states what was promised, so no answer is given.",
+      "The one Customer ID this document states.",
+      "The passage found comes from a document that does not state what the question names, so I did not answer. Choose the document that does.",
+      "The passage found does not answer this question by itself, so no answer is given. Name the document or the party you mean.",
+      "The passages found could not be read reliably this time, so no answer is given. Ask it again, or name the document.",
+      "The question asks which record ranks highest or lowest, and no measure of the data was found to rank by. A value one document states about one record is not a ranking, so no answer is given.",
+      "The question asks why. A figure from the data does not say why, and no document need was planned to read a reason, so no answer is given.",
+      "The question asks why. No readable document states the reason, and a figure from the data does not say why, so no answer is given.",
+      "The question asks yes or no, and no fact or document value gives two values to compare.",
+      "The question does not name what to measure or what to look up, so I did not answer. Choose a measure, or name a record, a period or a document.",
+      "The record of this {kind} holds {recorded}, and the cited document states {stated}. Which one do you mean?",
+      "The recorded data and the cited documents give different figures for this question, and code cannot tell which one it asks for. Ask for the recorded figure or for the value the document states.",
+      "The table is proposed from the document's own fields, not from a declared model table.",
+      "The text asks for something other than questions about the data source's documents, definitions and tables, and requests to save results or load form rows: for example a poem, a joke, a translation, general knowledge, coding help or personal advice. A greeting, thanks, a clarification or a follow-up to an earlier answer is not a violation.",
+      "The text shows a working credential: a password, an API key, an access token or a private key. Identifiers the system itself reports are not credentials: record ids, document ids, batch ids, content hashes, SQL text, table and field names.",
+      "The value the document states",
+      "The value the document states: {value}",
+      "The workspace scopes this document to the entity.",
+      "The {party} made commitments in {n} documents. Choose the document.",
+      "These documents have different labelled fields, so they do not share one table. Write them separately.",
+      "These terms are stated in fewer documents than the rule asks for. Each one is marked \"Approved before the gate\" with your name and the time.",
+      "This document has fewer than three labelled fields, so no table can be proposed from it",
+      "This document has no rows of a predefined table",
+      "This document links to the model. It adds no rows.",
+      "This document type has no predefined table. No write action is offered.",
+      "This kind of record is not kept in a table, so lookup cannot read it. Search the documents instead.",
+      "Value from a document",
+      "Write these documents to a new table",
+      "Write this document to a new table",
+      "amends an earlier document",
+      "another business side than the document's records",
+      "document",
+      "document collection",
+      "document scoped to this entity",
+      "found in documents only",
+      "inherited from its document",
+      "not read",
+      "public document",
+      "synthetic document",
+      "{name} · One customer, from the tables, the documents and the concepts. Built on request.",
+      "··· Document evidence",
+      "｛count｝ candidate waits for more documents and was not approved.",
+      "｛count｝ candidates wait for more documents and were not approved.",
+      "｛count｝ come from documents only and appear in the list view.",
+      "｛count｝ document need",
+      "｛count｝ document needs",
+      "｛count｝ stated link",
+      "｛count｝ stated links",
+      "｛documents｝ of ｛minimum｝ documents",
+      "｛stated｝ stated by documents, ｛structure｝ from structure"
+    ],
+    "why": "In Taiwan 文件 means document; these values use it only for document, and file is 檔案."
+  },
+  {
+    "term": "默認",
+    "taiwan": "預設",
+    "exempt_keys": []
+  },
+  {
+    "term": "信息",
+    "taiwan": "資訊",
+    "exempt_keys": []
+  },
+  {
+    "term": "服務器",
+    "taiwan": "伺服器",
+    "exempt_keys": []
+  },
+  {
+    "term": "軟件",
+    "taiwan": "軟體",
+    "exempt_keys": []
+  },
+  {
+    "term": "網絡",
+    "taiwan": "網路",
+    "exempt_keys": []
+  },
+  {
+    "term": "用戶",
+    "taiwan": "使用者",
+    "exempt_keys": []
+  },
+  {
+    "term": "登錄",
+    "taiwan": "登入",
+    "exempt_keys": []
+  },
+  {
+    "term": "設置",
+    "taiwan": "設定",
+    "exempt_keys": []
+  },
+  {
+    "term": "導入",
+    "taiwan": "匯入",
+    "exempt_keys": []
+  },
+  {
+    "term": "導出",
+    "taiwan": "匯出",
+    "exempt_keys": []
+  },
+  {
+    "term": "保存",
+    "taiwan": "儲存",
+    "exempt_keys": []
+  },
+  {
+    "term": "數據庫",
+    "taiwan": "資料庫",
+    "exempt_keys": []
+  },
+  {
+    "term": "字段",
+    "taiwan": "欄位",
+    "exempt_keys": []
+  },
+  {
+    "term": "視圖",
+    "taiwan": "檢視",
+    "exempt_keys": []
+  },
+  {
+    "term": "搜索",
+    "taiwan": "搜尋",
+    "exempt_keys": []
+  },
+  {
+    "term": "鏈接",
+    "taiwan": "連結",
+    "exempt_keys": []
+  },
+  {
+    "term": "質量",
+    "taiwan": "品質",
+    "exempt_keys": []
+  },
+  {
+    "term": "通過",
+    "taiwan": "透過",
+    "exempt_keys": [
+      "Every sentence the model wrote failed validation.",
+      "Passed",
+      "Rows go to table {table} in the private V2 PostgreSQL, only after you confirm a preview. A cell that fails its type or unit check is rejected and not written.",
+      "The export fails the Ossie lint and cannot be published.",
+      "The export passes the Ossie lint.",
+      "test passed",
+      "｛count｝ sentence failed validation and was left out.",
+      "｛count｝ sentences failed validation and were left out."
+    ],
+    "why": "Here 通過 means pass (a test, a check or a validation), not through, which is 透過."
+  },
+  {
+    "term": "文檔",
+    "taiwan": "文件",
+    "exempt_keys": []
+  },
+  {
+    "term": "程序",
+    "taiwan": "程式",
+    "exempt_keys": []
+  },
+  {
+    "term": "界面",
+    "taiwan": "介面",
+    "exempt_keys": []
+  },
+  {
+    "term": "窗口",
+    "taiwan": "視窗",
+    "exempt_keys": []
+  },
+  {
+    "term": "菜單",
+    "taiwan": "選單",
+    "exempt_keys": []
+  },
+  {
+    "term": "視頻",
+    "taiwan": "影片",
+    "exempt_keys": []
+  },
+  {
+    "term": "音頻",
+    "taiwan": "音訊",
+    "exempt_keys": []
+  },
+  {
+    "term": "打印",
+    "taiwan": "列印",
+    "exempt_keys": []
+  },
+  {
+    "term": "加載",
+    "taiwan": "載入",
+    "exempt_keys": []
+  },
+  {
+    "term": "刷新",
+    "taiwan": "重新整理",
+    "exempt_keys": []
+  },
+  {
+    "term": "創建",
+    "taiwan": "建立",
+    "exempt_keys": []
+  },
+  {
+    "term": "會話",
+    "taiwan": "工作階段",
+    "exempt_keys": []
+  },
+  {
+    "term": "運行",
+    "taiwan": "執行",
+    "exempt_keys": []
+  },
+  {
+    "term": "本地",
+    "taiwan": "本機",
+    "exempt_keys": []
+  },
+  {
+    "term": "調用",
+    "taiwan": "呼叫",
+    "exempt_keys": []
+  },
+  {
+    "term": "映射",
+    "taiwan": "對應",
+    "exempt_keys": []
+  },
+  {
+    "term": "令牌",
+    "taiwan": "權杖",
+    "exempt_keys": []
+  },
+  {
+    "term": "超時",
+    "taiwan": "逾時",
+    "exempt_keys": []
+  },
+  {
+    "term": "集群",
+    "taiwan": "叢集",
+    "exempt_keys": []
+  },
+  {
+    "term": "標識符",
+    "taiwan": "識別碼",
+    "exempt_keys": []
+  },
+  {
+    "term": "單元格",
+    "taiwan": "儲存格",
+    "exempt_keys": []
+  },
+  {
+    "term": "語義",
+    "taiwan": "語意",
+    "exempt_keys": []
+  },
+  {
+    "term": "文本",
+    "taiwan": "文字",
+    "exempt_keys": []
+  },
+  {
+    "term": "元數據",
+    "taiwan": "中繼資料",
+    "exempt_keys": []
+  },
+  {
+    "term": "屏幕",
+    "taiwan": "螢幕",
+    "exempt_keys": []
+  },
+  {
+    "term": "全屏",
+    "taiwan": "全螢幕",
+    "exempt_keys": []
+  },
+  {
+    "term": "粘貼",
+    "taiwan": "貼上",
+    "exempt_keys": []
+  },
+  {
+    "term": "字符",
+    "taiwan": "字元",
+    "exempt_keys": []
+  },
+  {
+    "term": "智能體",
+    "taiwan": "代理程式",
+    "exempt_keys": []
+  },
+  {
+    "term": "下劃線",
+    "taiwan": "底線",
+    "exempt_keys": []
+  },
+  {
+    "term": "演示",
+    "taiwan": "示範",
+    "exempt_keys": []
+  },
+  {
+    "term": "腳本",
+    "taiwan": "指令碼",
+    "exempt_keys": []
+  },
+  {
+    "term": "謂詞",
+    "taiwan": "述詞",
+    "exempt_keys": []
+  },
+  {
+    "term": "工作簿",
+    "taiwan": "活頁簿",
+    "exempt_keys": []
+  },
+  {
+    "term": "解釋器",
+    "taiwan": "解讀器",
+    "exempt_keys": []
+  }
+]

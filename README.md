@@ -10,7 +10,7 @@ It ships as an AMP for Cloudera AI.
 
 > **Sample data only.** The two datasets that ship with the workspace are sample datasets for demonstration. They are synthetic or public sample data and contain no real customer, account or transaction. Every reported result was measured on this sample data and on synthetic test documents, not on a production system.
 
-Documentation site: <https://ferdinandzhong.github.io/unstructured-semantic-workspace/>, built from `mkdocs.yml` and `docs/` (see [Documentation](#documentation)).
+Documentation site: <https://ferdinandzhong.github.io/unstructured-semantic-workspace/> (also in [简体中文](https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh/) and [繁體中文](https://ferdinandzhong.github.io/unstructured-semantic-workspace/zh-TW/)), built from `mkdocs.yml` and `docs/` (see [Documentation](#documentation)).
 Architecture walkthrough: <https://ai-data-architecture.pages.dev/semantic-workspace/>, one interactive page with the architecture map, the two pipelines and the measured results (also in [简体中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hans.html) and [繁體中文](https://ai-data-architecture.pages.dev/semantic-workspace/index.zh-hant.html)).
 
 ## Why it matters
@@ -98,7 +98,7 @@ Each dataset has the same steps.
 Ask runs an agent loop of at most 30 steps and shows each action in a live log as it runs.
 An answer carries facts, a conclusion, at most four citations and a summary, or a refusal with its reason.
 
-A switch in the top bar changes the UI language between English and Simplified Chinese.
+A switch in the top bar changes the UI language between English, Simplified Chinese and Traditional Chinese (Taiwan).
 The server keeps English. Identifiers, numbers and masked values are never translated.
 
 ## Run with Docker

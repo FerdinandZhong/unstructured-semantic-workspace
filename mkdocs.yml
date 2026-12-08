@@ -50,8 +50,10 @@ plugins:
       lang:
         - en
         - zh
-  # One site, two languages. A page is `name.md` (English) or `name.zh.md` (Chinese).
-  # The language button in the header switches the same page; Chinese is served under /zh/.
+  # One site, three languages. A page is `name.md` (English), `name.zh.md` (Simplified Chinese) or `name.zh-TW.md`
+  # (Traditional Chinese as written in Taiwan; the file suffix equals the locale). The language button in the header
+  # switches the same page; Simplified Chinese is served under /zh/ and Traditional Chinese under /zh-TW/.
+  # Search: lunr has no zh-TW language; `zh` above covers Chinese word segmentation for both Chinese sites.
   - i18n:
       docs_structure: suffix
       fallback_to_default: true
@@ -84,6 +86,30 @@ plugins:
             Results: 结果
             Evaluation: 评估
             Data: 数据
+            Deploy: 部署
+            Deployment: 部署
+        - locale: zh-TW
+          name: 繁體中文
+          build: true
+          site_name: 語意工作區
+          site_description: 將非結構化文件、表單與通話錄音對應到給定的語意層。
+          nav_translations:
+            Home: 首頁
+            Design: 設計
+            Concepts: 概念
+            Architecture: 架構
+            Ingestion: 擷取
+            "Pipeline A: evidence links": "管線 A：證據連結"
+            "Pipeline B: concept catalog": "管線 B：概念目錄"
+            Review and release: 審核與發布
+            Use: 使用
+            Ask: 提問
+            Table rows: 資料表列
+            Access and masking: 存取與遮罩
+            Localization: 在地化
+            Results: 結果
+            Evaluation: 評估
+            Data: 資料
             Deploy: 部署
             Deployment: 部署
 

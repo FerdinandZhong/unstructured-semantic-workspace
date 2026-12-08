@@ -24,13 +24,13 @@ def run(width):
         switch = page.locator("[data-lang-switch]")
         expect(switch.get_by_role("button", name="English")).to_have_attribute("aria-pressed", "true")
 
-        switch.get_by_role("button", name="中文").click()
+        switch.get_by_role("button", name="简体中文", exact=True).click()
         expect(crumb).to_have_text("数据源")
         assert page.evaluate("document.documentElement.lang") == "zh-CN"
         page.reload()
         expect(crumb).to_have_text("数据源")
         assert page.evaluate("document.documentElement.lang") == "zh-CN"
-        expect(page.locator("[data-lang-switch]").get_by_role("button", name="中文")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("[data-lang-switch]").get_by_role("button", name="简体中文", exact=True)).to_have_attribute("aria-pressed", "true")
 
         # ZH-T6: fallbacks, and the code-keyed lookup of server text
         out = page.evaluate("""() => [t('no such key'), t('Rows: {n}', {n: V2I18n.number(12000)}),

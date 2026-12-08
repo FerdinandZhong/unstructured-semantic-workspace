@@ -1,10 +1,12 @@
 """The UI language of one request (plan 2026-11-23-v2-zh-amp, decisions D3 and D4, steps Z6 and Z7).
 
-The browser sends `X-V2-Lang: zh-CN` when the person chose Chinese. `WorkspaceRequest.do_POST` reads it, once per
+The browser sends `X-V2-Lang: zh-CN` (Simplified) or `zh-TW` (Traditional, Taiwan) when the person chose Chinese. `WorkspaceRequest.do_POST` reads it, once per
 request, and nothing else reads the header. Any other value, or none, is English, and on the English path this module
 changes nothing: `chinese()` returns the prompt object itself and `english()` returns None without a model call.
 
-  chinese(prompt, what)   the prompt plus one line that asks for `what` in Simplified Chinese (Chinese path only)
+  chinese_ui()            True on the Chinese path, in either script (the check every Chinese branch uses)
+  chinese(prompt, what)   the prompt plus one line that asks for `what` in Simplified (zh-CN) or Taiwan Traditional
+                          (zh-TW) Chinese (Chinese path only)
   magnitude(text)         True when a figure is written with 万, 亿, 萬 or 億 (a converted number; the guard drops it)
   english(chat, text)     a Chinese question rewritten to English by one model call and checked by code, or None
                           when no rewrite applies. A failed call or a rewrite that fails a check raises NotUnderstood.
@@ -20,6 +22,7 @@ from contextvars import ContextVar
 
 HEADER = "X-V2-Lang"
 ZH = "zh-CN"
+ZH_TW = "zh-TW"
 NOT_UNDERSTOOD = "question not understood"
 REFUSAL = ("The question is in Chinese and could not be rewritten in English reliably, so no answer is given. "
            "Ask it again, or ask it in English.")
@@ -43,7 +46,8 @@ class NotUnderstood(ValueError):
 
 
 def of(value):
-    return ZH if (value or "").strip() == ZH else "en"
+    value = (value or "").strip()
+    return value if value in (ZH, ZH_TW) else "en"
 
 
 def use(value):
@@ -59,12 +63,20 @@ def current():
     return _LANG.get()
 
 
+def chinese_ui():
+    """True on the Chinese path, whichever script the person chose."""
+    return current() in (ZH, ZH_TW)
+
+
 def chinese(prompt, what):
-    if current() != ZH:
+    if not chinese_ui():
         return prompt
-    return (prompt + f"\nWrite {what} in Simplified Chinese. Copy identifiers, file names, table and column names, "
+    script = "Traditional Chinese as written in Taiwan" if current() == ZH_TW else "Simplified Chinese"
+    tail = ("do not write 萬, 億, 万 or 亿. Use Taiwan vocabulary (for example 資料, 檔案, 預設) and 「」 quotes."
+            if current() == ZH_TW else "do not write 万 or 亿.")
+    return (prompt + f"\nWrite {what} in {script}. Copy identifiers, file names, table and column names, "
             "numbers, units and dates exactly as written in the input. Use Arabic digits. Do not convert units and "
-            "do not write 万 or 亿.")
+            + tail)
 
 
 def magnitude(text):
@@ -111,7 +123,7 @@ def _kept(text, out, limit, tokens=_TOKEN):
 
 
 def is_chinese(text):
-    return current() == ZH and bool(_CJK.search(text or ""))
+    return chinese_ui() and bool(_CJK.search(text or ""))
 
 
 def follows(text, history):
@@ -196,7 +208,7 @@ def standalone(chat, text, history):
 
 def english(chat, text):
     """The English form of a Chinese question, or None (English mode, or no CJK character in the text)."""
-    if current() != ZH or not _CJK.search(text or ""):
+    if not chinese_ui() or not _CJK.search(text or ""):
         return None
     if chat is None:
         raise NotUnderstood(REFUSAL)

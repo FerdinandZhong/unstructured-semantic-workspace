@@ -1,6 +1,6 @@
 # 本地化
 
-工作区 UI 显示英文或简体中文。
+工作区 UI 显示英文、简体中文或台湾用法的繁体中文。
 英文是默认值。
 顶部栏的开关会保存选择并重新加载页面。
 服务器保持它的英文文本。浏览器翻译它显示的内容。
@@ -20,7 +20,7 @@ flowchart LR
 ```
 
 `i18n.js` 在任何页面脚本之前加载。
-它从 `localStorage['v2.lang']` 读取选择。取值是 `en` 和 `zh-CN`。
+它从 `localStorage['v2.lang']` 读取选择。取值是 `en`、`zh-CN` 和 `zh-TW`。
 它设置文档的 `lang` 属性。
 词典文件在它之后注册，每个文件一个区域。
 
@@ -87,6 +87,8 @@ React 页面从 `app/src/lib.js` 导入 `t` 和 `serverText`。
 | `i18n/zh-CN.pipeline.js` | React 页面 |
 
 每个文件包含一次调用：`window.V2I18n?.register('zh-CN', { ... })`。
+`zh-TW` 文件（`i18n/zh-TW.server.js`、`zh-TW.shell.js`、`zh-TW.pipeline.js`）以繁体中文保存同一组键。
+新键要同时加入两个中文词典。
 该对象是严格的 JSON。
 每个文件一个区域，意味着并行工作从不编辑同一个共享文件。
 
@@ -101,6 +103,7 @@ React 页面从 `app/src/lib.js` 导入 `t` 和 `serverText`。
 ## 词汇表
 
 词汇表位于 `zh-CN.server.js` 的开头。每个文件都使用其中的术语。
+繁体中文的词汇表位于 `zh-TW.server.js` 的开头。
 
 | 英文 | 中文 |
 | --- | --- |

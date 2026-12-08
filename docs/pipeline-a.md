@@ -188,6 +188,10 @@ The given semantic model and ontology are never changed.
 
 Every added link passes the same code checks as any other link.
 
+### `V2_OFFER_REACH`
+
+With `V2_FOUNDATION` on, `1` makes the definitions offered for a document include those of every entity the document's entity holds. It is off by default. A first measurement on two development sets showed no gain, so it stays off.
+
 ## Results in brief
 
 On the held-out gold set A2 (82 anchors, run once), the model decision step reached precision 0.70.

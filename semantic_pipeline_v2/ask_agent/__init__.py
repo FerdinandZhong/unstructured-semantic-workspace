@@ -66,6 +66,8 @@ def _ended(out):
 def _amended(a):
     """One line that states the earlier value and the value in force, in the page language."""
     from .. import ui_lang
+    if ui_lang.current() == ui_lang.ZH_TW:
+        return f"{a['source']} 將 {a['earlier']} 變更為 {a['in_force']}：現行有效的是 {a['in_force']}，{a['earlier']} 是變更前的值。"
     if ui_lang.current() == ui_lang.ZH:
         return f"{a['source']} 将 {a['earlier']} 变更为 {a['in_force']}：现行有效的是 {a['in_force']}，{a['earlier']} 是变更前的值。"
     return f"{a['source']} changes {a['earlier']} to {a['in_force']}: {a['in_force']} is in force; {a['earlier']} is the earlier value."
@@ -82,12 +84,13 @@ def _reply(out, text, dataset, considered=()):
                 **({"groups": out["groups"]} if out.get("groups") else {}), **({"assumed": out["assumed"]} if out["assumed"] else {}),
                 "notes": [f"Not found in the readable sources: {n}" for n in out.get("not_found") or ()]}
     if out["kind"] == "write":      # the write itself is the router's and the writer's: a click sends the request to the preview
-        from .. import ui_lang
-        zh = ui_lang.current() == ui_lang.ZH
-        said = ("这是写入数据的请求。请先预览写入；确认之前不会写入任何内容。" if zh else
-                "This asks to write data. Preview the write first; nothing is written before you confirm.")
+        from . import loop
+        said, label = loop._say("This asks to write data. Preview the write first; nothing is written before you confirm.",
+                                "这是写入数据的请求。请先预览写入；确认之前不会写入任何内容。",
+                                "這是寫入資料的請求。請先預覽寫入；確認之前不會寫入任何內容。"), \
+            loop._say("Preview the write", "预览写入", "預覽寫入")
         return {**base, "status": "clarify", "reason": said, "summary": said, "hintKind": "choice",
-                "hints": [{"label": "预览写入" if zh else "Preview the write", "text": out["request"]}]}
+                "hints": [{"label": label, "text": out["request"]}]}
     if out["kind"] == "clarify":
         hints = [{"label": c["label"], "text": c["reply"], **({"definition": c["definition"]} if c.get("definition") else {})}
                  for c in out["choices"]]

@@ -61,7 +61,7 @@ Start with the Phoenix collector beside the workspace:
 
 Set `PHOENIX_COLLECTOR_ENDPOINT=http://phoenix:6006` and `V2_TRACE_UI_URL=http://127.0.0.1:6006` in `deploy/docker/.env` first. Open Phoenix at http://127.0.0.1:6006/.
 Spans sent while Phoenix is down are lost. Clear `PHOENIX_COLLECTOR_ENDPOINT` when you start without the profile.
-Phoenix has no login. It is published on 127.0.0.1 only. Do not change that while it holds question text.
+The trace profile starts Phoenix with its login turned off. It is published on 127.0.0.1 only. Do not change that while it holds question text. For a Phoenix with its login on, set `PHOENIX_API_KEY`.
 Remove Phoenix and its traces:
 
     docker compose -f deploy/docker/compose.yaml --profile trace down -v
