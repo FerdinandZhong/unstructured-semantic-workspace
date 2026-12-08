@@ -169,6 +169,12 @@
             </a>
           </li>
         
+          <li class="md-select__item">
+            <a href="../zh-TW/localization/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
       </ul>
     </div>
   </div>
@@ -1162,7 +1168,7 @@
 
 
 <h1 id="localization">Localization<a class="headerlink" href="#localization" title="Permanent link">&para;</a></h1>
-<p>The workspace UI shows English or Simplified Chinese.
+<p>The workspace UI shows English, Simplified Chinese or Traditional Chinese as written in Taiwan.
 English is the default.
 A switch in the top bar stores the choice and reloads the page.
 The server keeps its English text. The browser translates what it shows.</p>
@@ -1177,7 +1183,7 @@ The server keeps its English text. The browser translates what it shows.</p>
   D3 --&gt; P
   S[Server replies&lt;br/&gt;English codes and sentences] --&gt; P</code></pre>
 <p><code>i18n.js</code> loads before any page script.
-It reads the choice from <code>localStorage['v2.lang']</code>. The values are <code>en</code> and <code>zh-CN</code>.
+It reads the choice from <code>localStorage['v2.lang']</code>. The values are <code>en</code>, <code>zh-CN</code> and <code>zh-TW</code>.
 It sets the <code>lang</code> attribute of the document.
 The dictionary files register after it, one area per file.</p>
 <p>If storage is blocked, the page uses English, and a new choice lasts for that page only.</p>
@@ -1271,6 +1277,8 @@ Attribute text is translated the same way and then escaped.</p>
 </tbody>
 </table>
 <p>Each file holds one call: <code>window.V2I18n?.register('zh-CN', { ... })</code>.
+The <code>zh-TW</code> files (<code>i18n/zh-TW.server.js</code>, <code>zh-TW.shell.js</code>, <code>zh-TW.pipeline.js</code>) hold the same keys in Traditional Chinese.
+A new key goes into both Chinese dictionaries.
 The object is strict JSON.
 One area per file means parallel work never edits one shared file.</p>
 <p>A new dictionary file must be added in two places:</p>
@@ -1281,7 +1289,8 @@ One area per file means parallel work never edits one shared file.</p>
 <p>A server started before a file joined <code>ASSETS</code> returns 404 for it.
 That page keeps English. <code>workspace.js</code> defines an English fallback when <code>i18n.js</code> is missing.</p>
 <h2 id="glossary">Glossary<a class="headerlink" href="#glossary" title="Permanent link">&para;</a></h2>
-<p>The glossary heads <code>zh-CN.server.js</code>. Every file uses its terms.</p>
+<p>The glossary heads <code>zh-CN.server.js</code>. Every file uses its terms.
+The Traditional Chinese glossary heads <code>zh-TW.server.js</code>.</p>
 <table>
 <thead>
 <tr>

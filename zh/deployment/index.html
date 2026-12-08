@@ -167,6 +167,12 @@
             </a>
           </li>
         
+          <li class="md-select__item">
+            <a href="../../zh-TW/deployment/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
       </ul>
     </div>
   </div>
@@ -1643,6 +1649,11 @@ AMP 创建两个作业和一个应用。
 <td>Phoenix 收集器的地址。追踪也会发送到那里</td>
 </tr>
 <tr>
+<td><code>PHOENIX_API_KEY</code></td>
+<td>未设置</td>
+<td>登录已开启时，Phoenix 收集器的密钥。绝不打印</td>
+</tr>
+<tr>
 <td><code>V2_TRACE_CONTENT</code></td>
 <td>未设置</td>
 <td><code>full</code> 记录问题、段落和回答的文本。默认只记录标识符、计数、模型名和耗时</td>
@@ -1659,6 +1670,7 @@ AMP 创建两个作业和一个应用。
 </tr>
 </tbody>
 </table>
+<p>Phoenix 收集器默认开启登录；没有密钥时它会拒绝追踪，追踪页会显示收集器拒绝接收追踪。</p>
 <p>追踪需要软件包的 <code>trace</code> 附加依赖（锁文件已包含）。
 追踪中从不包含机密、异常消息或堆栈。
 违反安全规则时，回答会被一条提示替换。超出范围规则只做标记：回答照常返回，状态为 <code>flagged</code>。

@@ -169,6 +169,12 @@
             </a>
           </li>
         
+          <li class="md-select__item">
+            <a href="../../zh-TW/localization/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
       </ul>
     </div>
   </div>
@@ -1162,7 +1168,7 @@
 
 
 <h1 id="_1">本地化<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h1>
-<p>工作区 UI 显示英文或简体中文。
+<p>工作区 UI 显示英文、简体中文或台湾用法的繁体中文。
 英文是默认值。
 顶部栏的开关会保存选择并重新加载页面。
 服务器保持它的英文文本。浏览器翻译它显示的内容。</p>
@@ -1177,7 +1183,7 @@
   D3 --&gt; P
   S[服务器答复&lt;br/&gt;英文代码和句子] --&gt; P</code></pre>
 <p><code>i18n.js</code> 在任何页面脚本之前加载。
-它从 <code>localStorage['v2.lang']</code> 读取选择。取值是 <code>en</code> 和 <code>zh-CN</code>。
+它从 <code>localStorage['v2.lang']</code> 读取选择。取值是 <code>en</code>、<code>zh-CN</code> 和 <code>zh-TW</code>。
 它设置文档的 <code>lang</code> 属性。
 词典文件在它之后注册，每个文件一个区域。</p>
 <p>如果存储被阻止，页面使用英文，新的选择只对当前页面有效。</p>
@@ -1271,6 +1277,8 @@
 </tbody>
 </table>
 <p>每个文件包含一次调用：<code>window.V2I18n?.register('zh-CN', { ... })</code>。
+<code>zh-TW</code> 文件（<code>i18n/zh-TW.server.js</code>、<code>zh-TW.shell.js</code>、<code>zh-TW.pipeline.js</code>）以繁体中文保存同一组键。
+新键要同时加入两个中文词典。
 该对象是严格的 JSON。
 每个文件一个区域，意味着并行工作从不编辑同一个共享文件。</p>
 <p>新的词典文件必须在两处添加：</p>
@@ -1281,7 +1289,8 @@
 <p>在某个文件加入 <code>ASSETS</code> 之前启动的服务器，对它返回 404。
 该页面保持英文。当 <code>i18n.js</code> 缺失时，<code>workspace.js</code> 定义一个英文回退。</p>
 <h2 id="_8">词汇表<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h2>
-<p>词汇表位于 <code>zh-CN.server.js</code> 的开头。每个文件都使用其中的术语。</p>
+<p>词汇表位于 <code>zh-CN.server.js</code> 的开头。每个文件都使用其中的术语。
+繁体中文的词汇表位于 <code>zh-TW.server.js</code> 的开头。</p>
 <table>
 <thead>
 <tr>

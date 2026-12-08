@@ -167,6 +167,12 @@
             </a>
           </li>
         
+          <li class="md-select__item">
+            <a href="../zh-TW/deployment/" hreflang="zh-TW" class="md-select__link">
+              繁體中文
+            </a>
+          </li>
+        
       </ul>
     </div>
   </div>
@@ -1643,6 +1649,11 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td>Address of a Phoenix collector. Traces are also sent there</td>
 </tr>
 <tr>
+<td><code>PHOENIX_API_KEY</code></td>
+<td>unset</td>
+<td>Key of the Phoenix collector when its login is on. Never printed</td>
+</tr>
+<tr>
 <td><code>V2_TRACE_CONTENT</code></td>
 <td>unset</td>
 <td><code>full</code> records the text of questions, passages and replies. The default records ids, counts, model names and durations only</td>
@@ -1659,6 +1670,7 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 </tr>
 </tbody>
 </table>
+<p>A Phoenix collector has its login on by default; without a key it refuses traces, and the Tracing page then shows that the collector refuses traces.</p>
 <p>Tracing needs the <code>trace</code> extra of the package (the lock file includes it).
 A trace never holds a secret, an exception message or a stack trace.
 A violated guardrail replaces the answer with a notice. The out-of-scope card only flags the question: the answer is returned and marked <code>flagged</code>.
