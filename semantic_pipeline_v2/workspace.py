@@ -521,7 +521,8 @@ def review_database(state_directory, pg_bin):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as error:
             raise ValueError("The dedicated review state is already in use") from error
-        with PilotPostgres.start(pg_bin, data_directory=state.root / "pgdata") as database:
+        with PilotPostgres.start(pg_bin, data_directory=state.root / "pgdata",
+                                 recover_stale=True) as database:
             database.sql("""
                 CREATE TABLE IF NOT EXISTS review_receipts (
                     mapping_id text NOT NULL, evidence_revision text NOT NULL, receipt jsonb NOT NULL,

@@ -150,3 +150,52 @@ def test_real_site_builds_in_three_languages(tmp_path):
     assert done.returncode == 0, done.stderr[-800:]
     for rel in ("index.html", "zh/index.html", "zh-TW/index.html"):
         assert (tmp_path / "site" / rel).is_file(), rel
+
+
+def _get(port, path="/"):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    conn.request("GET", path)
+    resp = conn.getresponse()
+    return resp.status, resp.read()
+
+
+def test_the_port_answers_before_the_build_finishes(tmp_path):
+    """Lab finding, 8 December 2026: the first install and build took longer than the workbench's start window and the
+    application was marked "endpoint unreachable". The port must answer at once with a building page."""
+    site, release, seen = tmp_path / "site", threading.Event(), {}
+
+    def build(target):
+        seen["during"] = _get(server.server_address[1])
+        release.wait(5)
+        (target / "index.html").write_text("built docs")
+        return 0
+
+    server = start_docs.serve_and_build(site, 0, build=build, background=True)
+    try:
+        port = server.server_address[1]
+        for _ in range(50):
+            if "during" in seen:
+                break
+            threading.Event().wait(0.05)
+        status, body = seen["during"]
+        assert status == 200 and b"being built" in body
+        release.set()
+        for _ in range(100):
+            if _get(port)[1] == b"built docs":
+                break
+            threading.Event().wait(0.05)
+        assert _get(port) == (200, b"built docs")
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_a_failed_build_keeps_the_port_and_says_so(tmp_path, capsys):
+    server = start_docs.serve_and_build(tmp_path / "site", 0, build=lambda target: 1, background=False)
+    try:
+        status, body = _get(server.server_address[1])
+        assert status == 200 and b"could not be built" in body
+        assert "ERROR" in capsys.readouterr().err
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -55,9 +56,36 @@ class PilotPostgres:
             *variables, sql=script,
         ).strip()
 
+    @staticmethod
+    def _server_alive(pid_file: Path, data: Path) -> bool | None:
+        """True only for a live postmaster of this data directory (never signal anything else); False for a stale
+        file; None when a live process cannot be classified (no `ps`): the caller then refuses to touch the file."""
+        try:
+            pid = abs(int(pid_file.read_text().splitlines()[0]))
+        except (OSError, ValueError, IndexError):
+            return False
+        if pid == 0:
+            return False
+        try:
+            command = subprocess.run(["ps", "-ww", "-p", str(pid), "-o", "command="], capture_output=True, text=True,
+                                     timeout=10).stdout.split()
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return False
+            except OSError:
+                return None
+            return None
+        # The postmaster's own command line: <bin>/postgres ... -D <data> ... (exact program name and argument).
+        if not command or Path(command[0]).name != "postgres" or "-D" not in command[:-1]:
+            return False
+        return command[command.index("-D") + 1] in (str(data), str(data.resolve()))
+
     @classmethod
     @contextmanager
-    def start(cls, binary_directory: Path | None = None, *, data_directory: Path | None = None):
+    def start(cls, binary_directory: Path | None = None, *, data_directory: Path | None = None,
+              recover_stale: bool = False):
         if binary_directory:
             binary_directory = binary_directory.resolve()
         # Short path for PostgreSQL's Unix socket pathname limit.
@@ -75,7 +103,19 @@ class PilotPostgres:
                 )
                 if data_directory is not None:
                     marker.touch()
-            if (data / "postmaster.pid").exists():
+            pid_file = data / "postmaster.pid"
+            if pid_file.exists() and recover_stale:
+                # Only for a caller that holds the exclusive state lock: no other process uses this directory.
+                alive = cls._server_alive(pid_file, data)
+                if alive is None:
+                    raise PilotDatabaseError("PostgreSQL data directory has a server PID that cannot be checked (no ps)")
+                if alive:
+                    cluster._run("pg_ctl", "-D", str(data), "-w", "-t", "40", "-m", "fast", "stop")
+                elif pid_file.exists():
+                    pid_file.unlink()
+                    print("Removed a stale PostgreSQL process file (the last run did not stop cleanly).",
+                          file=sys.stderr)
+            if pid_file.exists():
                 raise PilotDatabaseError("PostgreSQL data directory already has a server PID")
             try:
                 cluster._run(
