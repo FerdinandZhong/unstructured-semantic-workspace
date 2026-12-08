@@ -16,7 +16,7 @@ spec.loader.exec_module(launch)
 def test_injected_python_paths_are_removed_and_extras_added():
     env = launch.clean_env({"PATH": "/bin", "PYTHONPATH": "/x", "PYTHONHOME": "/y", "PYTHONUSERBASE": "/z"},
                            V2_PG_BIN=Path("/pg/bin"), SKIPPED=None)
-    assert env == {"PATH": "/bin", "V2_PG_BIN": "/pg/bin"}
+    assert env == {"PATH": "/bin", "V2_PG_BIN": "/pg/bin", "PIP_USER": "0"}
 
 
 def test_port_comes_from_cdsw_app_port():
@@ -147,8 +147,11 @@ def test_empty_environment_value_falls_back_to_the_profile():
     assert env["V2_ASK_AGENT"] == "1" and env["V2_ONTOLOGY"] == "0"
 
 
-def test_clean_env_drops_the_runtime_pip_user_default():
-    """Lab finding, 8 December 2026: the Cloudera AI runtime sets PIP_USER=1; with it, pip in the venv (and
-    `python -I -m pip`) stops with "Can not perform a '--user' install" and the setup job fails."""
-    env = launch.clean_env({"PATH": "/bin", "PIP_USER": "1", "PIP_INDEX_URL": "https://mirror.example/simple"})
-    assert "PIP_USER" not in env and env["PIP_INDEX_URL"] == "https://mirror.example/simple"
+def test_clean_env_turns_the_runtime_pip_user_default_off():
+    """Lab finding, 8 December 2026: the Cloudera AI runtime makes pip install "for the user" (a pip configuration
+    file; a PIP_USER variable does the same). In the venv, and under `python -I`, pip then stops with "Can not perform
+    a '--user' install" and the setup job fails. Removing the variable is not enough: only PIP_USER=0 overrides a file
+    (reproduced locally with PIP_CONFIG_FILE)."""
+    for given in ({}, {"PIP_USER": "1"}, {"PIP_USER": "true"}):
+        env = launch.clean_env({"PATH": "/bin", "PIP_INDEX_URL": "https://mirror.example/simple", **given})
+        assert env["PIP_USER"] == "0" and env["PIP_INDEX_URL"] == "https://mirror.example/simple"

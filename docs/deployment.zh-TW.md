@@ -39,7 +39,7 @@ flowchart LR
 - 關閉 **Enable Spark**。工作區不使用 Spark；當 Spark 附加元件無法使用時，第一個步驟會失敗。
 - `MISTRAL_API_KEY` 不能留空，啟動頁面會拒絕空值。
 
-設定指令碼會為自己的指令移除執行階段預設的 `PIP_USER`，因為 pip 無法在 venv 中進行「使用者層級」安裝。
+設定指令碼會為自己的指令關閉執行階段預設的 pip「使用者層級安裝」（`PIP_USER=0`），因為 pip 無法在 venv 中進行「使用者層級」安裝。
 
 `setup_environment` 不呼叫任何模型提供者。重新執行是安全的。執行 `git pull` 之後，請重新執行它。
 `prepare_demo` 可以接續執行。它大約需要 15 分鐘。

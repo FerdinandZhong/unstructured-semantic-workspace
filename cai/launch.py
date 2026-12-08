@@ -45,9 +45,11 @@ print({key: len(load_workspace(key)["sources"]) for key in DATASETS})
 
 
 def clean_env(environ, **extra):
-    """The child environment: injected Python paths removed so the venv's packages cannot be shadowed, and the runtime's
-    PIP_USER default removed (pip cannot install "for the user" into a venv or under `python -I`)."""
-    env = {k: v for k, v in environ.items() if k not in {"PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE", "PIP_USER"}}
+    """The child environment: injected Python paths removed so the venv's packages cannot be shadowed, and pip's
+    "install for the user" default turned off. A Cloudera AI runtime sets that default in a pip configuration file;
+    pip cannot install for the user into a venv or under `python -I`, and only PIP_USER=0 overrides the file."""
+    env = {k: v for k, v in environ.items() if k not in {"PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"}}
+    env["PIP_USER"] = "0"
     env.update({k: str(v) for k, v in extra.items() if v is not None})
     return env
 

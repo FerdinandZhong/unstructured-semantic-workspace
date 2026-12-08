@@ -39,7 +39,7 @@ On the launch page:
 - Switch **Enable Spark** off. The workspace does not use Spark, and the first step fails when the Spark add-on is not available.
 - `MISTRAL_API_KEY` cannot be empty; the launch page refuses it.
 
-The setup removes the runtime's `PIP_USER` default for its own commands, because pip cannot install "for the user" into the venv.
+The setup turns the runtime's "install for the user" default of pip off (`PIP_USER=0`) for its own commands, because pip cannot install "for the user" into the venv.
 
 `setup_environment` calls no provider. It is safe to rerun. Rerun it after a `git pull`.
 `prepare_demo` is resumable. It takes about 15 minutes.
