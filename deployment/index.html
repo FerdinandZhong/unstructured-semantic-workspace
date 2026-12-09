@@ -1691,7 +1691,7 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <tr>
 <td><code>V2_GUARD_CARDS_OFF</code></td>
 <td>unset</td>
-<td>Comma list of guard card ids to switch off, for example <code>off_topic,personal_data</code>. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows <code>inactive</code>. <code>secret_leak</code> here removes only the model card: the code check for a configured secret in the answer stays on</td>
+<td>The default: comma list of guard card ids to switch off. An admin can switch each card on or off on the Guardrails admin page; that stored choice wins over this setting for the card. For example <code>off_topic,personal_data</code>. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows <code>inactive</code>. <code>secret_leak</code> here removes only the model card: the code check for a configured secret in the answer stays on</td>
 </tr>
 </tbody>
 </table>

@@ -1686,7 +1686,7 @@ AMP 创建两个作业和两个应用。
 <tr>
 <td><code>V2_GUARD_CARDS_OFF</code></td>
 <td>未设置</td>
-<td>要关闭的规则卡编号，以逗号分隔，例如 <code>off_topic,personal_data</code>。关闭的规则卡不会发给检查模型，也不会被报告。未知编号会被忽略，并显示在“安全规则”页。某一阶段的规则卡全部关闭时，该阶段不调用检查模型，状态为 <code>inactive</code>。填入 <code>secret_leak</code> 只移除模型规则卡：对回答中已配置密钥的代码检查仍然有效</td>
+<td>默认值：要关闭的规则卡编号，以逗号分隔。管理员可在“安全规则”管理页逐张开启或关闭规则卡，该保存的选择优先于此设置。列表，例如 <code>off_topic,personal_data</code>。关闭的规则卡不会发给检查模型，也不会被报告。未知编号会被忽略，并显示在“安全规则”页。某一阶段的规则卡全部关闭时，该阶段不调用检查模型，状态为 <code>inactive</code>。填入 <code>secret_leak</code> 只移除模型规则卡：对回答中已配置密钥的代码检查仍然有效</td>
 </tr>
 </tbody>
 </table>
