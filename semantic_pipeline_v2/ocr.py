@@ -228,6 +228,15 @@ class MistralOcr:
         return extracted
 
 
+XFA_CHOICES_MAX = 20000
+
+
+def _choices_ok(c):
+    return (isinstance(c, dict) and all(isinstance(k, str) and isinstance(v, dict) for k, v in c.items())
+            and sum(len(v) for v in c.values()) <= XFA_CHOICES_MAX
+            and all(isinstance(a, str) and isinstance(b, str) for v in c.values() for a, b in v.items()))
+
+
 def validated_pages(result, requested):
     invalid = OcrError(502, "Mistral returned invalid OCR page data.")
     if (not isinstance(result, dict) or not isinstance(result.get("model"), str)
@@ -242,8 +251,12 @@ def validated_pages(result, requested):
             raise invalid
         indices.add(page["index"])
         entry = {key: page[key] for key in ("index", "markdown")}
-        for key in ("images", "tables", "header", "footer"):
+        for key in ("images", "tables", "header", "footer", "xfa_choices"):
             if key not in page:
+                continue
+            if key == "xfa_choices":      # {field: {saved: shown}}: a malformed key is dropped, the page stays
+                if _choices_ok(page[key]):
+                    entry[key] = page[key]
                 continue
             expected = list if key in ("images", "tables") else str
             if page[key] is not None and not isinstance(page[key], expected):

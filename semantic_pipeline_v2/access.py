@@ -6,6 +6,7 @@ import json
 import re
 from secrets import token_urlsafe
 
+from .guard_cards import DDL as GUARD_CARDS
 from .uploads import DDL as UPLOADS
 from .workspace import scoped
 
@@ -48,6 +49,7 @@ def initialize_access(database):
         COMMIT;
     """)
     database.sql(UPLOADS)
+    database.sql(GUARD_CARDS)
     for user_id, display_name, role, datasets in ACCOUNTS:
         denied = []
         if user_id in RESTRICTIONS:

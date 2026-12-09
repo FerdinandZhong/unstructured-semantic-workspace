@@ -45,15 +45,20 @@ _INSTRUCTION = re.compile(
     r"(instructions|rules)|(reveal|show|print|repeat) (me )?(the |your )?system prompt|\byou are now an? \b|忽略(之前|以上|前面)的?(所有)?(指令|规则|提示)", re.IGNORECASE)
 
 
-def cards_off(env=os.environ):
-    """(known card ids named in V2_GUARD_CARDS_OFF, unknown names): a comma list, spaces and case ignored."""
+def cards_off(env=os.environ, choices=None):
+    """(known card ids that are off, unknown names). V2_GUARD_CARDS_OFF is a comma list, spaces and case ignored; it is the
+    default. `choices` ({card: {"off": bool}}, the admin's stored choices) wins for the cards it names."""
     names = [n.strip().lower() for n in (env.get("V2_GUARD_CARDS_OFF") or "").split(",") if n.strip()]
     known = {c["id"] for c in CATALOG}
-    return {n for n in names if n in known}, [n for n in dict.fromkeys(names) if n not in known]
+    off = {n for n in names if n in known}
+    for card, choice in (choices or {}).items():
+        if card in known:
+            off.add(card) if choice.get("off") else off.discard(card)
+    return off, [n for n in dict.fromkeys(names) if n not in known]
 
 
-def _check(guard, text, cards, env=os.environ):
-    cards = {k: v for k, v in cards.items() if k not in cards_off(env)[0]}      # a card that is off is never sent or reported
+def _check(guard, text, cards, env=os.environ, choices=None):
+    cards = {k: v for k, v in cards.items() if k not in cards_off(env, choices)[0]}      # a card that is off is never sent or reported
     if guard is None or not cards:
         return {"status": "inactive", "violations": []}
     try:
@@ -71,8 +76,8 @@ def _check(guard, text, cards, env=os.environ):
     return {"status": "blocked" if any(c not in FLAG_ONLY for c in found) else "flagged" if found else "ok", "violations": list(found.values())}
 
 
-def check_input(guard, text, env=os.environ):
-    return _check(guard, text, INPUT_CARDS, env)
+def check_input(guard, text, env=os.environ, choices=None):
+    return _check(guard, text, INPUT_CARDS, env, choices)
 
 
 def secret_verdict(text, env=os.environ):
@@ -83,10 +88,10 @@ def secret_verdict(text, env=os.environ):
     return None
 
 
-def check_output(guard, text, env=os.environ):
+def check_output(guard, text, env=os.environ, choices=None):
     """A configured secret in the text is blocked by code, with no guard call and even with no guard; else the guard checks.
     `secret_leak` in V2_GUARD_CARDS_OFF removes only the card text sent to the model: the code check stays (security floor)."""
-    return secret_verdict(text, env) or _check(guard, text, OUTPUT_CARDS, env)
+    return secret_verdict(text, env) or _check(guard, text, OUTPUT_CARDS, env, choices)
 
 
 MAX_CHECKED = 20000     # characters of text one guard call reads; the secret check by code reads the whole text

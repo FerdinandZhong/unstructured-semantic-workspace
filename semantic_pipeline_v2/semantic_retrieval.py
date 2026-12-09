@@ -4,6 +4,8 @@ from collections import defaultdict
 from dataclasses import dataclass
 import re
 
+from . import xfa
+
 
 _COMMON = frozenset("a an and by can could describe do find for from how i in is of on or our please show tell that the their to use want was what when where which who will with would you".split())
 _GENERIC = frozenset("amount code date description id name number quantity rate rating status total type value".split())
@@ -112,6 +114,8 @@ class DefinitionCatalog:
 def label_query(text, kind):
     """Prefer key labels to value tokens. Keep the original assertion for its citation."""
     clean = text.strip()
+    if original := xfa.original_line(clean):   # a readable form passage (V2_XFA_PASSAGES): label from its original line
+        clean, kind = original, "xfa_fields"
     if kind == "xfa_fields" and clean.startswith("xfa:") and " = " in clean:
         path = clean.split(" = ", 1)[0].split("/")
         labels = [re.sub(r"\[\d+\]", "", part) for part in path]

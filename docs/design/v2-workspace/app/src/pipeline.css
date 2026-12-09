@@ -706,3 +706,13 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
   .ad-cards, .ad-roles { grid-template-columns: minmax(0, 1fr); }
 }
 .ad-collector { margin: 0 0 12px; color: #a3262d; font-size: 12px; }
+
+/* guard card switch (plan 2026-12-09) */
+.ad-switch { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: white; border-radius: 999px; padding: 3px 4px 3px 10px; font: inherit; font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ad-switch.on { color: var(--green); border-color: var(--green); }
+.ad-switch-knob { width: 16px; height: 16px; border-radius: 50%; background: var(--muted); }
+.ad-switch.on .ad-switch-knob { background: var(--green); }
+.ad-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ad-switch:disabled { opacity: .55; cursor: progress; }
+.ad-card p.ad-source { color: var(--muted); font-size: 11px; }
+.ad-card p.ad-error { color: #b42318; font-size: 12px; }

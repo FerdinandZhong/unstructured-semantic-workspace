@@ -1,4 +1,4 @@
-// Administration pages (plan 2026-12-07): tracing, guardrails and models. Read-only; the server's /api/admin/* routes are admin only.
+// Administration pages (plan 2026-12-07): tracing, guardrails and models. The server's /api/admin/* routes are admin only; the guard cards have a switch (plan 2026-12-09).
 import {useCallback, useEffect, useState} from 'react';
 import {t} from './lib.js';
 import {Tag, Loading, Problem} from './ui.jsx';
@@ -105,29 +105,49 @@ function Tracing({ctx}) {
 const ACTION = {block: ['red', 'Block'], flag: ['amber', 'Flag']};
 const STAGE = {input: 'Input', output: 'Output'};
 
-function Card({card}) {
+const SOURCE = {admin: 'Set by admin', setting: 'Deployment setting', default: 'Default'};
+
+// One switch per card. The server keeps the choice; the card shows the state the server returns, never a guess.
+function Card({card, busy, onToggle, failed}) {
   const [tone, action] = ACTION[card.action] || ['', card.action];
+  const on = card.state !== 'off';
+  const label = t(card.title) + ': ' + (on ? t('On') : t('Off'));
   return <article className="ad-card" data-card={card.id}>
-    <div className="ad-card-top"><h3>{t(card.title)}</h3>{card.state === 'off' ? <Tag>{t('Off')}</Tag> : card.applied && <span className="ad-applied">{t('Applied')}</span>}</div>
+    <div className="ad-card-top"><h3>{t(card.title)}</h3>
+      <button type="button" role="switch" aria-checked={on} aria-label={label} className={'ad-switch' + (on ? ' on' : '')} disabled={busy}
+        data-switch onClick={() => onToggle(card.id, !on)}><span className="ad-switch-text">{on ? t('On') : t('Off')}</span><span className="ad-switch-knob" aria-hidden="true" /></button></div>
     <p>{t(card.summary)}</p>
     <div className="ad-chips"><Tag>{t(STAGE[card.stage] || card.stage)}</Tag><Tag tone={tone}>{t(action)}</Tag></div>
+    <p className="ad-source" data-source={card.source}>{t(SOURCE[card.source] || SOURCE.default)}{card.changedAt ? ' · ' + card.changedAt.replace('T', ' ').replace('Z', ' UTC') : ''}</p>
+    {card.id === 'secret_leak' && <p className="ad-source">{t('The code check for configured secrets stays on.')}</p>}
+    {failed && <p className="ad-error" role="alert">{failed}</p>}
     <details><summary>{t('What it checks')}</summary><p>{t(card.definition)}</p></details>
   </article>;
 }
 
 function Guardrails({ctx}) {
-  const [{data: status, error}] = useAdmin(ctx, '/api/admin/status');
-  if (error) return <Problem text={error} />;
+  const [{data: loaded, error}] = useAdmin(ctx, '/api/admin/status');
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [failed, setFailed] = useState({});
+  const status = saved || loaded;
+  if (error && !status) return <Problem text={error} />;
   if (!status) return <Loading text={t('Loading…')} />;
   const {guardrails} = status;
+  const toggle = (card, on) => {
+    setBusy(card); setFailed({});
+    ctx.request('/api/admin/guard-cards', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({card, on})})
+      .then(setSaved, e => setFailed({[card]: e.message || String(e)})).finally(() => setBusy(''));
+  };
   return <div className="pf-page ad-page" data-admin="guardrails">
+    {guardrails.choicesUnavailable && <p className="ad-banner" role="status" data-choices-unavailable>{t('Saved admin choices could not be read. The deployment setting applies until the store is back.')}</p>}
     {guardrails.active
       ? <section className="panel ad-panel"><Head title={t('Guard model')} text={t('One model reads each question and each reply against the cards below.')}>
           <div className="ad-tools"><code className="ad-code">{guardrails.model}</code><Tag tone="green">{t('Active')}</Tag></div></Head></section>
       : <p className="ad-banner" role="status">{t('Guardrails are inactive. The server sets V2_GUARD_MODEL to turn them on.')}</p>}
     {['input', 'output'].map(stage => <section className="panel ad-panel" key={stage} data-stage={stage}>
       <Head title={t(STAGE[stage])} text={stage === 'input' ? t('Checked before the answer runs.') : t('Checked before the answer is sent.')} />
-      <div className="panel-body ad-cards">{guardrails.cards.filter(c => c.stage === stage).map(c => <Card key={c.id} card={c} />)}</div>
+      <div className="panel-body ad-cards">{guardrails.cards.filter(c => c.stage === stage).map(c => <Card key={c.id} card={c} busy={busy !== ''} failed={failed[c.id]} onToggle={toggle} />)}</div>
     </section>)}
     {guardrails.unknown_cards?.length > 0 && <p className="ad-banner" role="status" data-unknown-cards>{t('Unknown card ids in V2_GUARD_CARDS_OFF: {ids}', {ids: guardrails.unknown_cards.join(', ')})}</p>}
     <p className="pf-muted">{t('If the guard fails, the answer is returned and marked not checked.')}</p>

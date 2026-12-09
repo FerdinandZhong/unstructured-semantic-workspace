@@ -123,6 +123,7 @@ window.V2I18n?.register('zh-TW', {
   "These documents have different labelled fields, so they do not share one table. Write them separately.": "這些文件的帶標籤欄位不同，不能共用一個資料表。請分別寫入。",
   "Table {schema}.{name} already exists with other columns: {columns}. Name another table.": "資料表 {schema}.{name} 已存在且欄不同：{columns}。請另取一個資料表名。",
   "The table is proposed from the document's own fields, not from a declared model table.": "此資料表根據文件自身的欄位提議，而非來自語意模型中宣告的資料表。",
+  "The table is not complete: it holds the first value of each label, and the repeated group {group} of the form is not written in full ({n} fields).": "此資料表不完整：每個標籤只保留第一個值，表單中重複的群組 {group} 未完整寫入（{n} 個欄位）。",
   "No declared model table matches this document.": "語意模型中沒有與此文件符合的宣告資料表。",
   "Their labelled fields are the same, so their rows go to the same new table.": "它們的帶標籤欄位相同，因此其列寫入同一個新資料表。",
   "Writing a table requires an admin account": "寫入資料表需要管理員帳號",

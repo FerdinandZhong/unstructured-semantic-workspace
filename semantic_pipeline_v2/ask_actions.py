@@ -39,7 +39,7 @@ from . import ask_verify, answer_detail, ask_trace, ask_agent
 from ._pilot_postgres import PilotDatabaseError
 from .ask_router import _LAKE, _NOT_A_TABLE, _ONE_TABLE, WHY, _document, _named, clarification, route, routed
 from .ask_trace import Progress, Trace
-from . import guardrails, telemetry, ui_lang
+from . import guard_cards, guardrails, telemetry, ui_lang
 from .chunk_index import visible as chunk_visible
 from .connections import ICEBERG, LABELS, POSTGRES, Connections, run_test
 from .trino_target import LABEL as TRINO_LABEL, from_env as trino_from_env
@@ -206,6 +206,8 @@ def _slug(text):
 MIN_FIELDS = 3
 DOC_SYSTEM = [("v2_source_id", "String"), ("v2_source_revision", "String"), ("v2_row_key", "String")]
 DOC_KEYS = [n for n, _ in DOC_SYSTEM]
+NOT_COMPLETE = ("The table is not complete: it holds the first value of each label, and the repeated group {group} of the form "
+                "is not written in full ({n} fields).")      # one warning per group: the browser translates it as a pattern
 PROPOSED = "The table is proposed from the document's own fields, not from a declared model table."
 NO_DECLARED = "No declared model table matches this document."
 # ponytail: a short list of SQL reserved words a label may spell; a name in it gets "_field". Quote identifiers if more bite.
@@ -270,10 +272,10 @@ def _document_plan(ctx, workspace, source, table=None, fallback=False):
     """One wide table per label set: a row per document, typed by code from its own values. The table name is `doc_`, the
     slug of the document's title and a digest of its column names, so the same labels always land in the same table.
     ponytail: no ADD COLUMN evolution; a table that exists with other columns is refused. No schema editor yet."""
-    ids, docs = _source_ids(workspace, ctx, source), []
+    ids, docs, repeated = _source_ids(workspace, ctx, source), [], {}
     reader = getattr(ctx, "chunks", None)
     for source_id in ids:
-        title, fields = labelled_fields(reader(source_id, workspace) if reader else [])
+        title, fields = labelled_fields(reader(source_id, workspace) if reader else [], repeated)
         if len(fields) < MIN_FIELDS:
             raise _Refusal(404, "This document has fewer than three labelled fields, so no table can be proposed from it"
                            if len(ids) == 1 else f"{_title(workspace, source_id)} has fewer than three labelled fields")
@@ -321,7 +323,7 @@ def _document_plan(ctx, workspace, source, table=None, fallback=False):
     titles = [t for _, t, _ in docs]
     return {"kind": "document", "dataset": workspace["id"], "table": name, "columns": columns, "rows": rows, "keys": DOC_KEYS,
             "question": "Fields of " + ", ".join(titles), "group": group, "sourceIds": ids, "source": ",".join(ids),
-            "warnings": ([NO_DECLARED] if fallback else []) + [PROPOSED],
+            "warnings": ([NO_DECLARED] if fallback else []) + [PROPOSED] + [NOT_COMPLETE.format(group=g, n=n) for g, n in repeated.items()],
             "tables": [{"name": f"{SCHEMA}.{name}", "iceberg": name, "discovered": True, "proposed": name.removeprefix("ext_"),
                         "columns": [{"name": n, "type": t, "definition": meaning.get(n)} for n, t in columns + SYSTEM_COLUMNS[1:]],
                         "rowCount": len(rows), "sample": rows[:10]}]}
@@ -1148,6 +1150,7 @@ def _ask(req, principal, writer, store, body):
     dataset = body.get("dataset") if isinstance(body, dict) else None
     guard = getattr(req.server, "guard", None)
     zh, tw = ui_lang.current() == ui_lang.ZH, ui_lang.current() == ui_lang.ZH_TW
+    choices = guard_cards.choices(getattr(req.server, "review_store", None)) if guard is not None else {}
     unchecked = {"status": "not_checked" if guard is not None else "inactive", "violations": []}
     checks = {"input": dict(unchecked), "output": dict(unchecked)}
 
@@ -1161,7 +1164,7 @@ def _ask(req, principal, writer, store, body):
             if leak:
                 checks["output"] = leak
             elif shown:
-                checks["output"] = guardrails.check_output(guard, shown)
+                checks["output"] = guardrails.check_output(guard, shown, choices=choices)
             if checks["output"]["status"] == "blocked":     # the notice alone: no step, no other key of the reply
                 asked = {k: value[k] for k in ("question", "questionEnglish", "questionStandalone") if k in value}
                 value = {"tool": "answer", "result": guardrails.blocked_result(result, checks["output"], zh, tw), "trace": [], **asked}
@@ -1178,7 +1181,7 @@ def _ask(req, principal, writer, store, body):
         taken = (isinstance(text, str) and text.strip() and len(text) <= 2000 and isinstance(dataset, str)
                  and dataset in (principal.get("datasets") or ()))
         if taken:
-            checks["input"] = guardrails.check_input(guard, text)
+            checks["input"] = guardrails.check_input(guard, text, choices=choices)
         if checks["input"]["status"] == "blocked":
             result = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh, tw)
             req.send_json(200, sent(200, {"tool": "answer", "result": result}))
@@ -1192,13 +1195,14 @@ def guarded_answer(server, text, dataset, produce):
     only when a guard is configured or something was blocked, so an unguarded reply is unchanged."""
     guard = getattr(server, "guard", None)
     zh, tw = ui_lang.current() == ui_lang.ZH, ui_lang.current() == ui_lang.ZH_TW
-    checks = {"input": guardrails.check_input(guard, text), "output": {"status": "not_checked" if guard is not None else "inactive", "violations": []}}
+    choices = guard_cards.choices(getattr(server, "review_store", None)) if guard is not None else {}
+    checks = {"input": guardrails.check_input(guard, text, choices=choices), "output": {"status": "not_checked" if guard is not None else "inactive", "violations": []}}
     if checks["input"]["status"] == "blocked":
         reply = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh, tw)
     else:
         reply = produce()
         shown = guardrails.texts(reply)
-        checks["output"] = guardrails.secret_verdict(shown) or (guardrails.check_output(guard, shown) if shown else checks["output"])
+        checks["output"] = guardrails.secret_verdict(shown) or (guardrails.check_output(guard, shown, choices=choices) if shown else checks["output"])
         if checks["output"]["status"] == "blocked":
             asked = {k: reply[k] for k in ("question", "questionEnglish", "questionStandalone") if k in reply}
             reply = {**guardrails.blocked_result(reply, checks["output"], zh, tw), "trace": [], **asked}

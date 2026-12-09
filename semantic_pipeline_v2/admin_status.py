@@ -43,7 +43,7 @@ def _chat_models(env):
         ("guard", named("V2_GUARD_MODEL", "not set")))]
 
 
-def status(env=os.environ, guard=None):
+def status(env=os.environ, guard=None, choices=None):
     targets = [name for name, var in (("phoenix", "PHOENIX_COLLECTOR_ENDPOINT"), ("folder", "V2_TRACE_DIR"))
                if (env.get(var) or "").strip()]
     try:
@@ -60,13 +60,22 @@ def status(env=os.environ, guard=None):
               "ocr": [{"use": "ocr", "model": (env.get("MISTRAL_OCR_MODEL") or "").strip() or "default"}],
               "transcribe": [{"use": "transcription", "model": (env.get("MISTRAL_AUDIO_MODEL") or "").strip() or "default"}],
               "embed": [{"use": "embeddings", "model": embed["model"]}]}
-    off, unknown = guardrails.cards_off(env)
+    unreadable = getattr(choices, "unavailable", False)      # guard_cards.Unavailable: the stored choices could not be read
+    off, unknown = guardrails.cards_off(env, choices)
+    setting = guardrails.cards_off(env)[0]
+    choices = choices or {}
+
+    def card(c):
+        made = choices.get(c["id"])
+        return {**c, "applied": c["id"] not in off, "state": "off" if c["id"] in off else "on",
+                "source": "admin" if made else "setting" if c["id"] in setting else "default",
+                **({"changedBy": made.get("by"), "changedAt": made.get("at")} if made else {})}
     return {"tracing": {"enabled": telemetry.enabled(), "targets": targets,
                         "content": "full" if env.get("V2_TRACE_CONTENT") == "full" else "metadata", "ui_url": ui,
                         "collector": telemetry.collector_state()},
             "guardrails": {"active": guard is not None, "model": getattr(guard, "model", None) if guard is not None else None,
-                           "cards": [{**c, "applied": c["id"] not in off, "state": "off" if c["id"] in off else "on"} for c in guardrails.CATALOG],
-                           "unknown_cards": unknown, "on_failure": "flag"},
+                           "cards": [card(c) for c in guardrails.CATALOG],
+                           "unknown_cards": unknown, "on_failure": "flag", **({"choicesUnavailable": True} if unreadable else {})},
             "models": [{"role": role, "address": _address(role, env), "models": models[role], "key": key}
                        for role in providers.ROLES],
             "embedding": embed}

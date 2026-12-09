@@ -19,9 +19,11 @@ from .. import concept_search as cs
 from ..chunk_index import visible as chunk_visible
 from ..evidence_links import _CHANGE
 from .. import ontology_paths as op
+from .. import xfa
 from ..metric_sql import (ClarificationNeeded, MetricQueryError, SourceWithheld, _batch_and_revision, _check_sources,
                           _latest_batch_hash, _model_columns, _run_rows, record_sql, snapshot_field)
 from ..periods import parse_periods
+from multimedia_rag.fields import mask_text
 
 MAX_CONCEPTS = 12
 MAX_VALUES = 40
@@ -43,7 +45,7 @@ CAPPED = ("The limit of {cap} {tool} calls for this question is reached. Use wha
 STEPS = "The limit of {n} steps for this question is reached. Return Answer, Clarify or Refuse now."
 # the progress panel's stage of each tool (plan 2026-11-28-v2-ask-progress-steps)
 STAGE = {"find_concepts": "plan", "values_of": "plan", "query": "query", "lookup": "query", "compare": "query",
-         "search_passages": "read", "read_passage": "read"}
+         "search_passages": "read", "read_passage": "read", "read_form": "read"}
 SPENT = "The tool budget for this question is spent. Return Answer, Clarify or Refuse now."
 # stage 5: calls in a row that bring no new candidate (no new concept, value, passage, fact or comparison) end the search
 STALLED = ("{n} calls in a row found nothing new. Stop searching: return Answer from what the tools returned, or Refuse "
@@ -59,6 +61,44 @@ AMENDED = ("{originals} {verb} amended by {amenders}. Read both (search_passages
 WITHHELD = ("A source withheld for this account matches these words better than any readable passage. It cannot be read "
             "or named. Do not search for it again: answer only from readable passages that state the answer, else return "
             "Refuse saying the source that answers is withheld for this account.")
+
+
+MAX_FORM_FIELDS, MAX_FORMS = 80, 20
+# an XFA field line, `xfa:data/...` (the old text block) or `xfa: data/...` (today's cut): path, then the value's opening quote
+_XFA_LINE = re.compile(r'^xfa:\s*data/(.+?)\s=\s"(.*)$')
+_FORM_OVERLAP = 500         # the largest chunk overlap the chunker accepts (ChunkConfig.overlap, le=500)
+
+
+def _closes(value):
+    """A stored value is closed by a final quote that no backslash escapes."""
+    return value.endswith('"') and (len(value) - 1 - len(value[:-1].rstrip("\\"))) % 2 == 0
+
+
+def _join_cut(head, tail):
+    """A value cut across chunks: no space is added (the cut may fall inside a word or an escape) and the text the splitter
+    repeated at the cut is removed. ponytail: the longest suffix/prefix match of 3 or more characters, so a real repeat of
+    2 characters at the cut would be dropped too; the splitter's own overlap is the case this serves."""
+    for n in range(min(len(head), len(tail), _FORM_OVERLAP), 2, -1):
+        if head.endswith(tail[:n]):
+            return head + tail[n:]
+    return head + tail
+_FORM_KEY = re.compile(r"(?:Name|Id|ID|Number|RefNum|Date|Type|Amount)$")     # labels read first when a form is cut
+_CAMEL = re.compile(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+
+
+def _words(name):
+    """`LegalName` -> "Legal name"; an all-capital word ("RI") stays as written."""
+    ws = _CAMEL.sub(" ", name).split()
+    return " ".join(w if w.isupper() and len(w) > 1 else (w.capitalize() if i == 0 else w.lower()) for i, w in enumerate(ws))
+
+
+def _form_field(path):
+    """(root, group, label, key, depth) of an XFA path `STR[1]/EntityProfile[1]/Entity[2]/LegalName[1]`: a group shows its
+    index only above 1 (a repeated group keeps its number); `key` is the raw last name, `depth` the number of groups above it."""
+    segs = [re.fullmatch(r"(.*?)(?:\[(\d+)\])?", s) for s in path.strip().removeprefix("data/").split("/")]
+    names = [(m[1], int(m[2] or 1)) for m in segs]
+    group = " › ".join(_words(n) + (f" {i}" if i > 1 else "") for n, i in names[1:-1])
+    return names[0][0], group, _words(names[-1][0]), names[-1][0], len(names) - 2
 
 
 def _flat(text):
@@ -99,7 +139,7 @@ REFUSED_AGAIN = ("This same call was refused {n} times before it ran. Change its
 
 def _caps():
     """Calls per question of each search tool: V2_ASK_AGENT_CAPS, "tool=n,tool=n"."""
-    out = {}
+    out = {"read_form": 3}          # no tool of that name exists unless V2_ASK_READ_FORM is on
     for part in (os.environ.get("V2_ASK_AGENT_CAPS") or CAPS).split(","):
         name, _, n = part.partition("=")
         if name.strip() and n.strip().isdigit():
@@ -255,6 +295,7 @@ class Session:
         self.rejected = []            # why the code checks sent a proposed result back
         self.first = {}               # what the gate looked up: handed to the loop's first message
         self._cache, self._withheld = {}, False
+        self._forms = {}              # source id -> its parsed form fields (None: no form), see _parse_form
         self._secret = None           # names the live action log must not echo (see _hidden_names)
         self.scores = {}              # passage id -> score of its best clause, for the last search (the gate reads it)
         self._card = None
@@ -1161,6 +1202,86 @@ class Session:
         self.scores = {p["id"]: next((c["score"] for c in clauses if c["chunk_id"] == self.passages[p["id"]][1]), 0)
                        for p in out}
         return self._log("search_passages", args, result)
+
+    # ------------------------------------------------------------ forms
+
+    def _form_rows(self, source_id):
+        rows = self.ctx.chunks.read(self.ctx.dataset, source_id) if self.ctx.chunks is not None else []
+        return sorted(rows, key=lambda r: r.get("order", 0))
+
+    def _parse_form(self, source_id):
+        """The populated fields of an XFA form source, in stored order, or None when it is no form. Reads three stored
+        shapes: `xfa:data/...` lines in one text block, `xfa: data/...` lines (one per chunk), and a readable passage
+        (`V2_XFA_PASSAGES`: a context line, `label: value` and the original line). A value is stored JSON-escaped and
+        is decoded; one cut across chunks is joined first."""
+        if source_id in self._forms:
+            return self._forms[source_id]
+        fields, open_ = [], None            # open_: the field whose quoted value has not closed yet
+        for r in self._form_rows(source_id):
+            text = r["text"]
+            readable = xfa.is_readable(text)
+            lines = [xfa.original_line(text)] if readable else [x.strip() for x in text.splitlines()]
+            found = [(m[1], m[2], _closes(m[2])) for m in map(_XFA_LINE.match, (x for x in lines if x)) if m]
+            if readable and not found:      # a summary passage: no field
+                continue
+            if not found and open_ is not None:
+                value = _join_cut(open_["value"], text.strip("\r\n"))
+                closed = _closes(value)
+                open_["value"] = value.removesuffix('"') if closed else value
+                open_ = None if closed else open_
+                continue
+            for path, value, closed in found:
+                root, group, label, key, depth = _form_field(path)
+                fields.append({"root": root, "group": group, "label": label, "key": key, "depth": depth,
+                               "value": value.removesuffix('"') if closed else value, "chunk": r["chunk_id"]})
+                open_ = None if closed else fields[-1]
+        for f in fields:
+            try:
+                f["value"] = json.loads('"' + f["value"] + '"')
+            except ValueError:              # not valid JSON text (a plain-text line): keep it as stored
+                pass
+            f["value"] = f["value"].strip()
+        fields = [f for f in fields if f["value"]]
+        self._forms[source_id] = fields or None
+        return self._forms[source_id]
+
+    def _mask_form(self, text):
+        text = mask_text(text)
+        return self.masked(text) if self.masked is not None else text
+
+    def _form_item(self, source_id, f, register=True):
+        return {"group": f["group"], "label": f["label"], "value": self._mask_form(f["value"]),
+                "id": self._pid(source_id, f["chunk"]) if register else None}
+
+    def read_form(self, document=None, quiet=False):
+        """`quiet`: the understand step's look at the list; nothing is logged and no call is counted."""
+        args = {"document": document}
+        log = (lambda tool, a, result: result) if quiet else self._log
+        forms = {s["id"]: s for s in self.ws["sources"]
+                 if s.get("kind") not in ap._DATA_KINDS and self.visible(s["id"]) and self._parse_form(s["id"])}
+        if document is None:
+            out = []
+            for source_id, s in list(forms.items())[:MAX_FORMS]:
+                fields = self._forms[source_id]
+                head = [self._form_item(source_id, f, register=not quiet) for f in fields if f["depth"] <= 1 and _FORM_KEY.search(f["key"])][:8]
+                out.append({"document": source_id, "title": s.get("title") or source_id, "form": fields[0]["root"], "header": head})
+            return log("read_form", args, {"forms": out} if out else {"error": "No readable form is stored for this account."})
+        name = _flat(document)
+        source_id = document if document in forms else next((i for i, s in forms.items() if _flat(s.get("title") or "") == name), None)
+        if source_id is None:
+            return self._log("read_form", args, {"error": f"No readable form is named {document!r}.",
+                                                 "forms": [{"document": i, "title": s.get("title") or i} for i, s in forms.items()][:MAX_FORMS]})
+        self._ran = True
+        fields = self._forms[source_id]
+        by_key = sorted(range(len(fields)), key=lambda i: not _FORM_KEY.search(fields[i]["key"]))     # stable: stored order within each
+        keep = sorted(by_key[:MAX_FORM_FIELDS])
+        shown = [self._form_item(source_id, fields[i]) for i in keep]
+        self.read.extend(f"{f['label']}: {f['value']}" for f in shown)
+        out = {"document": source_id, "title": forms[source_id].get("title") or source_id, "form": fields[0]["root"], "fields": shown}
+        if len(fields) > MAX_FORM_FIELDS:
+            out["cut"] = (f"Only {MAX_FORM_FIELDS} of {len(fields)} populated fields are shown (labels ending in Name, Id, Number, "
+                          "RefNum, Date, Type or Amount first). Search the form's passages for another field.")
+        return self._log("read_form", args, out)
 
     def _inside(self, words, shown):
         """Passages of a document that states, word for word, a record the question names (a condition of the

@@ -205,3 +205,51 @@ def test_an_identifier_stays_text_even_when_it_is_all_digits():
         assert _infer("4111111111111111", label)[0] == "String", label
     assert _infer("4", "Inspector count")[0] == "Integer"
     assert _infer("4", "Number of inspectors")[0] == "Integer"
+
+
+def test_i4_a_form_with_two_entities_warns_that_the_second_group_is_not_in_the_table(form_pg):
+    """Review I4: labelled_fields keeps the first value of a repeated group; the preview must say what it left out."""
+    lines = [f'xfa:data/STR[1]/{p} = "{v}"' for p, v in [
+        ("Header[1]/FormType[1]", "STR"), ("Header[1]/FormVersion[1]", "3.2"),
+        ("EntityProfile[1]/Entity[1]/LegalName[1]", "FIRST PARTY"), ("EntityProfile[1]/Entity[1]/Nationality[1]", "SG"),
+        ("EntityProfile[1]/Entity[2]/LegalName[1]", "SECOND PARTY"), ("EntityProfile[1]/Entity[2]/Nationality[1]", "MY"),
+        ("EntityProfile[1]/Entity[2]/Address[1]", "1 Example Road")]]
+    c, ids, _ = setup(form_pg, [lambda s: chunks(["\n".join(lines)], source=s, revision="1" * 64)])
+    status, out = Writer().preview(c, body(ids[:1]))
+    assert status == 200, out
+    assert [r["legalname"] for r in out["tables"][0]["sample"]] == ["FIRST PARTY"]
+    assert not [r.get("address") for r in out["tables"][0]["sample"] if r.get("address")], out["tables"][0]["sample"]   # review: SECOND PARTY's address
+    [warning] = [w for w in out["warnings"] if "Entity 2" in w]
+    assert "3 fields" in warning and "not complete" in warning.lower(), warning
+
+
+def _server_dictionary(lang):
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[1] / f"docs/design/v2-workspace/i18n/{lang}.server.js").read_text()
+    return json.loads(text[text.index(f"register('{lang}', ") + len(f"register('{lang}', "):text.rindex(")")])
+
+
+def test_i4_the_dropped_group_warning_reads_in_both_chinese_languages(form_pg):
+    """Review: V2I18n.server() matches a key with {name} as a pattern (anchored, `(.+?)` per name); the group name and count survive."""
+    lines = [f'xfa:data/STR[1]/{p} = "{v}"' for p, v in [
+        ("Header[1]/FormType[1]", "STR"), ("Header[1]/FormVersion[1]", "3.2"),
+        ("EntityProfile[1]/Entity[1]/LegalName[1]", "FIRST PARTY"), ("EntityProfile[1]/Entity[1]/Nationality[1]", "SG"),
+        ("EntityProfile[1]/Entity[2]/LegalName[1]", "SECOND PARTY"), ("EntityProfile[1]/Entity[2]/Nationality[1]", "MY"),
+        ("EntityProfile[1]/Entity[2]/Address[1]", "1 Example Road")]]
+    c, ids, _ = setup(form_pg, [lambda s: chunks(["\n".join(lines)], source=s, revision="1" * 64)])
+    _, out = Writer().preview(c, body(ids[:1]))
+    [warning] = [w for w in out["warnings"] if "Entity 2" in w]
+    for lang, word in (("zh-CN", "字段"), ("zh-TW", "欄位")):
+        hits = []
+        for key, value in _server_dictionary(lang).items():
+            if "{" in key and (m := re.fullmatch("(.+?)".join(re.escape(x) for x in re.split(r"\{\w+\}", key)), warning, re.S)):
+                hits.append(re.sub(r"\{(\w+)\}", lambda n: m.group(re.findall(r"\{(\w+)\}", key).index(n.group(1)) + 1), value))
+        assert len(hits) == 1, (lang, hits)
+        assert "Entity 2" in hits[0] and "3" in hits[0] and word in hits[0], hits
+        assert "not complete" not in hits[0], hits
+
+
+def test_i4_a_document_without_repeated_groups_has_no_dropped_warning(form_pg):
+    c, ids, _ = setup(form_pg, [lambda s: report(source=s, revision="1" * 64)])
+    _, out = Writer().preview(c, body(ids[:1]))
+    assert not [w for w in out["warnings"] if "not complete" in w.lower()]

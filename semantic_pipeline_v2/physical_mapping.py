@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 from multimedia_rag.fields import mask_text
 
+from . import xfa
 from .definition_cards import ROOT
 from .evidence_links import _record
 from .metric_sql import _dataset_schema
@@ -130,8 +131,13 @@ _PARSE = {
 }
 
 
+def _spaced(path):
+    """A regex for an XFA path that also matches the cut `xfa: data/...` (a space after the colon, as `V2_FORM_FIELDS` stores it)."""
+    return re.escape(path).replace("xfa:data/", r"xfa: ?data/", 1)
+
+
 def _form_values(template, columns, chunks):
-    paths = "|".join(re.escape(p) for p in template.get("row_paths") or [template["row_path"]])  # one table may read several groups
+    paths = "|".join(_spaced(p) for p in template.get("row_paths") or [template["row_path"]])  # one table may read several groups
     line = re.compile(rf"^(?:{paths})\[(\d+)\]/(\w+)\[1\] = (\".*\")$", re.M)
     found = {}
     for chunk in chunks:
@@ -158,21 +164,25 @@ def _printed_values(printed, columns, chunks):
 
 
 _HEADING = re.compile(r"^#+\s+(.+?)\s*$")
-_XFA_FIELD = re.compile(r'^xfa:data/(\w+)\[\d+\]/(?:(?:.*/)?(\w+)\[\d+\]/)?(\w+)\[\d+\] = (".*")$')
+_XFA_FIELD = re.compile(r'^xfa: ?data/(\w+)\[\d+\]/(?:(?:.*/)?(\w+)\[\d+\]/)?(\w+)\[\d+\] = (".*")$')
 _RULE = re.compile(r"^[|:\s-]+$")
 
 
-def labelled_fields(chunks):
+def labelled_fields(chunks, repeated=None):
     """(title, [{section, label, value, chunk, quote}]) of a label-and-value document, for a discovered table.
     Printed pairs are read with `_PAIR` (field passages, pipe tables), form field lines as XFA `path/Name[1] = "v"`.
     A chunk gives fields only when every line is a pair, a heading or a table rule, so prose is never a field. The
     section is the last `#` heading (a form: the parent group); the title the first heading (a form: its root).
-    ponytail: a repeated label within one section keeps its first value (repeated form groups give one row)."""
+    ponytail: a repeated label within one section keeps its first value (repeated form groups give one row). A form
+    field inside a group numbered above 1 is counted in `repeated` ({"Entity 2": n}) when it is given, so the caller can say so."""
     from .chunk_index import _label_like
     title, section, fields, seen = None, None, [], set()
     for chunk in chunks:
         pairs, prose = [], False
-        for line in (raw.strip() for raw in chunk["text"].split("\n")):
+        text = chunk["text"]
+        if xfa.is_readable(text):   # V2_XFA_PASSAGES: the original line carries the field; the other lines only help search
+            text = "\n".join(x for x in text.split("\n") if x.startswith("xfa:"))
+        for line in (raw.strip() for raw in text.split("\n")):
             heading, form, pair = _HEADING.match(line), _XFA_FIELD.match(line), _PAIR.match(line)
             if not line or _RULE.match(line):
                 continue
@@ -186,6 +196,10 @@ def labelled_fields(chunks):
             else:
                 prose = True
         for where, label, value, quote in [] if prose else pairs:
+            if value and repeated is not None and quote.startswith("xfa:") and (
+                    later := next(((n, i) for n, i in re.findall(r"(\w+)\[(\d+)\]", quote.split(" = ")[0])[1:-1] if int(i) > 1), None)):
+                repeated[f"{later[0]} {later[1]}"] = repeated.get(f"{later[0]} {later[1]}", 0) + 1
+                continue        # review: the row holds group 1 only; a later group's field would pair with group 1's other fields
             if value and (where, label.lower()) not in seen:
                 seen.add((where, label.lower()))
                 fields.append({"section": where, "label": label, "value": value, "chunk": chunk, "quote": quote})
@@ -225,7 +239,7 @@ def template_links(workspace, chunks):
     for table in declared(workspace):
         template, printed = table["template"], table.get("printed")
         columns = {c["name"]: c for c in table["columns"] if not c["system"]}
-        if all(f"{path} = {json.dumps(value)}" in text for path, value in template["match"].items()):
+        if all(re.search(_spaced(path) + " = " + re.escape(json.dumps(value)), text) for path, value in template["match"].items()):
             kind, found = template["type"], _form_values(template, columns, chunks)
         elif printed and printed["match"] in text:
             kind, found = printed["type"], _printed_values(printed, columns, chunks)

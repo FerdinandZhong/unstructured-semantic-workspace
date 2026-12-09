@@ -49,7 +49,7 @@ from .definition_cards import load_cards
 from .evidence_links import EntityKeys, EvidenceLinks, build_links, overlay, to_jsonl
 from .link_measures import identity_keys, identity_link, on as switch_on
 from .interpreter import Interpreter, configured_chat
-from . import admin_status, concept_gates, foundation, guardrails, ontology_view, providers, telemetry, ui_lang, uploads
+from . import admin_status, concept_gates, guard_cards, foundation, guardrails, ontology_view, providers, telemetry, ui_lang, uploads
 from .physical_mapping import (
     PhysicalRows, StalePreview, build_rows, declared, fingerprint, merge_links, row_values, template_links)
 from .iceberg_target import ALLOWED as ICEBERG_ALLOWED, IcebergJobs, IcebergTarget, load as load_iceberg, table_name as iceberg_table
@@ -548,9 +548,30 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
         if self.admin_principal() is None:
             return
         if path == "/api/admin/status":
-            self.send_json(200, admin_status.status(os.environ, self.server.guard))
+            self.send_json(200, admin_status.status(os.environ, self.server.guard, guard_cards.choices(self.server.review_store)))
         else:
             self.send_json(200, admin_status.runs(os.environ.get("V2_TRACE_DIR"), time.time()))
+
+    def admin_guard_cards(self):
+        """POST {"card": id, "on": bool}: the admin's choice for one guard card; replies with the new guard payload."""
+        principal = self.admin_principal()
+        if principal is None:
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= MAX_BODY or self.headers.get_content_type() != "application/json":
+                raise ValueError("Require a bounded JSON body")
+            body = json.loads(self.rfile.read(size))
+            if (not isinstance(body, dict) or set(body) != {"card", "on"} or not isinstance(body["on"], bool)
+                    or not isinstance(body["card"], str) or body["card"] not in {c["id"] for c in guardrails.CATALOG}):
+                raise ValueError("Body must be {card: a known card id, on: true or false}")
+        except (UnicodeError, ValueError) as error:
+            return self.send_json(400, {"error": str(error)})
+        try:
+            guard_cards.save(self.server.review_store, body["card"], not body["on"], principal["id"])
+        except PilotDatabaseError:
+            return self.send_json(503, {"error": "Private PostgreSQL access is unavailable"})
+        self.send_json(200, admin_status.status(os.environ, self.server.guard, guard_cards.choices(self.server.review_store)))
 
     def admin_test(self):
         if self.admin_principal() is None:
@@ -1286,6 +1307,8 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             return uploads.handle(self, "POST")
         if self.path == "/api/admin/models/test":
             return self.admin_test()
+        if self.path == "/api/admin/guard-cards":
+            return self.admin_guard_cards()
         if self.path == "/api/ocr":
             self.run_ocr()
             return

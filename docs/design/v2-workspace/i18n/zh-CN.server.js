@@ -111,6 +111,7 @@ window.V2I18n?.register('zh-CN', {
   "These documents have different labelled fields, so they do not share one table. Write them separately.": "这些文档的带标签字段不同，不能共用一个表。请分别写入。",
   "Table {schema}.{name} already exists with other columns: {columns}. Name another table.": "表 {schema}.{name} 已存在且列不同：{columns}。请另取一个表名。",
   "The table is proposed from the document's own fields, not from a declared model table.": "此表根据文档自身的字段提议，而非来自语义模型中声明的表。",
+  "The table is not complete: it holds the first value of each label, and the repeated group {group} of the form is not written in full ({n} fields).": "此表不完整：每个标签只保留第一个值，表单中重复的分组 {group} 未完整写入（{n} 个字段）。",
   "No declared model table matches this document.": "语义模型中没有与此文档匹配的声明表。",
   "Their labelled fields are the same, so their rows go to the same new table.": "它们的带标签字段相同，因此其行写入同一个新表。",
   "Writing a table requires an admin account": "写入表需要管理员账户",

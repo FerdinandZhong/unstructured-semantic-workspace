@@ -28,6 +28,7 @@ from multimedia_rag.chunking import ChunkConfig, assemble, chunks_for
 from .core import EmbeddingSpace, atomic_json
 from . import providers
 from . import telemetry
+from . import xfa
 from . import zh_text
 
 # ponytail: IVF_FLAT needs no codebook training and trained fine on 10 rows in lancedb 0.41.0, but an
@@ -91,6 +92,11 @@ def units_from_pages(pages, *, fields=None):
     units = []
     for page in pages:
         markdown = _inline_tables(page) if fields else page.get("markdown") or ""
+        lines = [x for x in markdown.split("\n") if x.strip()]
+        if xfa.passages_enabled() and lines and all(re.match(r"xfa:(data|choice)/", x) for x in lines):
+            units += [{**u, "page": page["index"]} for u in xfa.passage_units(lines, page.get("xfa_choices"))]   # V2_XFA_PASSAGES (task A2)
+            continue
+        markdown = "\n".join(x for x in markdown.split("\n") if not x.startswith("xfa:choice/"))   # never passage text (M6)
         if fixes and (zh or forms):
             markdown = _fix_lines(markdown, forms)
         least = MIN_PAIRS   # V2_FORM_FIELDS: on a page of a form, a short block of fields under its line table is cut too

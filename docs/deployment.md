@@ -138,7 +138,7 @@ Tracing and guardrails are off unless set.
 | `V2_TRACE_CONTENT` | unset | `full` records the text of questions, passages and replies. The default records ids, counts, model names and durations only |
 | `V2_TRACE_UI_URL` | unset | Address (http or https) of the tracing UI. The Administration page and Ask replies link to it. A bad address stops the server at start |
 | `V2_GUARD_MODEL` | unset | Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive |
-| `V2_GUARD_CARDS_OFF` | unset | Comma list of guard card ids to switch off, for example `off_topic,personal_data`. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows `inactive`. `secret_leak` here removes only the model card: the code check for a configured secret in the answer stays on |
+| `V2_GUARD_CARDS_OFF` | unset | The default: comma list of guard card ids to switch off. An admin can switch each card on or off on the Guardrails admin page; that stored choice wins over this setting for the card. For example `off_topic,personal_data`. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows `inactive`. `secret_leak` here removes only the model card: the code check for a configured secret in the answer stays on |
 
 A Phoenix collector has its login on by default; without a key it refuses traces, and the Tracing page then shows that the collector refuses traces.
 

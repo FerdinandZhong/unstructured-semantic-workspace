@@ -10,6 +10,7 @@ one separate model call (the evaluator, plan A5): a gap it names goes back to th
 in a clarification with real choices or a refusal; an evaluator reply that cannot be read never passes an answer.
 """
 import json
+import logging
 import os
 import re
 import time
@@ -24,12 +25,13 @@ from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .. import answer_path as ap
 from .. import providers
-from .. import ask_trace, ui_lang
+from .. import ask_trace, ui_lang, xfa
 from . import LIMITS
 from ..periods import parse_periods
 from .tools import NOT_HELD, WITHHELD_DATA, Clarified, Session, _flat as tools_flat, _split, _stems, _within as tools_within
 
-DEFAULT_MODEL = "mistral-large-latest"
+# pinned: the "-latest" alias moved to Mistral Large 4, a thinking model (a 37 s understand step, a 136 s first loop step)
+DEFAULT_MODEL = "mistral-large-2512"
 DEFAULT_EVAL_MODEL = "mistral-medium-latest"
 SEND_BACKS = 2
 PLAN_SHARE = 0.25    # of the question's time limit for the plan step: one call and its repair take seconds; 3/4 stays for the loop
@@ -222,6 +224,21 @@ LOOP = (
 # with V2_ASK_ONTOLOGY and a foundation only (A5): the loop's one sentence on the lookup tool, after its rules
 LOOKUP_RULE = ("\n9. For several attributes of one identified record, or of the records it links to, call lookup once with "
                "the entity, its key and the paths find_concepts listed under lookups, instead of one query per attribute.")
+
+# with V2_ASK_READ_FORM only (plan 2026-12-09-v2-doc-db-summaries, A1): the loop's sentence on the read_form tool
+FORM_RULE = ("\nFor a form (a report made of labelled fields), call read_form with no document to list the readable forms with "
+             "their header fields, then read_form with the document for its fields. Cite the passage id of the field you read.")
+
+
+# with V2_ASK_READ_FORM only: the understand step's sentence on the list of readable forms it is given
+UNDERSTAND_FORMS = ("\nIf readable_forms is given, a message that names a form by its institution, type or another header value "
+                    "(a casino operator) names that form: put its title in sources_named and do not ask which document.")
+
+
+def _read_form_on():
+    # same on-parser as V2_XFA_PASSAGES. (V2_ASK_PLAN keeps its own rule: on unless exactly "0".)
+    return os.environ.get("V2_ASK_READ_FORM", "").strip().lower() in ("1", "on", "true", "yes")
+
 
 # the measure rules of answer_path.PLAN_SYSTEM that apply to the Plan shape, and LOOP rule 2
 PLAN = (
@@ -531,13 +548,13 @@ def _after_gaps(s: Session, v: Verdict, gap):
 
 # ---------------------------------------------------------------- the run
 
-def _agents(model, lookup=False):
+def _agents(model, lookup=False, form=False):
     """The understand agent and the loop agent; `lookup` (V2_ASK_ONTOLOGY with a foundation) adds the lookup tool and
     LOOKUP_RULE, and without it the agent is exactly as before. Every tool is sequential (N1 S4): the calls of one turn
     run one after another in the order the model wrote them, so the ids they hand out (F, K, P) follow that order."""
-    understand = Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Understood, instructions=UNDERSTAND, retries=1, model_settings=settings())
+    understand = Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Understood, instructions=UNDERSTAND + (UNDERSTAND_FORMS if form else ""), retries=1, model_settings=settings())
     agent = Agent(providers.agent_model(model) if isinstance(model, str) else model, deps_type=Session, output_type=[Answer, Clarify, ProposeWrite, Refuse],
-                  instructions=LOOP + LOOKUP_RULE if lookup else LOOP, retries={"tools": 1, "output": 2}, model_settings=settings())
+                  instructions=(LOOP + LOOKUP_RULE if lookup else LOOP) + (FORM_RULE if form else ""), retries={"tools": 1, "output": 2}, model_settings=settings())
 
     @agent.tool(sequential=True)
     def find_concepts(ctx: RunContext[Session], words: str) -> dict:
@@ -568,6 +585,13 @@ def _agents(model, lookup=False):
     def read_passage(ctx: RunContext[Session], passage_id: str, value: Optional[str] = None) -> dict:
         """The full text of one passage. With value: checks that the value is written word for word in it."""
         return ctx.deps.call("read_passage", passage_id=passage_id, value=value)
+
+    if form:
+        @agent.tool(sequential=True)
+        def read_form(ctx: RunContext[Session], document: Optional[str] = None) -> dict:
+            """The populated fields of a form in one call (group, label, value, passage id). With no document: the readable
+            forms with their header fields (form type, report ids, reporting institution and its type)."""
+            return ctx.deps.call("read_form", document=document)
 
     @agent.tool(sequential=True)
     def compare(ctx: RunContext[Session], a: str, b: str, op: Literal["difference", "ratio", ">", ">=", "<", "<=", "=="]) -> dict:
@@ -897,8 +921,18 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
     def left():
         return max(1.0, seconds - (time.monotonic() - started))
     try:
-        understand, agent = _agents(model, lookup=s.foundation is not None)
-        prompt = json.dumps({"question": text, "earlier_turns": list(history or [])}, ensure_ascii=False)
+        understand, agent = _agents(model, lookup=s.foundation is not None, form=_read_form_on())
+        shown = {"question": text, "earlier_turns": list(history or [])}
+        if _read_form_on():
+            try:
+                forms = s.read_form(quiet=True).get("forms")    # the tool's own list: access-filtered, masked, capped
+                if forms:
+                    cut = lambda v: v if len(v) <= xfa.LONG_VALUE else v[:xfa.LONG_VALUE] + "…"
+                    shown["readable_forms"] = [{"title": f["title"], "header": [{h["label"]: cut(h["value"])} for h in f["header"]]}
+                                               for f in forms]
+            except Exception as e:      # the listing is a help; a store or masking error must not fail the question
+                logging.getLogger(__name__).warning("readable_forms left out: %s", type(e).__name__)
+        prompt = json.dumps(shown, ensure_ascii=False)
         try:
             u = understand.run_sync(prompt, usage=usage, timeout=seconds).output
         except ModelAPIError:       # a provider error on the first call (stage 3: one run refused after 6 s, no call made)

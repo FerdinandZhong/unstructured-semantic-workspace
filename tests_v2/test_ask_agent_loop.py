@@ -1670,3 +1670,11 @@ def test_plan_condition_that_only_repeats_what_is_counted_is_left_to_the_evaluat
                     ("plan", {"plan": plan_}), ("refuse", {"reason": "loop ran"}))
     out = loop.run(session(answer_pg, q), q, [], model=FunctionModel(script))
     assert out["reason"] == "loop ran" and out["usage"]["handover"] == "open_condition", out
+
+
+def test_the_default_ask_agent_model_is_pinned_and_the_env_overrides_it(monkeypatch):
+    from semantic_pipeline_v2.ask_agent import loop
+    monkeypatch.delenv("V2_ASK_AGENT_MODEL", raising=False)
+    assert loop.DEFAULT_MODEL == "mistral-large-2512" and loop.model_name().endswith("mistral-large-2512")
+    monkeypatch.setenv("V2_ASK_AGENT_MODEL", "mistral-medium-latest")
+    assert loop.model_name().endswith("mistral-medium-latest")
