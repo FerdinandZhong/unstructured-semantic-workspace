@@ -861,6 +861,8 @@ window.V2I18n?.register('zh-CN', {
   "Input": "输入",
   "Output": "输出",
   "Applied": "已应用",
+  "Off": "已关闭",
+  "Unknown card ids in V2_GUARD_CARDS_OFF: {ids}": "V2_GUARD_CARDS_OFF 中有未知的规则卡编号：{ids}",
   "What it checks": "检查内容",
   "Guard model": "检查模型",
   "One model reads each question and each reply against the cards below.": "一个模型按下面的规则卡检查每个问题和每个回答。",

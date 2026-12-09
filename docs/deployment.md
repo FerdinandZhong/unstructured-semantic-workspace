@@ -126,6 +126,7 @@ OCR and transcription keep Mistral-shaped requests, so their address must serve 
 | `V2_ASK_CATALOG` | `published` | Any other value stops answers from reading the published catalog |
 | `V2_LINK_FIXES` | off | `1` turns on newer passage cutting and record-key rules for linking. The version profile sets it to `1` |
 | `V2_LINK_P2` | off | Unset is off. `1` turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of `prose`, `cap`, `linekeys`, `verify` turns on only those. The version profile sets it to `1` |
+| `V2_VALUE_COVERAGE` | off | Unset is off. `1` changes the link decision prompt from "most passages need zero or one link" to "one link per value the passage states that an offered candidate records", and raises the link cap from 3 to 6. The stored method tag gains `+coverage-v1` |
 
 Tracing and guardrails are off unless set.
 
@@ -137,6 +138,7 @@ Tracing and guardrails are off unless set.
 | `V2_TRACE_CONTENT` | unset | `full` records the text of questions, passages and replies. The default records ids, counts, model names and durations only |
 | `V2_TRACE_UI_URL` | unset | Address (http or https) of the tracing UI. The Administration page and Ask replies link to it. A bad address stops the server at start |
 | `V2_GUARD_MODEL` | unset | Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive |
+| `V2_GUARD_CARDS_OFF` | unset | Comma list of guard card ids to switch off, for example `off_topic,personal_data`. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows `inactive`. `secret_leak` here removes only the model card: the code check for a configured secret in the answer stays on |
 
 A Phoenix collector has its login on by default; without a key it refuses traces, and the Tracing page then shows that the collector refuses traces.
 

@@ -23,7 +23,7 @@ import threading
 
 import yaml
 
-from .interpreter import (BATCH_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_CAP, MAX_GROUP, MAX_LINKS, PROMPT_VERSION, PROMPTS, RESTATE_VERSION, ROLES, SHORTLIST_VERSION,
+from .interpreter import (BATCH_VERSION, COVERAGE_VERSION, GROUPS_VERSION, LABEL_VERSION, MAX_CAP, MAX_GROUP, MAX_LINKS, PROMPT_VERSION, PROMPTS, RESTATE_VERSION, ROLES, SHORTLIST_VERSION,
                           ChatError, InterpreterError, _in_passage, _norm, apply_guards)
 from . import foundation as fd
 from . import key_match
@@ -530,6 +530,8 @@ def interpret_items(mapper, interpreter, entity_keys, items, *, strict=False, de
         version = interpreter.version_for(item["text"]) if switched else PROMPT_VERSION
         grouped = bool(getattr(interpreter, "groups", False))
         vtag = f"{version}+{GROUPS_VERSION}" if grouped else version
+        if getattr(interpreter, "coverage", False):   # V2_VALUE_COVERAGE
+            vtag += f"+{COVERAGE_VERSION}"
         method = f"interpret:{vtag}+{result['arm']}+{tag}"
         match = item.get("label_match")   # V2_LINK_VERIFY=flag, second pass of build_links: the tables of the document's links
         labelled = lm.labelled_field(item["text"], item.get("element_kind"))

@@ -60,11 +60,13 @@ def status(env=os.environ, guard=None):
               "ocr": [{"use": "ocr", "model": (env.get("MISTRAL_OCR_MODEL") or "").strip() or "default"}],
               "transcribe": [{"use": "transcription", "model": (env.get("MISTRAL_AUDIO_MODEL") or "").strip() or "default"}],
               "embed": [{"use": "embeddings", "model": embed["model"]}]}
+    off, unknown = guardrails.cards_off(env)
     return {"tracing": {"enabled": telemetry.enabled(), "targets": targets,
                         "content": "full" if env.get("V2_TRACE_CONTENT") == "full" else "metadata", "ui_url": ui,
                         "collector": telemetry.collector_state()},
             "guardrails": {"active": guard is not None, "model": getattr(guard, "model", None) if guard is not None else None,
-                           "cards": [{**c, "applied": True} for c in guardrails.CATALOG], "on_failure": "flag"},
+                           "cards": [{**c, "applied": c["id"] not in off, "state": "off" if c["id"] in off else "on"} for c in guardrails.CATALOG],
+                           "unknown_cards": unknown, "on_failure": "flag"},
             "models": [{"role": role, "address": _address(role, env), "models": models[role], "key": key}
                        for role in providers.ROLES],
             "embedding": embed}

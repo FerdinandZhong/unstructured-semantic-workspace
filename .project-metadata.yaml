@@ -86,6 +86,12 @@ environment_variables:
       OPTIONAL. Guard model for Ask, for example mistral-small-latest. It checks each question and each reply and adds
       model requests. Empty means guardrails are inactive. A guard failure flags the answer and does not block it.
     required: false
+  V2_GUARD_CARDS_OFF:
+    default: ""
+    description: >-
+      OPTIONAL. Comma list of guard card ids to switch off, for example off_topic,personal_data. A card that is off is not
+      sent to the guard model. Secret_leak removes only the model card; the code check for a configured secret stays on.
+    required: false
   V2_OFFER_REACH:
     default: ""
     description: "OPTIONAL. With V2_FOUNDATION on and this set to 1, the definitions offered for a document include those of every entity the document's entity holds. Off by default; a first measurement showed no gain."

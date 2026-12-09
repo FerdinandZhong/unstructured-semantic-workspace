@@ -108,7 +108,7 @@ const STAGE = {input: 'Input', output: 'Output'};
 function Card({card}) {
   const [tone, action] = ACTION[card.action] || ['', card.action];
   return <article className="ad-card" data-card={card.id}>
-    <div className="ad-card-top"><h3>{t(card.title)}</h3>{card.applied && <span className="ad-applied">{t('Applied')}</span>}</div>
+    <div className="ad-card-top"><h3>{t(card.title)}</h3>{card.state === 'off' ? <Tag>{t('Off')}</Tag> : card.applied && <span className="ad-applied">{t('Applied')}</span>}</div>
     <p>{t(card.summary)}</p>
     <div className="ad-chips"><Tag>{t(STAGE[card.stage] || card.stage)}</Tag><Tag tone={tone}>{t(action)}</Tag></div>
     <details><summary>{t('What it checks')}</summary><p>{t(card.definition)}</p></details>
@@ -129,6 +129,7 @@ function Guardrails({ctx}) {
       <Head title={t(STAGE[stage])} text={stage === 'input' ? t('Checked before the answer runs.') : t('Checked before the answer is sent.')} />
       <div className="panel-body ad-cards">{guardrails.cards.filter(c => c.stage === stage).map(c => <Card key={c.id} card={c} />)}</div>
     </section>)}
+    {guardrails.unknown_cards?.length > 0 && <p className="ad-banner" role="status" data-unknown-cards>{t('Unknown card ids in V2_GUARD_CARDS_OFF: {ids}', {ids: guardrails.unknown_cards.join(', ')})}</p>}
     <p className="pf-muted">{t('If the guard fails, the answer is returned and marked not checked.')}</p>
   </div>;
 }

@@ -34,6 +34,16 @@ LINK_KEYS = {"definition_id", "relation", "stated_value", "unit", "period", "ent
 MAX_LINKS = 3
 MAX_CAP = 8   # V2_LINK_P2 (cap): a passage with more than MAX_LINKS value mentions may get one link per mention, at most this
 _CAP_AT = "Use two or three links, at most three, only when"
+# V2_VALUE_COVERAGE=1 (9 December 2026, plan 2026-12-09-v2-decision-model): the decision prompts ask for one link per stated
+# value, up to six. `COVERAGE_RULE` replaces the first two sentences of the link-count paragraph (`_COUNT_RULE`); off, nothing changes.
+COVERAGE_VERSION = "coverage-v1"
+COVERAGE_MAX = 6
+_COUNT_RULE = ("Most passages need zero or one link. Use two or three links, at most three, only when the passage states "
+               "separate facts that different candidates record, for example a quantity and a price in one clause. ")
+COVERAGE_RULE = ("Link every value the passage states that an offered candidate records: one link per stated value. A passage "
+                 "may state several values, so it may have several links, up to six. Never link on a shared word or a loose "
+                 "topic, and give no link for a value that no offered candidate records; when no candidate records what the "
+                 "passage states, return an empty list. ")
 SHORTLIST_VERSION = "shortlist-v2"  # prompt of the first step of variant V2S; the decision keeps PROMPT_VERSION
 RESTATE_VERSION = "restate-v1"  # prompt of the first step of variant `expanded`
 MAX_SHORTLIST, MAX_LABEL, MAX_LINE = 5, 60, 100
@@ -176,6 +186,16 @@ _LABEL_RULE = (
 
 def with_label_rule(system):
     out = system.replace(_V4_AT, _LABEL_RULE + _V4_AT, 1)
+    assert out != system
+    return out
+
+
+def value_coverage_enabled():
+    return os.environ.get("V2_VALUE_COVERAGE", "").strip().lower() in ("1", "on", "true", "yes")
+
+
+def with_coverage(system, limit=COVERAGE_MAX):
+    out = system.replace(_COUNT_RULE, COVERAGE_RULE if limit == COVERAGE_MAX else COVERAGE_RULE.replace("up to six", f"up to {limit}"), 1)
     assert out != system
     return out
 
@@ -326,7 +346,7 @@ def configured_chat(environ, model=None):
 
 
 class Interpreter:
-    def __init__(self, chat, model=None, prompt=None, groups=None):
+    def __init__(self, chat, model=None, prompt=None, groups=None, coverage=None):
         """`prompt` picks the decision prompt version (default `V2_INTERPRET_PROMPT`, else PROMPT_VERSION).
         `groups` asks for a group and a role per link (default `V2_LINK_GROUPS`)."""
         self.chat = chat
@@ -337,6 +357,7 @@ class Interpreter:
         *self.systems, self.shortlist_version = PROMPTS[self.version]
         self.systems = tuple(self.systems)
         self.groups = link_groups_enabled() if groups is None else bool(groups)
+        self.coverage = value_coverage_enabled() if coverage is None else bool(coverage)   # V2_VALUE_COVERAGE
         self.agree = lm.choice("V2_AGREE_K", (3, 5), 1)
         self.need = lm.needed(self.agree, lm.choice("V2_AGREE_RULE", ("majority", "unanimous"), "majority"))
         self.agree_shortlist = self.agree > 1 and lm.on("V2_AGREE_SHORTLIST")
@@ -365,12 +386,17 @@ class Interpreter:
         }, ensure_ascii=False, sort_keys=True)
         version = self.version_for(passage)
         system = GROUPED[version] if self.groups else PROMPTS[version][0]
-        if limit != MAX_LINKS:   # V2_LINK_P2 (cap)
+        if self.coverage:   # V2_VALUE_COVERAGE: the cap is six, or the wider cap of V2_LINK_P2 (cap)
+            system = with_coverage(system, max(limit, COVERAGE_MAX))
+        elif limit != MAX_LINKS:   # V2_LINK_P2 (cap)
             wider = system.replace(_CAP_AT, f"Use two or more links, at most {limit} (one per value the passage states), "
                                    "only when", 1)
             assert wider != system
             system = wider
         return (with_label_rule(system) if labelled else system), user
+
+    def batch_system(self):
+        return with_coverage(BATCH_SYSTEM) if self.coverage else BATCH_SYSTEM
 
     def _ask(self, system, user, *, model="", sample=0):
         with self._lock:
@@ -385,6 +411,8 @@ class Interpreter:
         """Validated reply (interpretation and up to three links) for one passage. Raises `InterpreterError`, `ChatError` or `ChatMiss`.
         `labelled` adds the rule for a labelled field (`with_label_rule`). `limit`: V2_LINK_P2 (cap), links one reply may hold."""
         system, user = self.prompt(passage, context, cards, labelled, limit)
+        if self.coverage:
+            limit = max(limit, COVERAGE_MAX)
         if self.agree == 1:
             return validate_reply(self._ask(system, user, model=self.decision_model), {c["id"] for c in cards},
                                   groups=self.groups, limit=limit)
@@ -408,7 +436,7 @@ class Interpreter:
                            "candidates": [{"id": c["id"], "definition": c["context"]} for c in cards]},
                           ensure_ascii=False, sort_keys=True)
         try:
-            data = json.loads(self._ask(BATCH_SYSTEM, user, model=self.decision_model))
+            data = json.loads(self._ask(self.batch_system(), user, model=self.decision_model))
         except ValueError:
             raise InterpreterError("reply is not JSON") from None
         if not isinstance(data, dict) or set(data) != {"passages"} or not isinstance(data["passages"], list):
@@ -418,7 +446,8 @@ class Interpreter:
             if isinstance(entry, dict) and set(entry) == {"id", "interpretation", "links"} and isinstance(entry["id"], str) \
                     and entry["id"] not in out:
                 try:
-                    out[entry["id"]] = validate_reply({k: entry[k] for k in ("interpretation", "links")}, offered)
+                    out[entry["id"]] = validate_reply({k: entry[k] for k in ("interpretation", "links")}, offered,
+                                                         limit=COVERAGE_MAX if self.coverage else MAX_LINKS)
                 except InterpreterError:
                     out[entry["id"]] = None
         return [out.get(f"p{n}") for n in range(1, len(items) + 1)]
