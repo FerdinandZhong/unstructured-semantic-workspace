@@ -1641,6 +1641,11 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td>off</td>
 <td>Unset is off. <code>1</code> turns on a second round of linking improvements: value-by-value follow-up on prose, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link. A comma list of <code>prose</code>, <code>cap</code>, <code>linekeys</code>, <code>verify</code> turns on only those. The version profile sets it to <code>1</code></td>
 </tr>
+<tr>
+<td><code>V2_VALUE_COVERAGE</code></td>
+<td>off</td>
+<td>Unset is off. <code>1</code> changes the link decision prompt from "most passages need zero or one link" to "one link per value the passage states that an offered candidate records", and raises the link cap from 3 to 6. The stored method tag gains <code>+coverage-v1</code></td>
+</tr>
 </tbody>
 </table>
 <p>Tracing and guardrails are off unless set.</p>
@@ -1682,6 +1687,11 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 <td><code>V2_GUARD_MODEL</code></td>
 <td>unset</td>
 <td>Guard model for Ask. It checks the question before the answer runs and the reply before it is sent. Unset means guardrails are inactive</td>
+</tr>
+<tr>
+<td><code>V2_GUARD_CARDS_OFF</code></td>
+<td>unset</td>
+<td>Comma list of guard card ids to switch off, for example <code>off_topic,personal_data</code>. A card that is off is not sent to the guard model and is never reported. Unknown ids are ignored and shown on the Guardrails page. If every card of a stage is off, that stage makes no guard call and shows <code>inactive</code>. <code>secret_leak</code> here removes only the model card: the code check for a configured secret in the answer stays on</td>
 </tr>
 </tbody>
 </table>
