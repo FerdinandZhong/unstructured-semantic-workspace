@@ -1186,6 +1186,26 @@ def _ask(req, principal, writer, store, body):
         _ask_checked(_Reply(req, sent), principal, writer, store, body)
 
 
+def guarded_answer(server, text, dataset, produce):
+    """`/api/answer` under the same guardrails as `/api/ask`: `produce()` returns the reply and is not called when the
+    question is blocked. A configured secret in the reply is blocked by code, with or without a guard. `checks` is added
+    only when a guard is configured or something was blocked, so an unguarded reply is unchanged."""
+    guard = getattr(server, "guard", None)
+    zh, tw = ui_lang.current() == ui_lang.ZH, ui_lang.current() == ui_lang.ZH_TW
+    checks = {"input": guardrails.check_input(guard, text), "output": {"status": "not_checked" if guard is not None else "inactive", "violations": []}}
+    if checks["input"]["status"] == "blocked":
+        reply = guardrails.blocked_result({"question": text, "dataset": dataset}, checks["input"], zh, tw)
+    else:
+        reply = produce()
+        shown = guardrails.texts(reply)
+        checks["output"] = guardrails.secret_verdict(shown) or (guardrails.check_output(guard, shown) if shown else checks["output"])
+        if checks["output"]["status"] == "blocked":
+            asked = {k: reply[k] for k in ("question", "questionEnglish", "questionStandalone") if k in reply}
+            reply = {**guardrails.blocked_result(reply, checks["output"], zh, tw), "trace": [], **asked}
+    blocked = "blocked" in (checks["input"]["status"], checks["output"]["status"])
+    return {**reply, "guardrails": checks} if guard is not None or blocked else reply
+
+
 def _ask_checked(req, principal, writer, store, body):
     started = _clock()      # the question's limit (V2_ASK_FIRST) starts with the request: rewrite and routing calls count
     if (not isinstance(body, dict) or not {"dataset", "text"} <= set(body) <= {"dataset", "text", "context", "requestId", "history", "hint", "definition", "conversation"}

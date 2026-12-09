@@ -1457,25 +1457,27 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             server = self.server
             from .answer_path import published_catalog    # C1/D3: approved concepts of the latest release, scoped
             from . import ask_actions, ask_trace           # step 6 progress: the steps recorded as they run
-            trace = ask_actions.start_trace(self, principal, body["dataset"], ask_trace.ANSWER, body.get("requestId"),
-                                            "answer", "Asked through the answer route: a question about the data and documents.")
-            typed, chat = body["question"].strip(), getattr(server.interpreter, "chat", None)
-            with ask_trace.active(trace):
-                try:        # Z7: a Chinese question in Chinese mode is answered in its checked English form
-                    english = ui_lang.english(chat, typed)
-                    reply = answer(
-                        english or typed, workspace, principal, database=server.review_store, chunks=server.chunk_index,
-                        links=(lambda: self.visible_links(workspace, principal)) if server.evidence_links is not None else None,
-                        entity_keys=entity_keys_of(server, workspace),
-                        chat=chat, embedder=server.chunk_embedder,
-                        catalog=published_catalog(getattr(server, "releases", None), workspace["id"],
-                                                  lambda source: chunk_visible(workspace, principal, source)))
-                except ui_lang.NotUnderstood:
-                    english, reply = None, ui_lang.refusal(typed, body["dataset"])
-            held = server.answer_details.register(reply, body["dataset"], principal)
-            if english:     # registered with the English question (suggestions read it); shown with both
-                held = {**held, "question": typed, "questionEnglish": english}
-            self.send_json(200, mask_extracted({**held, "trace": ask_trace.answer_steps(trace, held)}))
+            def produce():
+                trace = ask_actions.start_trace(self, principal, body["dataset"], ask_trace.ANSWER, body.get("requestId"),
+                                                "answer", "Asked through the answer route: a question about the data and documents.")
+                typed, chat = body["question"].strip(), getattr(server.interpreter, "chat", None)
+                with ask_trace.active(trace):
+                    try:        # Z7: a Chinese question in Chinese mode is answered in its checked English form
+                        english = ui_lang.english(chat, typed)
+                        reply = answer(
+                            english or typed, workspace, principal, database=server.review_store, chunks=server.chunk_index,
+                            links=(lambda: self.visible_links(workspace, principal)) if server.evidence_links is not None else None,
+                            entity_keys=entity_keys_of(server, workspace),
+                            chat=chat, embedder=server.chunk_embedder,
+                            catalog=published_catalog(getattr(server, "releases", None), workspace["id"],
+                                                      lambda source: chunk_visible(workspace, principal, source)))
+                    except ui_lang.NotUnderstood:
+                        english, reply = None, ui_lang.refusal(typed, body["dataset"])
+                held = server.answer_details.register(reply, body["dataset"], principal)
+                if english:     # registered with the English question (suggestions read it); shown with both
+                    held = {**held, "question": typed, "questionEnglish": english}
+                return mask_extracted({**held, "trace": ask_trace.answer_steps(trace, held)})
+            self.send_json(200, ask_actions.guarded_answer(self.server, body["question"].strip(), body["dataset"], produce))
         except TalkError as error:
             self.send_json(error.status, {"error": str(error)})
         except PilotDatabaseError:

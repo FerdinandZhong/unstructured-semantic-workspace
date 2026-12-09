@@ -144,7 +144,7 @@ Tracing needs the `trace` extra of the package (the lock file includes it).
 A trace never holds a secret, an exception message or a stack trace.
 A violated guardrail replaces the answer with a notice. The out-of-scope card only flags the question: the answer is returned and marked `flagged`.
 When the guard model fails or times out, the answer is returned with the status `not_checked`.
-The guardrails cover `/api/ask` only. They do not cover `/api/answer`, the write preview and confirm routes, or document text at ingestion.
+The guardrails cover `/api/ask` and `/api/answer`. They do not cover the write preview and confirm routes, or document text at ingestion.
 
 ## Version profile
 
