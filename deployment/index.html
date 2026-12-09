@@ -1690,7 +1690,7 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 A trace never holds a secret, an exception message or a stack trace.
 A violated guardrail replaces the answer with a notice. The out-of-scope card only flags the question: the answer is returned and marked <code>flagged</code>.
 When the guard model fails or times out, the answer is returned with the status <code>not_checked</code>.
-The guardrails cover <code>/api/ask</code> only. They do not cover <code>/api/answer</code>, the write preview and confirm routes, or document text at ingestion.</p>
+The guardrails cover <code>/api/ask</code> and <code>/api/answer</code>. They do not cover the write preview and confirm routes, or document text at ingestion.</p>
 <h2 id="version-profile">Version profile<a class="headerlink" href="#version-profile" title="Permanent link">&para;</a></h2>
 <p>The application and the <code>prepare_demo</code> job start with these switches, as the demo does.
 A project setting with the same name overrides them.

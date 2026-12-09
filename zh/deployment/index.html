@@ -1690,7 +1690,7 @@ AMP 创建两个作业和两个应用。
 追踪中从不包含机密、异常消息或堆栈。
 违反安全规则时，回答会被一条提示替换。超出范围规则只做标记：回答照常返回，状态为 <code>flagged</code>。
 检查模型失败或超时时，回答照常返回，状态为 <code>not_checked</code>。
-安全规则只覆盖 <code>/api/ask</code>，不覆盖 <code>/api/answer</code>、写入预览与确认的路由，也不覆盖摄取时的文档文本。</p>
+安全规则覆盖 <code>/api/ask</code> 和 <code>/api/answer</code>，不覆盖写入预览与确认的路由，也不覆盖摄取时的文档文本。</p>
 <h2 id="_7">版本配置<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>应用和 <code>prepare_demo</code> 作业以这些开关启动，与演示一致。项目设置中的同名变量会覆盖它们。不含 Iceberg 或 Trino 设置。空的项目设置视为未设置；要关闭某个开关，请把它设为 <code>0</code>。</p>
 <table>

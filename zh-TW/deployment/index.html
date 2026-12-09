@@ -1690,7 +1690,7 @@ AMP 會建立兩個作業和兩個應用程式。
 追蹤中從不包含機密、例外訊息或堆疊追蹤。
 違反安全規則時，回答會被一則通知取代。超出範圍卡片只會標記問題：回答照常傳回，並標示為 <code>flagged</code>。
 安全檢查模型失敗或逾時時，回答照常傳回，狀態為 <code>not_checked</code>。
-安全規則只涵蓋 <code>/api/ask</code>。它們不涵蓋 <code>/api/answer</code>、寫入預覽與確認的路由，也不涵蓋擷取時的文件文字。</p>
+安全規則涵蓋 <code>/api/ask</code> 和 <code>/api/answer</code>。它們不涵蓋寫入預覽與確認的路由，也不涵蓋擷取時的文件文字。</p>
 <h2 id="_7">版本設定檔<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
 <p>應用程式和 <code>prepare_demo</code> 作業啟動時會套用這些開關，與示範相同。專案設定中的同名變數會覆寫它們。其中不含 Iceberg 和 Trino 設定。空白的專案設定視為未設定；若要關閉某個開關，請將它設為 <code>0</code>。</p>
 <table>
