@@ -1229,7 +1229,7 @@ The ingest route is <code>/api/ocr</code>. It has three readers: <code>ocr</code
   EMB --&gt; IDX</code></pre>
 <h2 id="printed-pdf">Printed PDF<a class="headerlink" href="#printed-pdf" title="Permanent link">&para;</a></h2>
 <p>The OCR reader sends the file to Mistral OCR.
-The default model is <code>mistral-ocr-latest</code>. <code>MISTRAL_OCR_MODEL</code> overrides it.
+The default model is <code>mistral-ocr-4-1</code>. <code>MISTRAL_OCR_MODEL</code> overrides it.
 A document may be at most 12 MiB.</p>
 <p>OCR returns page markdown.
 It returns the tables of a page apart from the page text.</p>
@@ -1269,7 +1269,7 @@ These links feed <a href="../output-c/">table rows</a>.</p>
 Sources matched by a template are not sent to concept induction.</p>
 <h2 id="recorded-call">Recorded call<a class="headerlink" href="#recorded-call" title="Permanent link">&para;</a></h2>
 <p>The transcription reader sends the audio to Mistral.
-The default model is <code>voxtral-mini-latest</code>. <code>MISTRAL_AUDIO_MODEL</code> overrides it.
+The default model is <code>voxtral-mini-2602</code>. <code>MISTRAL_AUDIO_MODEL</code> overrides it.
 The request asks for speaker separation and segment timestamps.
 A media file may be at most 25 MiB.
 A transcript may hold at most 1500 segments.</p>
