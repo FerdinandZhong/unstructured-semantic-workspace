@@ -50,7 +50,16 @@ from .path1 import Path1Mapper
 
 PROMPT_VERSION = "catalog-v1"
 DEFAULT_MODEL = ci.DEFAULT_MODEL            # induction (already recorded on this model)
-DECISION_MODEL = "mistral-medium-latest"     # children, canonicalise, merge, link, second look, assign
+DECISION_MODEL = "mistral-medium-2604"     # children, canonicalise, merge, link, second look, assign
+
+
+def _models(offline, model, decision_model):
+    """An offline run replays under the names of the shipped recordings; a live run uses the pinned defaults."""
+    from .interpreter import RECORDED_DECISION_MODEL, RECORDED_MODEL
+    return (model or (RECORDED_MODEL if offline else DEFAULT_MODEL),
+            decision_model or (RECORDED_DECISION_MODEL if offline else DECISION_MODEL))
+
+
 FIXTURES = Path(__file__).resolve().parents[1] / "tests_v2" / "fixtures"
 REPLIES_DIR, EMBED_DIR = FIXTURES / "catalog_replies", FIXTURES / "catalog_embeddings"
 INTERPRETATIONS_DIR = FIXTURES / "catalog_interpretations"
@@ -1747,9 +1756,10 @@ class RoutedChat:
 
 
 def run_dataset(dataset, granularity="coarse", *, offline=False, live_chat=None, live_embedder=None,
-                model=DEFAULT_MODEL, decision_model=DECISION_MODEL, live_decision_chat=None,
+                model=None, decision_model=None, live_decision_chat=None,
                 replies_dir=REPLIES_DIR, embed_dir=EMBED_DIR, now=None, cache=None, embeddings=None, extra_docs=()):
     """Induce, then build, export and verify the catalog of one dataset. Also E7 per level."""
+    model, decision_model = _models(offline, model, decision_model)
     from .workspace import load_workspace
     workspace = load_workspace("financial-services" if dataset == "finance" else dataset, local_projections=True)
     cache = RepliesCache(replies_dir, readonly=[ci.DEFAULT_DIR]) if cache is None else cache  # an empty cache is falsy
@@ -1873,11 +1883,14 @@ def output_a_records(dataset, workspace, embedder, interpreter, extra_docs=()):
 
 
 def run_anchored(dataset, *, offline=False, live_chat=None, live_embedder=None, live_decision_chat=None,
-                 live_interpreter=None, model=DEFAULT_MODEL, decision_model=DECISION_MODEL, interpreter_model=None,
+                 live_interpreter=None, model=None, decision_model=None, interpreter_model=None,
                  replies_dir=REPLIES_DIR, embed_dir=EMBED_DIR, interpretations_dir=INTERPRETATIONS_DIR, now=None,
                  cache=None, embeddings=None, extra_docs=(), interpretations_readonly=()):
     """Output A for the dataset's documents, then the anchored catalog, its export and the export checks."""
     from .interpreter import DEFAULT_DIR as RECORDED_INTERPRETATIONS, DEFAULT_MODEL as INTERPRETER_MODEL
+    model, decision_model = _models(offline, model, decision_model)
+    if offline:
+        from .interpreter import RECORDED_MODEL as INTERPRETER_MODEL
     from .interpreter import CachedChat as InterpreterChat, Interpreter
     from .workspace import load_workspace
     workspace = load_workspace("financial-services" if dataset == "finance" else dataset, local_projections=True)
@@ -1994,8 +2007,8 @@ def build_parser():
     parser.add_argument("--dataset", choices=("manufacturing", "finance"), required=True)
     parser.add_argument("--granularity", choices=sorted(ci.GRANULARITY), default="coarse")
     parser.add_argument("--record", action="store_true", help="call the live model and embedder for uncached prompts")
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="induction model")
-    parser.add_argument("--decision-model", default=DECISION_MODEL, help="model for all later catalog steps")
+    parser.add_argument("--model", help="induction model (default: the pinned model live, the recorded name offline)")
+    parser.add_argument("--decision-model", help="model for all later catalog steps (default as --model)")
     parser.add_argument("--design", choices=("anchored", "old"), default="anchored",
                         help="anchored: Output B on Output A (P3b); old: induce everything, then link (P3)")
     parser.add_argument("--out-dir", type=Path, default=Path("qualification/outputB-catalog-2026-11-21c"))
@@ -2028,6 +2041,7 @@ def _main_anchored(args, live_chat, live_decision, live_embedder, key):
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    args.model, args.decision_model = _models(not args.record, args.model, args.decision_model)
     live_chat = live_decision = live_embedder = None
     key = os.environ.get("MISTRAL_API_KEY", "").strip()
     if args.record:

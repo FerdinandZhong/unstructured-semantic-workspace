@@ -24,7 +24,7 @@ flowchart LR
 ## 列印式 PDF
 
 OCR 讀取器會把檔案傳送給 Mistral OCR。
-預設模型是 `mistral-ocr-latest`。`MISTRAL_OCR_MODEL` 可以覆寫它。
+預設模型是 `mistral-ocr-4-1`。`MISTRAL_OCR_MODEL` 可以覆寫它。
 一份文件最大為 12 MiB。
 
 OCR 會傳回每頁的 Markdown。
@@ -81,7 +81,7 @@ xfa:data/<group>[1]/<field>[1] = "<value>"
 ## 通話錄音
 
 轉錄讀取器會把音訊傳送給 Mistral。
-預設模型是 `voxtral-mini-latest`。`MISTRAL_AUDIO_MODEL` 可以覆寫它。
+預設模型是 `voxtral-mini-2602`。`MISTRAL_AUDIO_MODEL` 可以覆寫它。
 請求會要求區分說話者，並提供片段時間戳記。
 一個媒體檔案最大為 25 MiB。
 一份逐字稿最多可有 1500 個片段。

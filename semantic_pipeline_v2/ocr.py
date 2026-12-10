@@ -147,7 +147,7 @@ def request_options(options, definitions=()):
 
 def configuration():
     key = os.environ.get("MISTRAL_API_KEY", "").strip()
-    return MistralOcr(key, os.environ.get("MISTRAL_OCR_MODEL", "mistral-ocr-latest"))
+    return MistralOcr(key, os.environ.get("MISTRAL_OCR_MODEL", "mistral-ocr-4-1"))
 
 
 class NoRedirects(HTTPRedirectHandler):
@@ -156,7 +156,7 @@ class NoRedirects(HTTPRedirectHandler):
 
 
 class MistralOcr:
-    def __init__(self, key, model="mistral-ocr-latest", *, opener=None):
+    def __init__(self, key, model="mistral-ocr-4-1", *, opener=None):
         self._key = key if key and not any(character.isspace() for character in key) else ""
         self.model = model
         self._opener = opener if opener is not None else build_opener(NoRedirects())

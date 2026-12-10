@@ -43,7 +43,7 @@ def test_request_shape_and_normalized_segments():
     assert url == "https://api.mistral.ai/v1/audio/transcriptions"
     assert headers["Authorization"] == "Bearer fixture-token"
     assert headers["Content-type"].startswith("multipart/form-data; boundary=")
-    for part in (b'name="model"', b"voxtral-mini-latest", b'name="diarize"', b'name="timestamp_granularities"',
+    for part in (b'name="model"', b"voxtral-mini-2602", b'name="diarize"', b'name="timestamp_granularities"',
                  b"segment", b'filename="call.m4a"', b"AUDIO"):
         assert part in data
     assert b'name="language"' not in data     # Mistral rejects language together with timestamps
@@ -159,7 +159,7 @@ def test_map_pages_keeps_time_ranges_and_chunks_reach_links(tmp_path, monkeypatc
     with workspace.review_database(tmp_path / "state", Path(pg_bin)) as database, running_server(
             database, ocr=ocr.MistralOcr(""), transcriber=mistral, evidence_dir=tmp_path / "evidence",
             evidence_labeler=labeler, chunk_embedder=None, mapping_embedder=None, interpreter=None) as call:
-        assert call("GET", "/api/ocr")[1]["transcription"] == {"available": True, "model": "voxtral-mini-latest"}
+        assert call("GET", "/api/ocr")[1]["transcription"] == {"available": True, "model": "voxtral-mini-2602"}
         principal["role"] = "reader"
         assert call("POST", "/api/ocr", body)[0] == 403 and not transport.requests
         principal["role"] = "admin"

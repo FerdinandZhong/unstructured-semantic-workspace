@@ -132,12 +132,12 @@ Mistral 会收到每个已处理文件的内容。
 | 步骤 | 模型 |
 | --- | --- |
 | 嵌入 | `mistral-embed` |
-| OCR | `mistral-ocr-latest`（默认） |
-| 转写 | `voxtral-mini-latest`（默认） |
-| 候选清单和决策（管线 A） | `mistral-small-latest`，提示词 `shortlist-v2` 和 `interp-v3` |
-| 归纳（管线 B） | `mistral-small-latest` |
-| 合并确认（管线 B） | `mistral-medium-latest` |
-| 回答计划和读取 | `mistral-small-latest`，可由 `V2_ANSWER_MODEL` 选择 |
+| OCR | `mistral-ocr-4-1`（默认） |
+| 转写 | `voxtral-mini-2602`（默认） |
+| 候选清单和决策（管线 A） | `mistral-small-2603`，提示词 `shortlist-v2` 和 `interp-v3` |
+| 归纳（管线 B） | `mistral-small-2603` |
+| 合并确认（管线 B） | `mistral-medium-2604` |
+| 回答计划和读取 | `mistral-small-2603`，可由 `V2_ANSWER_MODEL` 选择 |
 
 ## 写入规则
 

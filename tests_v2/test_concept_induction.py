@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from semantic_pipeline_v2 import concept_induction as ci
+from semantic_pipeline_v2.interpreter import RECORDED_MODEL
 
 CHUNKS = [
     {"chunk_id": "c1", "title": "Doc A", "text": "The customer commits to order at least 71 units each year."},
@@ -155,7 +156,7 @@ def test_replay_recorded_replies():
     cache = ci.InductionCache(ci.DEFAULT_DIR)
     assert len(cache) > 0, "no recorded replies"
     chunks = ci.dataset_chunks("manufacturing")
-    out = ci.induce(chunks, ci.CachedChat(cache, None, ci.DEFAULT_MODEL), granularity="coarse")
+    out = ci.induce(chunks, ci.CachedChat(cache, None, RECORDED_MODEL), granularity="coarse")
     offered = {c["chunk_id"] for c in chunks}
     assert out and all(c["evidence"] and set(c["evidence"]) <= offered for c in out)
     assert all(c["type"] in ci.TYPES and c["label"] and c["definition"] for c in out)

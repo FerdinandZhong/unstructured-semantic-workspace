@@ -27,7 +27,7 @@ from pathlib import Path
 
 from .embedding_cache import DEFAULT_DIR, CachedEmbedder, EmbeddingCache, RecordedEmbedder
 from .evidence_links import ALIASES, K, VARIANTS, EntityKeys, candidate_settings, interpret_items
-from .interpreter import (DEFAULT_DIR as CHAT_DIR, DEFAULT_MODEL, PROMPTS, CachedChat, ChatCache, Interpreter,
+from .interpreter import (DEFAULT_DIR as CHAT_DIR, DEFAULT_MODEL, PROMPTS, CachedChat, ChatCache, Interpreter, RECORDED_MODEL,
                           MistralChat, _norm)
 from .path1 import ARMS, THRESHOLDS, Path1Mapper
 from .workspace import load_workspace
@@ -181,8 +181,9 @@ def evaluate_interpret(rows, cache, embedder, chat_cache_dir, *, record, model, 
     return pairs, chat, cost, version
 
 
-def evaluate(gold_paths, arm, cache_dir=DEFAULT_DIR, *, record=False, chat_cache_dir=CHAT_DIR, model=DEFAULT_MODEL,
+def evaluate(gold_paths, arm, cache_dir=DEFAULT_DIR, *, record=False, chat_cache_dir=CHAT_DIR, model=None,
              lines=False, offered_only=False, prompt=None, **options):
+    model = model or (DEFAULT_MODEL if record else RECORDED_MODEL)
     rows = [json.loads(line) for path in gold_paths for line in Path(path).read_text(encoding="utf-8").splitlines()
             if line.strip() and not line.startswith("#")]
     cache = EmbeddingCache(cache_dir)
@@ -245,7 +246,7 @@ def main(argv=None):
     parser.add_argument("--record", action="store_true")
     parser.add_argument("--cache", type=Path, default=DEFAULT_DIR, help="embedding cache directory")
     parser.add_argument("--chat-cache", type=Path, default=CHAT_DIR, help="recorded interpreter replies")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", help="default: the pinned model with --record, else the recorded replies' name")
     parser.add_argument("--lines", action="store_true")
     parser.add_argument("--variant", choices=(*VARIANTS, *ALIASES),
                         help="candidate method (default: V2_CANDIDATE_VARIANT, else two_step)")

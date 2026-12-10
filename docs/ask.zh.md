@@ -108,7 +108,7 @@ flowchart TB
 
 失败的模型调用是拒答，从不是编造的回答。
 一个问题花费一到两次模型调用，每次最多再加一次修复。
-默认模型是 `mistral-small-latest`。`V2_ANSWER_MODEL` 可选择其他模型。
+默认模型是 `mistral-small-2603`。`V2_ANSWER_MODEL` 可选择其他模型。
 
 ## 状态
 

@@ -38,7 +38,7 @@ class LabelingError(ValueError):
 
 
 class MistralLabeler:
-    def __init__(self, key="", model="mistral-small-latest", *, opener=None):
+    def __init__(self, key="", model="mistral-small-2603", *, opener=None):
         self._key = key
         self.model = model
         self._opener = opener if opener is not None else build_opener(NoRedirects())

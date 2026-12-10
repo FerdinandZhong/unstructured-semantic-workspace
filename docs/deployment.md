@@ -78,8 +78,8 @@ Without the PostgreSQL tools, the server still starts, read-only, without review
 | Variable | Required | Default | Meaning |
 | --- | --- | --- | --- |
 | `MISTRAL_API_KEY` | Yes | — | Mistral API key. A secret. Never printed. |
-| `MISTRAL_OCR_MODEL` | No | `mistral-ocr-latest` | OCR model |
-| `MISTRAL_AUDIO_MODEL` | No | `voxtral-mini-transcribe-3` | Transcription model for audio uploads. The code default, when unset, is `voxtral-mini-latest`. |
+| `MISTRAL_OCR_MODEL` | No | `mistral-ocr-4-1` | OCR model |
+| `MISTRAL_AUDIO_MODEL` | No | `voxtral-mini-transcribe-3` | Transcription model for audio uploads. The code default, when unset, is `voxtral-mini-2602`. |
 | `DEMO_HOLD_OUT` | No | `MFG-114` | Comma-separated source keys that `prepare_demo` leaves new for a live ingest. Empty prepares every source. |
 | `V2_ICEBERG_ROUTE` | No | empty | `trino` writes confirmed rows to Iceberg through Cloudera Lakehouse Engine (Trino) |
 | `V2_TRINO_URL` | No | empty | HTTPS URL of the Trino endpoint |
@@ -113,8 +113,8 @@ OCR and transcription keep Mistral-shaped requests, so their address must serve 
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `V2_ANSWER_MODEL` | `mistral-small-latest` | Answer plan and read model |
-| `V2_INTERPRETER_MODEL` | `mistral-small-latest` | Pipeline A decision model |
+| `V2_ANSWER_MODEL` | `mistral-small-2603` | Answer plan and read model |
+| `V2_INTERPRETER_MODEL` | `mistral-small-2603` | Pipeline A decision model |
 | `V2_INTERPRET_PROMPT` | `interp-v3` | Pipeline A decision prompt |
 | `V2_CANDIDATE_VARIANT` | `two_step` | Candidate method |
 | `V2_SHORTLIST_POOL` | 60 | First-step list size |
@@ -172,10 +172,10 @@ An empty project setting counts as unset; to turn a switch off, set it to `0`.
 | `V2_TURN_PASSAGES` | `1` | passages split by speaker turn |
 | `V2_ZH_LINKING` | `1` | Chinese-aware linking: normalised dates and numbers, an English gloss for retrieval, and Chinese entity words |
 | `V2_ZH_SOURCES` | `1` | adds the Chinese manufacturing contracts to the sources |
-| `V2_DECISION_MODEL` | `mistral-medium-latest` | the model that decides links |
+| `V2_DECISION_MODEL` | `mistral-medium-2604` | the model that decides links |
 | `V2_LINK_FIXES` | `1` | the first round of linking improvements: newer passage cutting and record-key rules |
 | `V2_LINK_P2` | `1` | the second round: follow-up on prose value by value, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link |
-| `V2_SHORTLIST_MODEL` | `mistral-medium-latest` | the model that shortlists candidates |
+| `V2_SHORTLIST_MODEL` | `mistral-medium-2604` | the model that shortlists candidates |
 
 ## Proxy host setting
 

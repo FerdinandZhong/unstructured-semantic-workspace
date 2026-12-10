@@ -115,7 +115,7 @@ def test_profile_has_the_demo_switches():
     assert set(launch.V2_PROFILE) == EXPECTED_KEYS
     assert launch.V2_PROFILE["V2_LINK_VERIFY"] == "flag"
     assert launch.V2_PROFILE["V2_LINK_FIXES"] == launch.V2_PROFILE["V2_LINK_P2"] == "1"
-    assert launch.V2_PROFILE["V2_DECISION_MODEL"] == launch.V2_PROFILE["V2_SHORTLIST_MODEL"] == "mistral-medium-latest"
+    assert launch.V2_PROFILE["V2_DECISION_MODEL"] == launch.V2_PROFILE["V2_SHORTLIST_MODEL"] == "mistral-medium-2604"
 
 
 def test_app_start_applies_the_profile(monkeypatch, tmp_path):

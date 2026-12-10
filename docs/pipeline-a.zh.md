@@ -74,7 +74,7 @@ r = 1 - (1 - keyword) * (1 - embedding)
 
 ## 3. 决策
 
-决策模型是 `mistral-small-latest`，温度为 0，提示词为 `interp-v3`。
+决策模型是 `mistral-small-2603`，温度为 0，提示词为 `interp-v3`。
 `V2_INTERPRETER_MODEL` 可覆盖该模型。
 它读取段落、段落的上下文和候选清单中各定义的完整卡片。
 它最多返回三条链接，也可以一条都不返回。

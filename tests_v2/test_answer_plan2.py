@@ -177,14 +177,14 @@ def test_a_measure_declared_per_entity_asked_with_no_entity_is_a_clarification(a
 
 def test_the_plan_and_read_model_comes_from_the_environment(monkeypatch):
     class Chat:
-        model = "mistral-small-latest"
+        model = "mistral-small-2603"
 
         def with_model(self, model):
             other = Chat()
             other.model = model
             return other
     monkeypatch.delenv("V2_ANSWER_MODEL", raising=False)
-    assert ap._answer_chat(Chat()).model == "mistral-small-latest"
+    assert ap._answer_chat(Chat()).model == "mistral-small-2603"
     monkeypatch.setenv("V2_ANSWER_MODEL", "mistral-medium-latest")
     assert ap._answer_chat(Chat()).model == "mistral-medium-latest"
 

@@ -74,7 +74,7 @@ That result motivated a wide first list with a model shortlist.
 
 ## 3. Decide
 
-The decision model is `mistral-small-latest`, at temperature 0, with prompt `interp-v3`.
+The decision model is `mistral-small-2603`, at temperature 0, with prompt `interp-v3`.
 `V2_INTERPRETER_MODEL` overrides the model.
 It reads the passage, its context and the full cards of the shortlist.
 It returns at most three links, or none.

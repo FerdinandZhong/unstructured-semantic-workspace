@@ -24,7 +24,7 @@ flowchart LR
 ## Printed PDF
 
 The OCR reader sends the file to Mistral OCR.
-The default model is `mistral-ocr-latest`. `MISTRAL_OCR_MODEL` overrides it.
+The default model is `mistral-ocr-4-1`. `MISTRAL_OCR_MODEL` overrides it.
 A document may be at most 12 MiB.
 
 OCR returns page markdown.
@@ -81,7 +81,7 @@ Sources matched by a template are not sent to concept induction.
 ## Recorded call
 
 The transcription reader sends the audio to Mistral.
-The default model is `voxtral-mini-latest`. `MISTRAL_AUDIO_MODEL` overrides it.
+The default model is `voxtral-mini-2602`. `MISTRAL_AUDIO_MODEL` overrides it.
 The request asks for speaker separation and segment timestamps.
 A media file may be at most 25 MiB.
 A transcript may hold at most 1500 segments.

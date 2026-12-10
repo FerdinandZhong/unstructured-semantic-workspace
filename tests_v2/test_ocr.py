@@ -188,7 +188,7 @@ def test_http_checks_admin_source_original_and_retrieves_mapped_evidence(tmp_pat
         database, ocr=client, evidence_dir=tmp_path / "evidence", evidence_labeler=labeler,
     ) as call:
         status, connector = call("GET", "/api/ocr")
-        assert status == 200 and connector["available"] is True and connector["model"] == "mistral-ocr-latest"
+        assert status == 200 and connector["available"] is True and connector["model"] == "mistral-ocr-4-1"
         assert set(connector["transcription"]) == {"available", "model"}
         assert call("POST", "/api/ocr", body, {"Origin": "http://invalid.example"})[0] == 403
         assert call("POST", "/api/ocr", {**body, "dataset": "manufacturing"})[0] == 404

@@ -75,11 +75,11 @@ VIDEO = {"video/mp4", "video/webm", "video/quicktime", "video/x-matroska"}
 
 def configuration():
     key = os.environ.get("MISTRAL_API_KEY", "").strip()
-    return MistralTranscribe(key, os.environ.get("MISTRAL_AUDIO_MODEL", "voxtral-mini-latest"))
+    return MistralTranscribe(key, os.environ.get("MISTRAL_AUDIO_MODEL", "voxtral-mini-2602"))
 
 
 class MistralTranscribe:
-    def __init__(self, key, model="voxtral-mini-latest", *, opener=None):
+    def __init__(self, key, model="voxtral-mini-2602", *, opener=None):
         self._key = key if key and not any(c.isspace() for c in key) else ""
         self.model = model
         self._opener = opener if opener is not None else build_opener(NoRedirects())

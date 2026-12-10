@@ -27,7 +27,10 @@ from . import telemetry
 from . import zh_text
 
 PROMPT_VERSION = "interp-v3"
-DEFAULT_MODEL = "mistral-small-latest"
+DEFAULT_MODEL = "mistral-small-2603"
+# The names the shipped recordings were keyed under; replay only. Live calls use the pinned defaults.
+RECORDED_MODEL = "mistral-small-latest"
+RECORDED_DECISION_MODEL = "mistral-medium-latest"
 RELATIONS = ("states_value_of", "is_about", "none")
 KEYS = {"interpretation", "links"}
 LINK_KEYS = {"definition_id", "relation", "stated_value", "unit", "period", "entity", "reason"}

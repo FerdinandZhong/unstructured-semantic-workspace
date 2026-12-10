@@ -120,7 +120,7 @@ flowchart TB
 
 模型呼叫失敗就是拒答，從不會是捏造的回答。
 一個問題需要一到兩次模型呼叫，每次最多再加一次修復。
-預設模型是 `mistral-small-latest`。`V2_ANSWER_MODEL` 可選擇其他模型。
+預設模型是 `mistral-small-2603`。`V2_ANSWER_MODEL` 可選擇其他模型。
 
 ## 狀態
 

@@ -792,7 +792,7 @@ def test_retrying_abandons_a_stalled_attempt_and_asks_again(cc, monkeypatch):
     release.set()
 
 
-def test_run_anchored_wraps_the_induction_and_interpreter_clients_once(cc, monkeypatch):
+def test_run_anchored_wraps_the_induction_and_interpreter_clients_once(cc, monkeypatch, tmp_path):
     seen = {}
 
     def fake_output_a(dataset, workspace, embedder, interpreter, extra_docs=()):
@@ -804,5 +804,5 @@ def test_run_anchored_wraps_the_induction_and_interpreter_clients_once(cc, monke
     class Live:
         model, available = "m", True
     with pytest.raises(RuntimeError, match="stop"):
-        cc.run_anchored("manufacturing", live_chat=Live(), live_interpreter=Live())
+        cc.run_anchored("manufacturing", live_chat=Live(), live_interpreter=Live(), interpretations_dir=tmp_path)
     assert isinstance(seen["interpreter"], cc.Retrying) and not isinstance(seen["interpreter"].live, cc.Retrying)

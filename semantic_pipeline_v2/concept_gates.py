@@ -270,6 +270,7 @@ def _growth_command(args):
     """Output A once for the whole dataset (recorded or live), then a catalog per source prefix."""
     from . import concept_catalog as cc
     from .chunk_index import MistralEmbedder
+    from .interpreter import RECORDED_DECISION_MODEL, RECORDED_MODEL
     from .embedding_cache import CachedEmbedder
     from .foundation import load
     key = os.environ.get("MISTRAL_API_KEY", "").strip()
@@ -277,8 +278,8 @@ def _growth_command(args):
         if args.record else (None, None, None)
     full = cc.run_anchored(args.dataset, offline=not args.record, live_chat=live[0], live_decision_chat=live[1],
                            live_embedder=live[2])
-    chat = cc.RoutedChat(ci.CachedChat(full["_cache"], live[0], cc.DEFAULT_MODEL),
-                         cc.CatalogChat(full["_cache"], live[1], cc.DECISION_MODEL))
+    names = (cc.DEFAULT_MODEL, cc.DECISION_MODEL) if args.record else (RECORDED_MODEL, RECORDED_DECISION_MODEL)
+    chat = cc.RoutedChat(ci.CachedChat(full["_cache"], live[0], names[0]), cc.CatalogChat(full["_cache"], live[1], names[1]))
     embedder, workspace = CachedEmbedder(full["_embeddings"], live[2]), full["_workspace"]
     chunks, records, templated = full["_chunks"], full["_records"], set(full["output_a"]["templated_sources"])
     sources = list(dict.fromkeys(c["source"] for c in chunks))

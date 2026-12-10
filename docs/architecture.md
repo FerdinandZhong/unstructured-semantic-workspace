@@ -132,12 +132,12 @@ Use only data you may send to that provider.
 | Step | Model |
 | --- | --- |
 | Embeddings | `mistral-embed` |
-| OCR | `mistral-ocr-latest` (default) |
-| Transcription | `voxtral-mini-latest` (default) |
-| Shortlist and decision (Pipeline A) | `mistral-small-latest`, prompts `shortlist-v2` and `interp-v3` |
-| Induction (Pipeline B) | `mistral-small-latest` |
-| Merge confirmation (Pipeline B) | `mistral-medium-latest` |
-| Answer plan and read | `mistral-small-latest`, selectable by `V2_ANSWER_MODEL` |
+| OCR | `mistral-ocr-4-1` (default) |
+| Transcription | `voxtral-mini-2602` (default) |
+| Shortlist and decision (Pipeline A) | `mistral-small-2603`, prompts `shortlist-v2` and `interp-v3` |
+| Induction (Pipeline B) | `mistral-small-2603` |
+| Merge confirmation (Pipeline B) | `mistral-medium-2604` |
+| Answer plan and read | `mistral-small-2603`, selectable by `V2_ANSWER_MODEL` |
 
 ## Write rules
 

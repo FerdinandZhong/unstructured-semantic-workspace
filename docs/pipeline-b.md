@@ -76,7 +76,7 @@ Its agreement with the gold predicates has not been measured since that change.
 ## 9. Induce
 
 An induction model proposes concepts from the residual.
-The model is `mistral-small-latest`.
+The model is `mistral-small-2603`.
 One concept is one obligation, event, measure, party or attribute.
 It has one unit, one grain and one party role.
 
@@ -86,7 +86,7 @@ Each concept has a signature: type, unit, role and the canonical definitions it 
 Two concepts are compatible when no component conflicts.
 
 Candidate pairs come from embedding similarity above 0.90 among compatible pairs.
-A model confirms each pair. The model is `mistral-medium-latest`.
+A model confirms each pair. The model is `mistral-medium-2604`.
 
 A set is merged only if it is a complete group.
 Every pair in the group must be compatible and confirmed.

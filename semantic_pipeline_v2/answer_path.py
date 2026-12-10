@@ -142,7 +142,7 @@ READ_SYSTEM = (
 )
 
 
-DEFAULT_ANSWER_MODEL = "mistral-small-latest"
+DEFAULT_ANSWER_MODEL = "mistral-small-2603"
 
 
 class PlanError(ValueError):
@@ -2920,7 +2920,7 @@ def _contradicts(summary, conclusion, found):
 
 
 def _answer_chat(chat):
-    """The chat client of the plan and read calls: the model V2_ANSWER_MODEL names (default mistral-small-latest)."""
+    """The chat client of the plan and read calls: the model V2_ANSWER_MODEL names (default mistral-small-2603)."""
     wanted = os.environ.get("V2_ANSWER_MODEL", "").strip() or DEFAULT_ANSWER_MODEL
     if chat is None or getattr(chat, "model", wanted) == wanted or not hasattr(chat, "with_model"):
         return chat

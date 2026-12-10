@@ -120,7 +120,7 @@ Requirements: a Python 3.12 runtime, a Mistral API key, 2 CPU and 8 GB per job a
 | Variable | Required | Meaning |
 | --- | --- | --- |
 | `MISTRAL_API_KEY` | Yes | Mistral API key; a secret, never printed |
-| `MISTRAL_OCR_MODEL` | No | OCR model; default `mistral-ocr-latest` |
+| `MISTRAL_OCR_MODEL` | No | OCR model; default `mistral-ocr-4-1` |
 | `MISTRAL_AUDIO_MODEL` | No | Transcription model; the manifest default is `voxtral-mini-transcribe-3` |
 | `DEMO_HOLD_OUT` | No | Source keys left new for a live ingest; default `MFG-114` |
 | `V2_ICEBERG_ROUTE` | No | `trino` writes confirmed rows to Iceberg through Cloudera Lakehouse Engine (Trino) |

@@ -120,7 +120,7 @@ flowchart TB
 
 A failed model call is a refusal, never a made-up answer.
 A question costs one or two model calls, plus at most one repair each.
-The default model is `mistral-small-latest`. `V2_ANSWER_MODEL` selects another.
+The default model is `mistral-small-2603`. `V2_ANSWER_MODEL` selects another.
 
 ## Statuses
 

@@ -32,7 +32,7 @@ from .tools import NOT_HELD, WITHHELD_DATA, Clarified, Session, _flat as tools_f
 
 # pinned: the "-latest" alias moved to Mistral Large 4, a thinking model (a 37 s understand step, a 136 s first loop step)
 DEFAULT_MODEL = "mistral-large-2512"
-DEFAULT_EVAL_MODEL = "mistral-medium-latest"
+DEFAULT_EVAL_MODEL = "mistral-medium-2604"
 SEND_BACKS = 2
 PLAN_SHARE = 0.25    # of the question's time limit for the plan step: one call and its repair take seconds; 3/4 stays for the loop
 GRACE = 3       # model turns past the tool budget in which the loop, told the budget is spent, may still return a result

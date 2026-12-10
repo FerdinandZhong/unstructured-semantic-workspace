@@ -33,7 +33,7 @@ V2_PROFILE = {
     "V2_FORM_FIELDS": "1", "V2_FOUNDATION": "1", "V2_LINK_VERIFY": "flag", "V2_ONTOLOGY": "1", "V2_PROSE_PASS": "1",
     "V2_RECORD_KEYS": "1", "V2_TURN_PASSAGES": "1", "V2_ZH_LINKING": "1", "V2_ZH_SOURCES": "1",
     "V2_LINK_FIXES": "1", "V2_LINK_P2": "1",   # the two rounds of linking improvements, as the demo runs (7 December 2026)
-    "V2_DECISION_MODEL": "mistral-medium-latest", "V2_SHORTLIST_MODEL": "mistral-medium-latest",
+    "V2_DECISION_MODEL": "mistral-medium-2604", "V2_SHORTLIST_MODEL": "mistral-medium-2604",
 }
 IMPORT_CHECK = """
 import semantic_pipeline_v2.workspace_server, semantic_pipeline_v2.prepare_demo

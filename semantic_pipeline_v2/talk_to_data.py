@@ -327,7 +327,7 @@ class MistralInterpretation:
         request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
-            "model": "mistral-small-latest", "temperature": 0, "max_tokens": 200,
+            "model": "mistral-small-2603", "temperature": 0, "max_tokens": 200,
             "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": (
                 'Select relevant supplied definition indexes. Return JSON {"indexes":["0"]} only, '

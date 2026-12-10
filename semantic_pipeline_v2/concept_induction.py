@@ -32,7 +32,7 @@ from . import providers
 from . import telemetry
 
 PROMPT_VERSION = "induce-v2"
-DEFAULT_MODEL = "mistral-small-latest"
+DEFAULT_MODEL = "mistral-small-2603"
 DEFAULT_DIR = Path(__file__).resolve().parents[1] / "tests_v2" / "fixtures" / "inductions"
 TYPES = ("obligation", "event", "measure", "party", "attribute")
 KEYS = {"label", "definition", "synonyms", "examples", "type", "unit", "grain", "evidence"}
@@ -559,10 +559,12 @@ def main(argv=None):
     parser.add_argument("--dataset", choices=("manufacturing", "finance"), required=True)
     parser.add_argument("--granularity", choices=sorted(GRANULARITY), default="coarse")
     parser.add_argument("--record", action="store_true", help="call the live model for uncached prompts")
-    parser.add_argument("--model", default=DEFAULT_MODEL)
+    parser.add_argument("--model", help="default: the pinned model with --record, the recorded name offline")
     parser.add_argument("--cache", type=Path, default=DEFAULT_DIR)
     parser.add_argument("--out", type=Path)
     args = parser.parse_args(argv)
+    from .interpreter import RECORDED_MODEL
+    args.model = args.model or (DEFAULT_MODEL if args.record else RECORDED_MODEL)
     live = None
     if args.record:
         live = InductionChat(os.environ.get("MISTRAL_API_KEY", "").strip(), args.model)

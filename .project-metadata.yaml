@@ -29,7 +29,7 @@ environment_variables:
       for OCR, embeddings, link interpretation and answers. Never printed.
     required: true
   MISTRAL_OCR_MODEL:
-    default: "mistral-ocr-latest"
+    default: "mistral-ocr-4-1"
     description: "OPTIONAL. OCR model."
     required: false
   MISTRAL_AUDIO_MODEL:
@@ -83,7 +83,7 @@ environment_variables:
   V2_GUARD_MODEL:
     default: ""
     description: >-
-      OPTIONAL. Guard model for Ask, for example mistral-small-latest. It checks each question and each reply and adds
+      OPTIONAL. Guard model for Ask, for example mistral-small-2603. It checks each question and each reply and adds
       model requests. Empty means guardrails are inactive. A guard failure flags the answer and does not block it.
     required: false
   V2_GUARD_CARDS_OFF:

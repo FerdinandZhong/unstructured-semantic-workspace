@@ -78,8 +78,8 @@ PostgreSQL 16 来自 `pgserver` wheel。它不需要 root，也不需要 Docker�
 | 变量 | 是否必需 | 默认值 | 含义 |
 | --- | --- | --- | --- |
 | `MISTRAL_API_KEY` | 是 | — | Mistral API 密钥。是机密。从不打印。 |
-| `MISTRAL_OCR_MODEL` | 否 | `mistral-ocr-latest` | OCR 模型 |
-| `MISTRAL_AUDIO_MODEL` | 否 | `voxtral-mini-transcribe-3` | 音频上传的转写模型。未设置时，代码默认值是 `voxtral-mini-latest`。 |
+| `MISTRAL_OCR_MODEL` | 否 | `mistral-ocr-4-1` | OCR 模型 |
+| `MISTRAL_AUDIO_MODEL` | 否 | `voxtral-mini-transcribe-3` | 音频上传的转写模型。未设置时，代码默认值是 `voxtral-mini-2602`。 |
 | `DEMO_HOLD_OUT` | 否 | `MFG-114` | 以逗号分隔的来源键，`prepare_demo` 会让它们保持未处理，留待实际摄取。为空则准备每个来源。 |
 | `V2_ICEBERG_ROUTE` | 否 | 空 | `trino` 通过 Cloudera Lakehouse Engine (Trino) 把已确认的行写入 Iceberg |
 | `V2_TRINO_URL` | 否 | 空 | Trino 端点的 HTTPS URL |
@@ -113,8 +113,8 @@ OCR 和转写保持 Mistral 形式的请求，因此其地址必须支持该请�
 
 | 变量 | 默认值 | 含义 |
 | --- | --- | --- |
-| `V2_ANSWER_MODEL` | `mistral-small-latest` | 回答计划和读取模型 |
-| `V2_INTERPRETER_MODEL` | `mistral-small-latest` | 管线 A 决策模型 |
+| `V2_ANSWER_MODEL` | `mistral-small-2603` | 回答计划和读取模型 |
+| `V2_INTERPRETER_MODEL` | `mistral-small-2603` | 管线 A 决策模型 |
 | `V2_INTERPRET_PROMPT` | `interp-v3` | 管线 A 决策提示词 |
 | `V2_CANDIDATE_VARIANT` | `two_step` | 候选方法 |
 | `V2_SHORTLIST_POOL` | 60 | 第一步列表大小 |
@@ -168,10 +168,10 @@ Phoenix 收集器默认开启登录；没有密钥时它会拒绝追踪，追踪
 | `V2_TURN_PASSAGES` | `1` | 按发言轮次切分段落 |
 | `V2_ZH_LINKING` | `1` | 支持中文的链接：规范化的日期和数字、用于检索的英文释义，以及中文实体词 |
 | `V2_ZH_SOURCES` | `1` | 把中文制造合同加入来源 |
-| `V2_DECISION_MODEL` | `mistral-medium-latest` | 决定链接的模型 |
+| `V2_DECISION_MODEL` | `mistral-medium-2604` | 决定链接的模型 |
 | `V2_LINK_FIXES` | `1` | 第一轮链接改进：较新的段落切分和记录键规则 |
 | `V2_LINK_P2` | `1` | 第二轮链接改进：对叙述性文字逐值追问、含 3 个以上值的段落最多 8 条链接、行项目的记录键，以及对每条链接的检查给出更宽松的“否” |
-| `V2_SHORTLIST_MODEL` | `mistral-medium-latest` | 为候选项做短名单的模型 |
+| `V2_SHORTLIST_MODEL` | `mistral-medium-2604` | 为候选项做短名单的模型 |
 
 ## 代理主机设置
 

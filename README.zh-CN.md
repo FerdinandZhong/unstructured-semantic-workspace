@@ -120,7 +120,7 @@ AMP 创建两个作业和一个应用。它尚未在真实的 Cloudera AI 工作
 | 变量 | 是否必需 | 含义 |
 | --- | --- | --- |
 | `MISTRAL_API_KEY` | 是 | Mistral API 密钥；机密，从不打印 |
-| `MISTRAL_OCR_MODEL` | 否 | OCR 模型；默认 `mistral-ocr-latest` |
+| `MISTRAL_OCR_MODEL` | 否 | OCR 模型；默认 `mistral-ocr-4-1` |
 | `MISTRAL_AUDIO_MODEL` | 否 | 转写模型；清单默认值是 `voxtral-mini-transcribe-3` |
 | `DEMO_HOLD_OUT` | 否 | 保持未处理、留待实际摄取的来源键；默认 `MFG-114` |
 | `V2_ICEBERG_ROUTE` | 否 | `trino` 通过 Cloudera Lakehouse Engine (Trino) 把已确认的行写入 Iceberg |

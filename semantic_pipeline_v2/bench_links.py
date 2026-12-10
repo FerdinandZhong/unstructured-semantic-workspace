@@ -97,6 +97,8 @@ def run(a):
         replies, live = ChatCache(out / "chat"), Retry(MistralChat(key, a.model))
         if a.replay:   # the same run of another configuration: shared prompts use the same replies, new ones go live
             replies._rows.update(ChatCache(root / "runs" / a.replay / a.part / f"run{n}" / "chat")._rows)
+            if not replies._rows:
+                print(f"warning: --replay {a.replay} has no recorded replies for run{n}; every call will go live", file=sys.stderr)
         chat = CachedChat(replies, live, a.model)
         interpreter = Interpreter(chat, a.model)
         try:
@@ -299,7 +301,7 @@ def main():
         p.add_argument("--runs", type=int, default=5)
         p.add_argument("--env", nargs="*", default=[])
         p.add_argument("--workers", default="2")
-        p.add_argument("--model", default="mistral-small-latest")
+        p.add_argument("--model", help="default: the pinned model; with --replay, the name the recordings used")
     plain.add_argument("--state", default=str(Path.home() / "v2-demo-state-bench"))
     view = sub.add_parser("table")
     view.add_argument("--out", required=True)
@@ -307,6 +309,9 @@ def main():
     view.add_argument("--set", choices=tuple(GOLD))
     view.add_argument("configs", nargs="+")
     a = parser.parse_args()
+    if hasattr(a, "model") and not a.model:
+        from .interpreter import DEFAULT_MODEL, RECORDED_MODEL
+        a.model = RECORDED_MODEL if getattr(a, "replay", None) else DEFAULT_MODEL
     if a.action == "counts":
         for part in ("dev", "heldout"):
             rows = load_rows(part)
