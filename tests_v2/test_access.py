@@ -96,7 +96,7 @@ def test_all_accounts_scope_sources_scripts_and_mutations(tmp_path):
         assert call("GET", "/api/workspace", headers={"Cookie": recovered})[1]["datasets"] == []
     with workspace.review_database(state, Path(pg_bin)) as database:
         access.initialize_access(database)
-        assert database.sql("SELECT count(*) FROM v2_demo_users;") == "5"
+        assert database.sql("SELECT count(*) FROM v2_demo_users;") == "6"
         assert database.sql("SELECT count(*) FROM v2_demo_restrictions;") == "14"
         assert database.sql("SELECT count(*) FROM v2_demo_grants WHERE user_id = 'manufacturing_reader';") == "0"
         assert database.sql("SELECT count(*) FROM review_receipts;") == "1"

@@ -73,7 +73,7 @@ def test_import_models_is_explicit_idempotent_and_survives_a_broken_path(tmp_pat
         assert store.list_definitions(DATASET) and store.list_definitions("manufacturing")
         say = io.StringIO()
         import_models(database, say=lambda m: say.write(m + "\n"))
-        assert say.getvalue().count("already present") == 2
+        assert say.getvalue().count("already present") == 3   # financial-services, manufacturing, vehicle-npi
 
 
 def test_graph_is_empty_without_the_import_and_has_definitions_with_it(tmp_path):
@@ -166,3 +166,43 @@ def test_after_a_confirmed_version_a_new_source_is_previewed_as_an_incremental_u
             assert status == 200, nxt
             assert nxt["incremental"]["new_sources"] == [second] and nxt["version"] != first["version"]
             assert {c["id"] for c in first["concepts"]} <= {c["id"] for c in nxt["concepts"]}
+
+
+class NarrativeChat(Chat):
+    """Induces one untyped concept (no unit, not a party, no dated event) over every chunk it is shown."""
+
+    def complete(self, system, user):
+        data = json.loads(user)
+        if data.get("task") != "induce":
+            return super().complete(system, user)
+        return json.dumps({"concepts": [{"label": "Friendly cooperation spirit", "type": "obligation", "unit": None,
+                                         "definition": "The parties intend to work together.", "synonyms": [],
+                                         "grain": None, "examples": ["work together in good faith"],
+                                         "evidence": [c["id"] for c in data["chunks"]]}]})
+
+
+def test_preview_shows_the_gate_results_and_confirm_is_unchanged(tmp_path, monkeypatch):
+    monkeypatch.setenv("V2_CONCEPT_GATES", "1")
+    with review_database(tmp_path / "state", pg_bin()) as database:
+        import_models(database, say=lambda m: None)
+        index = ChunkIndex(tmp_path / "evidence" / "chunk-index", SPACE)
+        index.ingest(scope=DATASET, source_id=SOURCE, revision="b" * 64, kind="document", name="Note",
+                     units=units_from_pages([{"index": 0, "markdown": "The parties agree to work together in good faith."}]))
+        rows = index.read(DATASET, SOURCE)
+        EvidenceLinks(database).replace(DATASET, SOURCE, [
+            link(r["chunk_id"], SOURCE, field(0), r["text"], relation="is_about") for r in rows])
+        store = SemanticStore(database)
+        with running_server(database, evidence_dir=tmp_path / "evidence", chunk_embedder=Embedder(),
+                            catalog_chat=NarrativeChat()) as call:
+            body = {"dataset": DATASET}
+            status, preview = call("POST", "/api/catalog/build/preview", body)
+            assert status == 200, preview
+            [gone] = preview["gates"]["passages_only"]
+            assert gone["label"] == "Friendly cooperation spirit" and gone["documents"] == 1 and gone["passages"] == 1
+            assert "no unit" in gone["reason"] and gone["unit"] is None and gone["examples"] == ["work together in good faith"]
+            assert all(g["label"] != gone["label"] for g in preview["concepts"])
+            assert preview["gates"]["listed"] == [] and "votes" in preview["gates"]
+            status, done = call("POST", "/api/catalog/build/confirm", {**body, "version": preview["version"]})
+            assert status == 200 and set(done) == {"version", "written"} and store.latest_catalog_version(DATASET) == preview["version"]
+            reader = session(call, "finance_reader")
+            assert call("POST", "/api/catalog/build/preview", body, reader)[0] == 403

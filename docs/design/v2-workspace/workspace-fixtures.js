@@ -309,5 +309,18 @@ const workspaceDatasets = {
       "baselineSource": "original",
       "currentSource": "amendment"
     }
+  },
+  "vehicle-npi": {
+    "name": "Vehicle NPI",
+    "status": "Synthetic model and tables",
+    "sources": [],
+    "trace": [],
+    "definitions": [],
+    "proposal": {},
+    "entity": {
+      "answer": "",
+      "reference": null,
+      "conclusions": {}
+    }
   }
 };

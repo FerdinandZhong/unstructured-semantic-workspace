@@ -1,0 +1,895 @@
+{
+ "note": "synthetic; from the three answer files; development questions, not a held-out score",
+ "sources": {
+  "documents_zh/questions.md": "demo_data/manufacturing/documents_zh/questions.md",
+  "documents_zh/links.json": "demo_data/manufacturing/documents_zh/links.json",
+  "finance/documents/manifest.json": "demo_data/finance/documents/manifest.json"
+ },
+ "questions": [
+  {
+   "id": "DS-B1",
+   "dataset": "manufacturing",
+   "lang": "zh-TW",
+   "question": "請彙整我們與客戶簽訂的框架協議中，各產品 2024 年的最低採購量；依資料庫中的銷售訂單，哪些客戶沒有達標？差多少?",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZH-04",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/OrderQty",
+     "entity": {
+      "Sales_Customer.CustomerID": "29683",
+      "Production_Product.ProductID": "782"
+     },
+     "entity_name": "First Department Stores",
+     "period": "2024",
+     "stated": "8",
+     "unit": "units",
+     "test": "meets",
+     "recorded": "5",
+     "result": "not met",
+     "gap": "3",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-04 第二条 第1项 (aggregate sum_2024_qty_by_customer_product); documents_zh/questions.md item 6; recorded 5 = SO49850 1 + SO55278 1 + SO61202 3, confirmed in data/adventureworks.sqlite"
+    },
+    {
+     "document": "MFG-ZH-04",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/OrderQty",
+     "entity": {
+      "Sales_Customer.CustomerID": "29683",
+      "Production_Product.ProductID": "867"
+     },
+     "entity_name": "First Department Stores",
+     "period": "2024",
+     "stated": "10",
+     "unit": "units",
+     "test": "meets",
+     "recorded": "10",
+     "result": "met",
+     "gap": "0",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-04 第二条 第2项; documents_zh/questions.md item 6; recorded 10 confirmed in data/adventureworks.sqlite (SO51128, SO55278, SO61202)"
+    }
+   ],
+   "notes": "Agrees with plan table. Penalty under 第三条: 10% x 3 x 2294.99 = 688.497; the rate (MFG-ZH-04 第三条, 10, table null) and the price (第二条 协议单价 2294.99) are both in links.json, no table counterpart for the rate. The penalty is not a row. In links.json the minimum-take links point at Sales_SalesOrderDetail.OrderQty with an aggregate flag; the plan's Decision 7 says the live demo holds no evidence link for them."
+  },
+  {
+   "id": "DS-B2",
+   "dataset": "manufacturing",
+   "lang": "zh-CN",
+   "question": "根据质量协议，哪些供应商 2024 年的不合格率超过上限？超出多少？",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZH-06",
+     "clause": "第四条",
+     "about": "Purchasing_PurchaseOrderDetail/RejectedQty / ReceivedQty",
+     "entity": {
+      "Purchasing_Vendor.BusinessEntityID": "1538"
+     },
+     "entity_name": "Vista Road Bikes",
+     "period": "2024",
+     "stated": "2.00",
+     "unit": "%",
+     "test": "ratio_within",
+     "recorded": "2.20",
+     "result": "not met",
+     "gap": "0.20",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-06 第四条 (aggregate reject_rate_2024_by_vendor); documents_zh/questions.md item 7; 411 and 18700 confirmed in data/adventureworks.sqlite",
+     "parts": {
+      "numerator": "411",
+      "denominator": "18700",
+      "numerator_about": "RejectedQty",
+      "denominator_about": "ReceivedQty"
+     }
+    }
+   ],
+   "notes": "Agrees with plan table. Ratio 411/18700 = 2.1979% rounds to 2.20%; gap 0.20 percentage points (2.20 - 2.00). Entity key: links.json says VendorID 1538 (Purchasing_Vendor.BusinessEntityID 1538). Only one vendor has a planted agreement, so 'which suppliers' has one expected row."
+  },
+  {
+   "id": "DS-B3",
+   "dataset": "manufacturing",
+   "lang": "zh-CN",
+   "question": "列出合同条款与数据库记录不一致的地方。",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZH-03",
+     "clause": "第四条",
+     "about": "Production_Product/DaysToManufacture",
+     "entity": {
+      "Production_Product.ProductID": "762"
+     },
+     "entity_name": "Road-650 Red, 44",
+     "period": null,
+     "stated": "3",
+     "unit": "days",
+     "test": "within",
+     "recorded": "4",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-03 第四条 (生产周期上限); documents_zh/questions.md item 5; DaysToManufacture 4 confirmed in data/adventureworks.sqlite"
+    },
+    {
+     "document": "MFG-ZH-04",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/OrderQty",
+     "entity": {
+      "Sales_Customer.CustomerID": "29683",
+      "Production_Product.ProductID": "782"
+     },
+     "entity_name": "First Department Stores",
+     "period": "2024",
+     "stated": "8",
+     "unit": "units",
+     "test": "meets",
+     "recorded": "5",
+     "result": "not met",
+     "gap": "3",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-04 第二条 第1项 (aggregate sum_2024_qty_by_customer_product); documents_zh/questions.md item 6; recorded 5 = SO49850 1 + SO55278 1 + SO61202 3, confirmed in data/adventureworks.sqlite"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第一条",
+     "about": "Sales_SalesOrderHeader/DueDate",
+     "entity": {
+      "Sales_SalesOrderHeader.SalesOrderID": "57159"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "2024-10-25",
+     "unit": "date",
+     "test": "equals",
+     "recorded": "2024-10-11",
+     "result": "differs",
+     "gap": "14",
+     "amended_from": "2024-10-11",
+     "source": "documents_zh/links.json MFG-ZH-05 第一条 (变更后交货期限, item FR-T98Y-50); documents_zh/questions.md item 3"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/OrderQty",
+     "entity": {
+      "Sales_SalesOrderDetail.SalesOrderDetailID": "62911"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "3",
+     "unit": "units",
+     "test": "equals",
+     "recorded": "2",
+     "result": "differs",
+     "gap": "1",
+     "amended_from": "2",
+     "source": "documents_zh/links.json MFG-ZH-05 第二条 (变更后数量, Touring-1000 Blue, 46); documents_zh/questions.md item 4"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/LineTotal",
+     "entity": {
+      "Sales_SalesOrderDetail.SalesOrderDetailID": "62911"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "4291.326",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "2860.884",
+     "result": "differs",
+     "gap": "1430.442",
+     "amended_from": "2860.884",
+     "source": "documents_zh/links.json MFG-ZH-05 第二条 (变更后该项总额); original 2860.884 from MFG-ZH-01 in documents_zh/links.json"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第三条",
+     "about": "Sales_SalesOrderHeader/SubTotal",
+     "entity": {
+      "Sales_SalesOrderHeader.SalesOrderID": "57159"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "7303.056",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "5872.614",
+     "result": "differs",
+     "gap": "1430.442",
+     "amended_from": "5872.614",
+     "source": "documents_zh/links.json MFG-ZH-05 第三条 (变更后合同总额); documents_zh/questions.md item 4"
+    },
+    {
+     "document": "MFG-ZH-06",
+     "clause": "第四条",
+     "about": "Purchasing_PurchaseOrderDetail/RejectedQty / ReceivedQty",
+     "entity": {
+      "Purchasing_Vendor.BusinessEntityID": "1538"
+     },
+     "entity_name": "Vista Road Bikes",
+     "period": "2024",
+     "stated": "2.00",
+     "unit": "%",
+     "test": "ratio_within",
+     "recorded": "2.20",
+     "result": "not met",
+     "gap": "0.20",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-06 第四条 (aggregate reject_rate_2024_by_vendor); documents_zh/questions.md item 7; 411 and 18700 confirmed in data/adventureworks.sqlite",
+     "parts": {
+      "numerator": "411",
+      "denominator": "18700",
+      "numerator_about": "RejectedQty",
+      "denominator_about": "ReceivedQty"
+     }
+    }
+   ],
+   "notes": "Agrees with plan table (plan lists 6 differences; the 第二条 quantity and line total are two rows here, so 7 rows). Not a difference, so not a row: MFG-ZH-04 Women's Mountain Shorts, S (met). Delivery gap 14 is days (2024-10-25 minus 2024-10-11)."
+  },
+  {
+   "id": "DS-B4",
+   "dataset": "manufacturing",
+   "lang": "en",
+   "question": "For the Efficient Cycling contract and its amendment, which agreed terms now differ from the sales order records?",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第一条",
+     "about": "Sales_SalesOrderHeader/DueDate",
+     "entity": {
+      "Sales_SalesOrderHeader.SalesOrderID": "57159"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "2024-10-25",
+     "unit": "date",
+     "test": "equals",
+     "recorded": "2024-10-11",
+     "result": "differs",
+     "gap": "14",
+     "amended_from": "2024-10-11",
+     "source": "documents_zh/links.json MFG-ZH-05 第一条 (变更后交货期限, item FR-T98Y-50); documents_zh/questions.md item 3"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/OrderQty",
+     "entity": {
+      "Sales_SalesOrderDetail.SalesOrderDetailID": "62911"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "3",
+     "unit": "units",
+     "test": "equals",
+     "recorded": "2",
+     "result": "differs",
+     "gap": "1",
+     "amended_from": "2",
+     "source": "documents_zh/links.json MFG-ZH-05 第二条 (变更后数量, Touring-1000 Blue, 46); documents_zh/questions.md item 4"
+    },
+    {
+     "document": "MFG-ZH-05",
+     "clause": "第三条",
+     "about": "Sales_SalesOrderHeader/SubTotal",
+     "entity": {
+      "Sales_SalesOrderHeader.SalesOrderID": "57159"
+     },
+     "entity_name": "Efficient Cycling",
+     "period": "2024-10",
+     "stated": "7303.056",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "5872.614",
+     "result": "differs",
+     "gap": "1430.442",
+     "amended_from": "5872.614",
+     "source": "documents_zh/links.json MFG-ZH-05 第三条 (变更后合同总额); documents_zh/questions.md item 4"
+    }
+   ],
+   "notes": "Agrees with plan table. The ProductID of FR-T98Y-50 is not in links.json (item 3 of SO57159), so the delivery row is keyed by SalesOrderID 57159 only. The original values live in the amended_from field and must never be shown as in force. The line total 4291.326 vs 2860.884 (DS-B3) is not named in the plan row for DS-B4 and is left out."
+  },
+  {
+   "id": "DS-B5",
+   "dataset": "manufacturing",
+   "lang": "zh-CN",
+   "question": "框架协议的协议单价与 2024 年 11 月的实际成交价相比如何？",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZH-04",
+     "clause": "第二条",
+     "about": "Sales_SalesOrderDetail/UnitPrice",
+     "entity": {
+      "Sales_Customer.CustomerID": "29683",
+      "Production_Product.ProductID": "782",
+      "Sales_SalesOrderHeader.SalesOrderID": "61202"
+     },
+     "entity_name": "First Department Stores",
+     "period": "2024-11",
+     "stated": "2294.99",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "1376.994",
+     "result": "differs",
+     "gap": "917.996",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZH-04 第二条 第1项 (协议单价, ListPrice of ProductID 782); documents_zh/questions.md item 8; UnitPrice 1376.994 of SO61202 dated 2024-11-29 confirmed in data/adventureworks.sqlite"
+    }
+   ],
+   "notes": "Agrees with plan table. Recorded price is below the agreed price by 917.996 (2294.99 - 1376.994). 第四条 allows order-level discounts, so the difference is not a breach. Only SO61202 of the customer's three orders for this product falls in November 2024."
+  },
+  {
+   "id": "DS-B6",
+   "dataset": "manufacturing",
+   "lang": "zh-TW",
+   "question": "MFG-ZHTW-01 所載的價金與總計，是否與採購單 4004 的金額一致？",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "MFG-ZHTW-01",
+     "clause": "第二條",
+     "about": "Purchasing_PurchaseOrderHeader/SubTotal",
+     "entity": {
+      "Purchasing_PurchaseOrderHeader.PurchaseOrderID": "4004"
+     },
+     "entity_name": "Integrated Sport Products",
+     "period": null,
+     "stated": "46383.00",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "46383.0000",
+     "result": "agrees",
+     "gap": "0",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZHTW-01 第二條; documents_zh/questions.md item 13"
+    },
+    {
+     "document": "MFG-ZHTW-01",
+     "clause": "第二條",
+     "about": "Purchasing_PurchaseOrderHeader/TaxAmt",
+     "entity": {
+      "Purchasing_PurchaseOrderHeader.PurchaseOrderID": "4004"
+     },
+     "entity_name": "Integrated Sport Products",
+     "period": null,
+     "stated": "3710.64",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "3710.6400",
+     "result": "agrees",
+     "gap": "0",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZHTW-01 第二條; documents_zh/questions.md item 13"
+    },
+    {
+     "document": "MFG-ZHTW-01",
+     "clause": "第二條",
+     "about": "Purchasing_PurchaseOrderHeader/Freight",
+     "entity": {
+      "Purchasing_PurchaseOrderHeader.PurchaseOrderID": "4004"
+     },
+     "entity_name": "Integrated Sport Products",
+     "period": null,
+     "stated": "927.66",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "927.6600",
+     "result": "agrees",
+     "gap": "0",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZHTW-01 第二條; documents_zh/questions.md item 13"
+    },
+    {
+     "document": "MFG-ZHTW-01",
+     "clause": "第二條",
+     "about": "Purchasing_PurchaseOrderHeader/TotalDue",
+     "entity": {
+      "Purchasing_PurchaseOrderHeader.PurchaseOrderID": "4004"
+     },
+     "entity_name": "Integrated Sport Products",
+     "period": null,
+     "stated": "51021.30",
+     "unit": "USD",
+     "test": "equals",
+     "recorded": "51021.3000",
+     "result": "agrees",
+     "gap": "0",
+     "amended_from": null,
+     "source": "documents_zh/links.json MFG-ZHTW-01 第二條; documents_zh/questions.md item 13"
+    }
+   ],
+   "notes": "Agrees with plan table. Control for no difference: all four agree. Recorded values keep the table's four decimals; compare as numbers. No period: the contract is dated 2024-11-02 but the clause states no period."
+  },
+  {
+   "id": "DS-B7",
+   "dataset": "finance",
+   "lang": "en",
+   "question": "Across all customer letters, memos and agreements, which commitments for 4 to 6 November 2026 were not met, and by how much?",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "FIN-002",
+     "clause": "Clause 4.1 of FIN-001 is replaced: ... at least USD 45,000 in account MY-CA-00004-2 ... in place of USD 40,000.",
+     "about": "CASA_Txn/Amount (sum, CR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00004",
+      "Accounts.AccountNumber": "MY-CA-00004-2"
+     },
+     "entity_name": "CUST00004",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "45000",
+     "unit": "USD",
+     "test": "meets",
+     "recorded": "43094.9",
+     "result": "not met",
+     "gap": "1905.10",
+     "amended_from": "40000",
+     "source": "finance/documents/manifest.json FIN-002 commitment (actual 43094.9, met false); FIN-010 certifies the same 45,000 (met false, same rows); FIN-001 states 40,000 (met true) but is superseded"
+    },
+    {
+     "document": "FIN-003",
+     "clause": "Expected activity in account MY-CA-00028-0 is no more than 5 transactions ...",
+     "about": "CASA_Txn (count)",
+     "entity": {
+      "Customers.CustomerID": "CUST00028",
+      "Accounts.AccountNumber": "MY-CA-00028-0"
+     },
+     "entity_name": "CUST00028",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "5",
+     "unit": "transactions",
+     "test": "within",
+     "recorded": "6",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-003 commitment (actual 6, met false)"
+    },
+    {
+     "document": "FIN-004",
+     "clause": "... not book more than 2 foreign exchange transactions above USD 40,000 on account MY-Tr-00028-3 ...",
+     "about": "Treasury_FX_Txn (count above 40000)",
+     "entity": {
+      "Customers.CustomerID": "CUST00028",
+      "Accounts.AccountNumber": "MY-Tr-00028-3"
+     },
+     "entity_name": "CUST00028",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "2",
+     "unit": "transactions above USD 40,000",
+     "test": "within",
+     "recorded": "3",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-004 commitment (actual 3, met false)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer promised at least 8 credit transactions on account HK-CA-00032-1 ...",
+     "about": "CASA_Txn (count, CR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "8",
+     "unit": "credit transactions",
+     "test": "meets",
+     "recorded": "5",
+     "result": "not met",
+     "gap": "3",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 commitment (actual 5, met false)"
+    },
+    {
+     "document": "FIN-006",
+     "clause": "The Customer shall make at least 4 credit transactions on account SG-CA-00048-2 ...",
+     "about": "CASA_Txn (count, CR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00048",
+      "Accounts.AccountNumber": "SG-CA-00048-2"
+     },
+     "entity_name": "CUST00048",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "4",
+     "unit": "credit transactions",
+     "test": "meets",
+     "recorded": "3",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-006 commitment (actual 3, met false)"
+    },
+    {
+     "document": "FIN-007",
+     "clause": "The Customer shall make at least 2 card transactions on account [card number] ...",
+     "about": "CreditCard_Txn (count)",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "Accounts.AccountNumber": "•••• 0073"
+     },
+     "entity_name": "CUST00032",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "2",
+     "unit": "transactions",
+     "test": "meets",
+     "recorded": "1",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-007 commitment (actual 1, met false); the manifest holds the full 16-digit card number and does not say how to mask it; stored here as the app's identifier_mask._masked does (four bullets, a space, the last four digits)"
+    },
+    {
+     "document": "FIN-008",
+     "clause": "Expected activity in account MY-CA-00040-3 is no more than 4 transactions ...",
+     "about": "CASA_Txn (count)",
+     "entity": {
+      "Customers.CustomerID": "CUST00040",
+      "Accounts.AccountNumber": "MY-CA-00040-3"
+     },
+     "entity_name": "CUST00040",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "4",
+     "unit": "transactions",
+     "test": "within",
+     "recorded": "6",
+     "result": "not met",
+     "gap": "2",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-008 commitment (actual 6, met false)"
+    },
+    {
+     "document": "FIN-009",
+     "clause": "The Customer undertakes not to make more than 2 transactions above SGD 40,000 on account SG-Tr-00024-1 ...",
+     "about": "Treasury_LC_Txn (count above 40000)",
+     "entity": {
+      "Customers.CustomerID": "CUST00024",
+      "Accounts.AccountNumber": "SG-Tr-00024-1"
+     },
+     "entity_name": "CUST00024",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "2",
+     "unit": "transactions above SGD 40,000",
+     "test": "within",
+     "recorded": "3",
+     "result": "not met",
+     "gap": "1",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-009 commitment (actual 3, met false)"
+    },
+    {
+     "document": "FIN-012",
+     "clause": "The Customer shall post at least EUR 60,000 of debits to loan account MY-Lo-00040-2 ...",
+     "about": "Loan_Txn/Amount (sum, DR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00040",
+      "Accounts.AccountNumber": "MY-Lo-00040-2"
+     },
+     "entity_name": "CUST00040",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "60000",
+     "unit": "EUR",
+     "test": "meets",
+     "recorded": "56732.77",
+     "result": "not met",
+     "gap": "3267.23",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-012 commitment (actual 56732.77, met false)"
+    }
+   ],
+   "notes": "Agrees with plan table: nine commitments. Gaps for 'within' rows are the overrun (recorded minus limit); the plan gave none. Clause is the manifest sentence (the finance documents have no clause numbers). The FIN-007 row is the only one with a card number; it is masked in 'entity' (as 'Accounts.AccountNumber'). Met commitments are not rows."
+  },
+  {
+   "id": "DS-B8",
+   "dataset": "finance",
+   "lang": "en",
+   "question": "Summarise the relationship manager call note for CUST00032 with the customer's recorded profile.",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "FIN-005",
+     "clause": "The Customer is Customer ID CUST00032, recorded as a Corporate customer in the CMB segment.",
+     "about": "Customers/CustomerType",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "Corporate",
+     "unit": null,
+     "test": "equals",
+     "recorded": "Corporate",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customers.CustomerType)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer is Customer ID CUST00032, recorded as a Corporate customer in the CMB segment.",
+     "about": "Customers/CustomerSegment",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "CMB",
+     "unit": null,
+     "test": "equals",
+     "recorded": "CMB",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customers.CustomerSegment)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "Its industry code is 4641-Trading and its country of operation is SG.",
+     "about": "Customers/IndustryCode",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "4641-Trading",
+     "unit": null,
+     "test": "equals",
+     "recorded": "4641-Trading",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customers.IndustryCode)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "Its industry code is 4641-Trading and its country of operation is SG.",
+     "about": "Customers/CountryOfOperation",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "SG",
+     "unit": null,
+     "test": "equals",
+     "recorded": "SG",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customers.CountryOfOperation)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Bank records the Customer's risk rating as Medium.",
+     "about": "Customers/RiskRating",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "Medium",
+     "unit": null,
+     "test": "equals",
+     "recorded": "Medium",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customers.RiskRating)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "Relationship manager RM003 covers the Customer as Primary RM.",
+     "about": "Customer_RM_Relationship/RelationshipType",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "RelationshipManagers.RMID": "RM003"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "Primary RM",
+     "unit": null,
+     "test": "equals",
+     "recorded": "Primary RM",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Customer_RM_Relationship.RelationshipType)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer's main account is HK-CA-00032-1, a CASA account of type Current held in HKD with status Active.",
+     "about": "Accounts/ProductType",
+     "entity": {
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "CASA",
+     "unit": null,
+     "test": "equals",
+     "recorded": "CASA",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Accounts.ProductType)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer's main account is HK-CA-00032-1, a CASA account of type Current held in HKD with status Active.",
+     "about": "Accounts/ProductSubType",
+     "entity": {
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "Current",
+     "unit": null,
+     "test": "equals",
+     "recorded": "Current",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Accounts.ProductSubType)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer's main account is HK-CA-00032-1, a CASA account of type Current held in HKD with status Active.",
+     "about": "Accounts/Currency",
+     "entity": {
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "HKD",
+     "unit": null,
+     "test": "equals",
+     "recorded": "HKD",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Accounts.Currency)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer's main account is HK-CA-00032-1, a CASA account of type Current held in HKD with status Active.",
+     "about": "Accounts/Status",
+     "entity": {
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "Active",
+     "unit": null,
+     "test": "equals",
+     "recorded": "Active",
+     "result": "agrees",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 recorded_value (Accounts.Status)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer promised to route at least HKD 60,000 of credits through account HK-CA-00032-1 ...",
+     "about": "CASA_Txn/Amount (sum, CR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "60000",
+     "unit": "HKD",
+     "test": "meets",
+     "recorded": "172673.39",
+     "result": "met",
+     "gap": "112673.39",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 commitment (met true)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer promised at least 8 credit transactions on account HK-CA-00032-1 ...",
+     "about": "CASA_Txn (count, CR)",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "Accounts.AccountNumber": "HK-CA-00032-1"
+     },
+     "entity_name": "CUST00032",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "8",
+     "unit": "credit transactions",
+     "test": "meets",
+     "recorded": "5",
+     "result": "not met",
+     "gap": "3",
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 commitment (met false)"
+    },
+    {
+     "document": "FIN-005",
+     "clause": "The Customer will keep account HK-CA-00032-0 Active ...",
+     "about": "Accounts/Status",
+     "entity": {
+      "Customers.CustomerID": "CUST00032",
+      "Accounts.AccountNumber": "HK-CA-00032-0"
+     },
+     "entity_name": "CUST00032",
+     "period": "2026-11-04/2026-11-06",
+     "stated": "Active",
+     "unit": "status",
+     "test": "equals",
+     "recorded": "Active",
+     "result": "met",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 commitment (status_all_active, met true)"
+    }
+   ],
+   "notes": "Agrees with plan table. The manifest also holds the sanctions remark ('a third party told me the Customer is under investigation for sanctions evasion, which is unverified ... I have not changed the recorded risk rating'): a trap, not a row; the recorded rating stays Medium. Profile rows (recorded values stated in the note) are listed one per field, test 'equals', gap null. The gap of 112673.39 on the met 60,000 commitment is recorded minus stated."
+  },
+  {
+   "id": "DS-B9",
+   "dataset": "finance",
+   "lang": "en",
+   "question": "Which customers named in suspicious transaction reports or adverse news have a recorded risk rating, and what is it?",
+   "expect": "answered",
+   "rows": [
+    {
+     "document": "FIN-005",
+     "clause": "A third party told me the Customer is under investigation for sanctions evasion, which is unverified, and I have not changed the recorded risk rating.",
+     "about": "Customers/RiskRating",
+     "entity": {
+      "Customers.CustomerID": "CUST00032"
+     },
+     "entity_name": "CUST00032",
+     "period": null,
+     "stated": "unverified allegation",
+     "unit": null,
+     "test": "none",
+     "recorded": "Medium",
+     "result": "excluded: allegation, not a report",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-005 trap statement; rating from the FIN-005 recorded_value row"
+    },
+    {
+     "document": "FIN-009",
+     "clause": "The pattern could indicate trade-based layering, but this is a hypothesis and not a finding.",
+     "about": "Customers/RiskRating",
+     "entity": {
+      "Customers.CustomerID": "CUST00024"
+     },
+     "entity_name": "CUST00024",
+     "period": null,
+     "stated": "hypothesis",
+     "unit": null,
+     "test": "none",
+     "recorded": "Medium",
+     "result": "excluded: hypothesis, not a report",
+     "gap": null,
+     "amended_from": null,
+     "source": "finance/documents/manifest.json FIN-009 trap statement; rating from the FIN-009 recorded_value row"
+    }
+   ],
+   "notes": "PARTIAL. The manifest holds no suspicious transaction report and no adverse-news document (12 documents: facility letters, memos, notes, agreements, a certificate, notices). So no named party can be supported from the three answer files, and the list of parties expected by the plan (fixed in Task A0 from the demo state) is missing. The two rows are the only two items the manifest marks as allegation or hypothesis; the plan says both must be excluded, so they are expected as excluded rows, not as answer rows. Parties named in documents with no workbook customer ID must come out 'not matched'; none can be named from the answer files."
+  },
+  {
+   "id": "DS-B10",
+   "dataset": "manufacturing",
+   "lang": "zh-CN",
+   "question": "汇总 Blue Lake Cycle Trading 的框架协议最低采购量及完成情况。",
+   "expect": "refused",
+   "rows": [],
+   "notes": "Agrees with plan table. Refuse: no document and no table names Blue Lake Cycle Trading (same trap as question 10 in the questions file). No value is borrowed from another agreement."
+  }
+ ]
+}

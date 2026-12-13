@@ -49,7 +49,7 @@ from .definition_cards import load_cards
 from .evidence_links import EntityKeys, EvidenceLinks, build_links, overlay, to_jsonl
 from .link_measures import identity_keys, identity_link, on as switch_on
 from .interpreter import Interpreter, configured_chat
-from . import admin_status, concept_gates, guard_cards, foundation, guardrails, ontology_view, providers, telemetry, ui_lang, uploads
+from . import admin_status, concept_gates, guard_cards, foundation, guardrails, ontology_view, providers, stated_terms, telemetry, ui_lang, uploads
 from .physical_mapping import (
     PhysicalRows, StalePreview, build_rows, declared, fingerprint, merge_links, row_values, template_links)
 from .iceberg_target import ALLOWED as ICEBERG_ALLOWED, IcebergJobs, IcebergTarget, load as load_iceberg, table_name as iceberg_table
@@ -100,6 +100,21 @@ def entity_keys_of(server, workspace):
         server.entity_keys[workspace["id"]] = EntityKeys(workspace)
     return server.entity_keys[workspace["id"]]
 
+
+
+def gate_summary(catalog, cap=50):
+    """Admin preview only: what each gate did to the induced concepts, so a removed concept leaves a trace."""
+    g = catalog["gates"]
+    text = lambda x: str(x)[:160]
+    def row(x, reason):
+        return {"label": text(x["label"]), "reason": text(reason), "documents": x.get("documents"),
+                "passages": x.get("passages", x.get("evidence")), "unit": x.get("unit"),
+                "examples": [text(e) for e in (x.get("examples") or ())[:2]]}
+    return {"passages_only": [row(x, "gate 3: no unit, party or dated event, kept as passages only") for x in g["passages_only"][:cap]],
+            "waiting": [row(x, x.get("waits")) for x in g["waiting"][:cap]],
+            "listed": [row(x, "passed the gates") for x in g["listed"][:cap]],
+            "expired": [row(x, x.get("reason")) for x in g["expired"][:cap]],
+            "synonyms": g["synonyms"][:cap], "votes": dict(list((catalog.get("votes") or {}).items())[:cap])}
 
 class WorkspaceServer(ThreadingHTTPServer):
     daemon_threads = False
@@ -836,6 +851,7 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             by_status[c["status"]] = by_status.get(c["status"], 0) + 1
         self.send_json(200, mask_extracted({
             "dataset": dataset, "version": catalog["version"], "incremental": catalog["stats"].get("incremental"),
+            **({"gates": gate_summary(catalog)} if catalog.get("gates") else {}),
             "counts": {"concepts": len(concepts), "links": sum(len(c["links"]) for c in concepts), "byStatus": by_status},
             "concepts": [{"id": c["id"], "label": c["label"], "origin": c["origin"], "status": c["status"],
                           "evidence": len(c["evidence"]["chunks"]),
@@ -970,8 +986,9 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
                 rows = with_segments(rows, segments)
             record = next(item for item in workspace["sources"] if item["id"] == source_id)
             keys = entity_keys_of(self.server, workspace)
+            mapper = Path1Mapper(workspace, self.server.mapping_embedder)
             links = build_links(
-                workspace, rows, Path1Mapper(workspace, self.server.mapping_embedder), self.server.interpreter, keys,
+                workspace, rows, mapper, self.server.interpreter, keys,
                 title=record.get("title"), source_kind=record.get("kind"),
                 artifact=index.artifact(rows[0]["content_hash"]) if rows else None,
                 earlier=[k for k in store.read(workspace["id"]) if k["source_id"] != source_id]
@@ -989,6 +1006,9 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
                 "degraded": sum(k["status"] == "degraded" for k in links),
                 "notProcessed": sum(k["status"] == "not_processed" for k in links),
                 "model": links[0]["model_revision"] if links else None}
+            if stated_terms.enabled():   # V2_STATED_TERMS: one call for the document, after its links are saved
+                result["statedTerms"] = stated_terms.for_source(store.database, self.server.interpreter, workspace, record,
+                                                                rows, links, keys, mapper)
         except (ValueError, OSError, RuntimeError, KeyError, StopIteration):
             result["evidenceLinks"] = {"status": "failed", "rows": 0}
 
@@ -1895,7 +1915,8 @@ def create_server(port, review_store=None, *, ocr=None, transcriber=None, eviden
 
 
 FACT_FOLDERS = {"financial-services": ROOT / "demo_data/finance/local/finance_workbook",
-                "manufacturing": ROOT / "demo_data/manufacturing/data/csv"}
+                "manufacturing": ROOT / "demo_data/manufacturing/data/csv",
+                "vehicle-npi": ROOT / "demo_data/vehicle_npi/data/csv"}
 
 
 def load_facts(database, say=print):

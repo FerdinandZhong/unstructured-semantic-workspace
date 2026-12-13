@@ -33,6 +33,8 @@ V2_PROFILE = {
     "V2_FORM_FIELDS": "1", "V2_FOUNDATION": "1", "V2_LINK_VERIFY": "flag", "V2_ONTOLOGY": "1", "V2_PROSE_PASS": "1",
     "V2_RECORD_KEYS": "1", "V2_TURN_PASSAGES": "1", "V2_ZH_LINKING": "1", "V2_ZH_SOURCES": "1",
     "V2_LINK_FIXES": "1", "V2_LINK_P2": "1",   # the two rounds of linking improvements, as the demo runs (7 December 2026)
+    "V2_ASK_ROUTE": "one",   # Ask starts with one routing call: the measured champion (13 December 2026); "0" gives the earlier chain
+    "V2_GATE3_EXAMPLE_UNIT": "1",   # concept gate 3 types a new concept by the unit of its examples
     "V2_DECISION_MODEL": "mistral-medium-2604", "V2_SHORTLIST_MODEL": "mistral-medium-2604",
 }
 IMPORT_CHECK = """

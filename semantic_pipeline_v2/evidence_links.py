@@ -140,16 +140,33 @@ RECORD_FIELDS = ("record_group", "record_role")   # absent from a read when null
 # ---------------------------------------------------------------- entity keys
 
 _KEY_SUFFIX = ("ID", "Number")
+_SNAKE_KEY = re.compile(r"(?:^|_)(?:id|no|number)$")   # supplier_id, order_no, part_number and a bare id
+
+
+def _is_key(column):
+    """A key column by name: CamelCase ID/Number (SalesOrderID) or a snake_case _id/_no/_number (or a bare id)."""
+    return column.endswith(_KEY_SUFFIX) or bool(_SNAKE_KEY.search(column))
+
+
+def _stem(column):
+    """The key column without its ID/Number suffix: SalesOrder for SalesOrderID, sales_order for sales_order_id."""
+    if column.endswith(_KEY_SUFFIX):
+        return re.sub(r"(ID|Number)$", "", column)
+    return _SNAKE_KEY.sub("", column)
 
 
 def _initials(column):
-    """"SO" for SalesOrderID: the first letters of a key column of two or more words, without its ID/Number suffix."""
+    """"SO" for SalesOrderID or sales_order_id: the first letters of a key column of two or more words."""
+    if not column.endswith(_KEY_SUFFIX) and _SNAKE_KEY.search(column):
+        words = [w for w in _stem(column).split("_") if w]
+        return "".join(w[0].upper() for w in words) if len(words) > 1 else None
     words = re.findall(r"[A-Z][a-z]*", re.sub(r"(ID|Number)$", "", column))
     return "".join(w[0] for w in words) if len(words) > 1 else None
 
 
 def _spaced_name(column):
-    return r"\s?".join(re.findall(r"[A-Z][a-z]*|[a-z]+", column)) or column
+    sep = r"[\s_]?" if "_" in column else r"\s?"     # a snake_case name may be written with its underscore
+    return sep.join(re.findall(r"[A-Z][a-z]*|[a-z]+", column)) or column
 
 
 class EntityKeys:
@@ -157,12 +174,12 @@ class EntityKeys:
 
     def __init__(self, workspace, data_dir=None):
         from .definition_cards import ROOT
-        from .workspace import FACTORY, FINANCE_PROJECTIONS
+        from .workspace import FACTORY, FINANCE_PROJECTIONS, NPI
 
         structured = workspace["knowledge"]["structured"]
         source = next(s for s in workspace["sources"] if s["id"] == structured["modelSource"])
         model = load_yaml((ROOT / source["citation"]["path"]).read_bytes())
-        self.keys = {d["name"]: [c for c in d.get("primary_key") or [] if c.endswith(_KEY_SUFFIX)]
+        self.keys = {d["name"]: [c for c in d.get("primary_key") or [] if _is_key(c)]
                      for d in model.get("datasets", [])}
         self.single_key = {d["name"]: d["primary_key"][0] for d in model["datasets"] if len(d.get("primary_key") or []) == 1}
         self.parents = {}  # (table, column) -> the primary-key (table, column) a declared relationship reaches
@@ -173,11 +190,12 @@ class EntityKeys:
                     self.parents.setdefault((rel["from"], f), (rel["to"], t))
         self.children = {}  # table -> [(fk column, parent table, parent key column)] for ID/Number columns
         for (table, column), (parent, key) in self.parents.items():
-            if column.endswith(_KEY_SUFFIX):
+            if _is_key(column):
                 self.children.setdefault(table, []).append((column, *self._canon(parent, key)))
         self.dir = Path(data_dir) if data_dir else (
-            FINANCE_PROJECTIONS if workspace["id"] == "financial-services" else ROOT / FACTORY / "data" / "csv")
-        self._values, self._rows, self._labels = {}, {}, None
+            FINANCE_PROJECTIONS if workspace["id"] == "financial-services"
+            else ROOT / NPI / "data" / "csv" if workspace["id"] == "vehicle-npi" else ROOT / FACTORY / "data" / "csv")
+        self._values, self._rows, self._labels, self._unique = {}, {}, None, {}
         self.fields = {d["name"]: [f["name"] for f in d.get("fields") or []] for d in model.get("datasets", [])}
         self._business = None
         self.model, self.foundation = model, None   # V2_FOUNDATION: build_links sets the given foundation of the source
@@ -211,6 +229,20 @@ class EntityKeys:
             self._values[table, column] = found
         return self._values[table, column]
 
+    def is_unique(self, table, column):
+        """True when every non-empty value of the column occurs once in the table: a value then names one record."""
+        if (table, column) not in self._unique:
+            path = self.dir / f"{table}.csv"
+            held = []
+            if path.is_file() and not path.is_symlink():
+                with path.open(encoding="utf-8", newline="") as stream:
+                    reader = csv.reader(stream)
+                    head = next(reader, [])
+                    at = head.index(column) if column in head else None
+                    held = [row[at] for row in reader if at is not None and len(row) > at and row[at]]
+            self._unique[table, column] = bool(held) and len(held) == len(set(held))    # unreadable or empty: not known to be unique
+        return self._unique[table, column]
+
     def row(self, table, column, value):
         """The first data row of the table whose key column has this value."""
         if (table, column) not in self._rows:
@@ -243,7 +275,7 @@ class EntityKeys:
                 for column in columns:
                     if self._canon(table, column) != (table, column):
                         continue
-                    stem = re.sub(r"(ID|Number)$", "", column)
+                    stem = _stem(column)
                     last = re.findall(r"[A-Z][a-z]*|[a-z]+", stem)[-1:] if stem else []
                     strong = [w for w in (stem, table.rsplit("_", 1)[-1]) if w]
                     weak_words = [w.lower() for w in last if w != stem]
@@ -253,7 +285,9 @@ class EntityKeys:
                     labels.append((table, column, pat(strong) if strong else None,
                                    pat(weak_words) if weak_words else None))
                     # V2_ZH_LINKING: the same words in Chinese (订单 51131, 供应商编号 1518), from a general glossary
-                    zh_strong = [zh_text.ENTITY_WORDS[w] for w in strong if w in zh_text.ENTITY_WORDS]
+                    snake = not column.endswith(_KEY_SUFFIX)    # supplier_id: the glossary keys are capitalised words
+                    zh_strong = [zh_text.ENTITY_WORDS[g] for w in strong
+                                 for g in ((w, w.capitalize()) if snake else (w,)) if g in zh_text.ENTITY_WORDS]
                     zh_weak = [zh_text.ENTITY_WORDS[w.capitalize()] for w in weak_words
                                if w.capitalize() in zh_text.ENTITY_WORDS]
                     zh_pat = lambda alts: re.compile("(?:" + "|".join(alts) + ")" + zh_text.ID_TAIL)  # noqa: E731

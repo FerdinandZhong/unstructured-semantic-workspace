@@ -1,0 +1,25 @@
+test_id,program_id,req_id,method,standard,pass_criteria,target_value,unit
+T-ATLAS-range-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-range,range_bench_test,internal,margin >= 0.10,450.0,km
+T-ATLAS-energy_density-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-energy_density,energy_density_bench_test,internal,margin >= 0.10,180.0,Wh/kg
+T-ATLAS-thermal-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-thermal,thermal_bench_test,ISO-12405,margin >= 0.10,10.0,degC
+T-ATLAS-safety-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-safety,safety_bench_test,internal,margin >= 0.10,500.0,score
+T-ATLAS-range-02-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-range-02,range_bench_test,UN38.3,directional margin >= 0.10; marginal >= 0,450,km
+T-ATLAS-energy_density-02-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-energy_density-02,energy_density_bench_test,GB 38031,directional margin >= 0.10; marginal >= 0,180,Wh/kg
+T-ATLAS-thermal-02-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-thermal-02,thermal_bench_test,IEC 62660,directional margin >= 0.10; marginal >= 0,12,degC
+T-ATLAS-safety-02-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-safety-02,safety_bench_test,ISO-12405,directional margin >= 0.10; marginal >= 0,500,Mohm
+T-ATLAS-cost-02-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-cost-02,cost_bench_test,UN38.3,directional margin >= 0.10; marginal >= 0,120,USD/kWh
+T-ATLAS-range-03-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-range-03,range_bench_test,GB 38031,directional margin >= 0.10; marginal >= 0,450,km
+T-ATLAS-energy_density-03-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-energy_density-03,energy_density_bench_test,IEC 62660,directional margin >= 0.10; marginal >= 0,180,Wh/kg
+T-ATLAS-thermal-03-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-thermal-03,thermal_bench_test,ISO-12405,directional margin >= 0.10; marginal >= 0,12,degC
+T-ATLAS-safety-03-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-safety-03,safety_bench_test,UN38.3,directional margin >= 0.10; marginal >= 0,500,Mohm
+T-ATLAS-cost-03-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-cost-03,cost_bench_test,GB 38031,directional margin >= 0.10; marginal >= 0,120,USD/kWh
+T-ATLAS-range-04-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-range-04,range_bench_test,IEC 62660,directional margin >= 0.10; marginal >= 0,450,km
+T-ATLAS-energy_density-04-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-energy_density-04,energy_density_bench_test,ISO-12405,directional margin >= 0.10; marginal >= 0,180,Wh/kg
+T-ATLAS-thermal-04-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-thermal-04,thermal_bench_test,UN38.3,directional margin >= 0.10; marginal >= 0,12,degC
+T-ATLAS-safety-04-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-safety-04,safety_bench_test,GB 38031,directional margin >= 0.10; marginal >= 0,500,Mohm
+T-ATLAS-cost-04-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-cost-04,cost_bench_test,IEC 62660,directional margin >= 0.10; marginal >= 0,120,USD/kWh
+T-ATLAS-range-05-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-range-05,range_bench_test,ISO-12405,directional margin >= 0.10; marginal >= 0,450,km
+T-ATLAS-energy_density-05-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-energy_density-05,energy_density_bench_test,UN38.3,directional margin >= 0.10; marginal >= 0,180,Wh/kg
+T-ATLAS-thermal-05-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-thermal-05,thermal_bench_test,GB 38031,directional margin >= 0.10; marginal >= 0,12,degC
+T-ATLAS-safety-05-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-safety-05,safety_bench_test,IEC 62660,directional margin >= 0.10; marginal >= 0,500,Mohm
+T-ATLAS-cost-05-01,PACK-ATLAS-01@atlas-v2,REQ-ATLAS-cost-05,cost_bench_test,ISO-12405,directional margin >= 0.10; marginal >= 0,120,USD/kWh

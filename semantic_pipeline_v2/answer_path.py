@@ -226,13 +226,32 @@ def _refusal(ctx, status, reason, **extra):
 
 # ---------------------------------------------------------------- stage 2: what code resolves from the question
 
+def _is_name_column(column):
+    """True for a column that holds a record's name: `LegalName`, `name`, `supplier_name`."""
+    low = column.lower()
+    return column.endswith("Name") or low == "name" or low.endswith("_name")
+
+
+def _names_records(ctx, table, column):
+    """`_is_name_column`, and for a column matched only by the lowercase rule (`name`, `part_name`) also that its values are
+    unique in the table: a repeating value ("assembly_cost component 1") describes parts, it names no record. A column
+    ending in `Name` is a name as before. The caller has checked `_readable(ctx, table)`."""
+    return column.endswith("Name") or (_is_name_column(column) and _readable(ctx, table) and ctx.ek.is_unique(table, column))
+
+
+def _id_names_records(ctx, ident):
+    """`_names_records` for a field id (`field/<table>/<column>`, or only a column): the table is the id's second-last segment."""
+    parts = str(ident).split("/")
+    return _names_records(ctx, parts[-2], parts[-1]) if len(parts) > 1 else parts[-1].endswith("Name")
+
+
 def _name_columns(ctx):
     """(table, key column, name column) for tables with a one-column key and a text column that holds names."""
     out = []
     for f in ctx.ws["knowledge"]["structured"]["fields"]:
         table, column = f["name"].split("/")
         key = ctx.ek.single_key.get(table)
-        if key and column != key and column.endswith("Name") and f.get("datatype") == "String" and _readable(ctx, table):
+        if key and column != key and f.get("datatype") == "String" and _readable(ctx, table) and _names_records(ctx, table, column):
             out.append((table, key, column))
     return out
 
@@ -616,7 +635,7 @@ def _normalize(plan, ctx, offers):
             holder = _holder(ctx, f["field"], f["value"])
             if holder:                       # the one field of that name that holds the value ("Sales_Customer/Name")
                 f["field"] = holder
-            elif holder is None and not _is_number(f["value"]) and str(f["field"]).endswith("Name"):
+            elif holder is None and not _is_number(f["value"]) and _id_names_records(ctx, f["field"]):
                 plan["parties"].append(f["value"].strip())    # a name no record holds: a party the data does not identify
                 continue
         if isinstance(f["value"], str) and f["value"].strip() in offers["numbers"]:
@@ -846,7 +865,7 @@ def _holder(ctx, ident, value):
     """For a field id that does not exist: the one field with that column name whose column holds the value; False
     when several hold it; None when none does."""
     want = str(value).strip().casefold()
-    if not str(ident).endswith("Name"):
+    if not _id_names_records(ctx, ident):
         return None       # only a name moves; any other unknown field is repaired by the model, which names the fields
     held = [k for k in _same_column(ctx, ident)
             if any(v.strip().casefold() == want for v in ctx.ek.values(*k.split("/")[1:3]))]
@@ -1364,7 +1383,7 @@ def _link_value(ctx, field, stated):
         match = [v for v in known if v.strip() in codes]
     label = field.get("label") or column
     identifying = column in ctx.ek.keys.get(table, ()) or ctx.ek.single_key.get(table) == column or (
-        bool(ctx.ek.single_key.get(table)) and column.endswith("Name"))
+        bool(ctx.ek.single_key.get(table)) and _names_records(ctx, table, column))
     owners = [t for t, k in ctx.ek.single_key.items() if k == column and t != table]   # the table this column is the key of
     if not match and owners:
         if any(stated in ctx.ek.values(t, column) for t in owners):
@@ -1416,10 +1435,20 @@ def _relocate(ctx, measure, stated):
     return hits[0] if hits else None
 
 
+class MeasureNotComputable(ValueError):
+    """A ratio metric whose parts do not sit in one table: it has no table to read. A ValueError, as before, for the
+    callers that already skip a ValueError; `answer()` turns it into a refusal."""
+
+
 def _metric_base(metric, defs):
     ansi = (_get_ansi_expr(metric) or "").strip()
     ratio = re.match(r"^([A-Za-z_]\w*)\s*/\s*([A-Za-z_]\w*)\s*$", ansi)
-    return _ratio_parts(ratio.group(1), ratio.group(2), defs)[0] if ratio else _helios(metric.get("source_metadata") or {}).get("dataset")
+    if not ratio:
+        return _helios(metric.get("source_metadata") or {}).get("dataset")
+    try:
+        return _ratio_parts(ratio.group(1), ratio.group(2), defs)[0]
+    except ValueError as error:
+        raise MeasureNotComputable(str(error)) from None
 
 
 class UnknownRecord(LookupError):
@@ -1575,8 +1604,11 @@ def _direction(ctx, plan):
     asked = _qwords(ctx.question)
     names = set()      # word pairs of the model's other names: a word inside one of them names that, not a value
     for other in ctx.defs:
-        if other.get("kind") == "metric" and _metric_base(other, ctx.defs) == base:
-            continue   # a metric of the measured table ("CASA credit turnover") names one of its values, not another thing
+        try:
+            if other.get("kind") == "metric" and _metric_base(other, ctx.defs) == base:
+                continue   # a metric of the measured table ("CASA credit turnover") names one of its values, not another thing
+        except MeasureNotComputable:      # a ratio over two tables has no one base: not a metric of the measured table
+            pass
         for text in (other.get("label"), other.get("source_id", "").rsplit("/", 1)[-1]):
             ws = split(text)
             names |= set(zip(ws, ws[1:]))
@@ -2586,7 +2618,7 @@ def _exists(ctx, question, shown):
     if not fields:
         return None
     names = [(t, c, d) for t, cols in sorted(fields.items()) for c, d in cols
-             if c.endswith("Name") and (d.get("source_metadata") or {}).get("datatype") == "String"]
+             if _names_records(ctx, t, c) and (d.get("source_metadata") or {}).get("datatype") == "String"]
     things = thing if thing.endswith("s") else thing + "s"
     if not names:
         table = sorted(fields)[0]
@@ -3000,12 +3032,12 @@ def _native_spans(ctx, asked):
     return [s for n in names if isinstance(n, str) for s in _spans(asked, n)]
 
 
-def _nameable(d):
+def _nameable(ctx, d):
     """A definition a reviewed name may stand for: a measure or attribute. An identifier or a name column holds the
     record itself, which entity linking resolves from data; a concept about the whole record names no value of it."""
-    column = d["source_id"].split("/")[-1]
+    table, column = d["source_id"].split("/")[-2:]
     return d["kind"] == "metric" or (_helios(d.get("source_metadata") or {}).get("role") != "identifier"
-                                     and not column.endswith("Name"))
+                                     and not _names_records(ctx, table, column))
 
 
 def _match_catalog(ctx, catalog, offers):
@@ -3018,7 +3050,7 @@ def _match_catalog(ctx, catalog, offers):
     asked = [_stem(w) for w in raw]
     native = _native_spans(ctx, asked)
     named = [s for e in offers["entities"] for s in _spans(asked, e.get("span") or e.get("text") or "")]
-    full = {d["id"] for d in ctx.defs if d.get("kind") in ("metric", "field") and _nameable(d)}
+    full = {d["id"] for d in ctx.defs if d.get("kind") in ("metric", "field") and _nameable(ctx, d)}
     found = []
     for c in catalog.get("concepts") or ():
         hits = [(name, via, s) for name, via in [(c["label"], "label"), *((x, "synonym") for x in c.get("synonyms") or ())]
@@ -3037,7 +3069,12 @@ def _match_catalog(ctx, catalog, offers):
                 and k.get("definition_id") in full]
         exact = [k for k in live if k["predicate"] == "exactMatch"]
         definitions = sorted({k["definition_id"] for k in exact or live})
-        tables = [_measure_table(ctx, _short(d)) for d in definitions]
+        tables = []
+        for d in list(definitions):
+            try:
+                tables.append(_measure_table(ctx, _short(d)))
+            except MeasureNotComputable:      # a ratio over two tables: no table to read, so the concept does not use it
+                definitions.remove(d)
         if len(tables) != len(set(tables)):
             definitions = []    # several values of one record: the name names the record, not one value of it
         ctx.matched.append({"id": c["id"], "label": c["label"], "status": c["status"], "matched": " ".join(raw[span[0]:span[1]]),
@@ -3097,7 +3134,7 @@ def _semantics(ctx, mode, catalog, reply):
     # it names the records the measure counts or a filter or the grouping reads: it links to their identifier or name)
     # or the reading (its linked passages were offered)
     limiting = set(used) | ({ctx.by_short[plan["group_by"]]["id"]} if plan.get("group_by") in ctx.by_short else set())
-    record = {d["id"]: d["source_id"].split("/")[-2].lower() for d in ctx.defs if d.get("kind") == "field" and not _nameable(d)}
+    record = {d["id"]: d["source_id"].split("/")[-2].lower() for d in ctx.defs if d.get("kind") == "field" and not _nameable(ctx, d)}
     table_of = {d["id"]: d["source_id"].split("/")[-2].lower() for d in ctx.defs if d.get("kind") == "field"}
     tables = ({table_of.get(d) for d in limiting} | {(_measure_table(ctx, plan.get("measure")) or "").lower()}) - {None, ""}
 
@@ -3845,7 +3882,8 @@ def _intent(ctx, plan, offers):
             return _intent(ctx, plan, offers)
         hints = [{"label": BY_LABEL.format(label=f.get("label") or f["source_id"].split("/")[-1]),
                   "text": f"{stem}, by {f.get('label') or f['source_id'].split('/')[-1]}?", "definition": d["id"]} for f in fields]
-        return {"status": "clarify", "reason": NOT_GROUPED, "_cause": ("hints", {"hints": hints, "hintKind": "question"} if hints else {})}
+        return {"status": "clarify", "reason": NOT_GROUPED, "_giveUp": "not_grouped",      # a process give-up (flags["giveUp"])
+                "_cause": ("hints", {"hints": hints, "hintKind": "question"} if hints else {})}
     if ranking and plan["group_by"]:
         if ranking.re is _RANK_N:      # "the 3 best-selling products": the number before the ranking word is the size
             low = ranking.group(2).lower() in _LOW
@@ -4090,6 +4128,8 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
     stored, corrected Output A links the principal may read. `catalog` is `published_catalog(...)` (already scoped to
     the principal); it is used only when V2_ASK_CATALOG is "published". The reply carries `semantics` (contract C1)."""
     _mark("understand")
+    if isinstance(flags, dict):
+        flags.pop("giveUp", None)       # a retry (`_relative_retry`) shares the dict: a give-up of the first call is not the second's
     mode = catalog_mode()
     original = original or question           # what the person typed, in its own language (read only by the check)
     question, before = preceding(question)    # "versus the year before" beside a stated year names the year before it
@@ -4105,11 +4145,15 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
         ctx.settled = list(settled or ())
         return ctx
     ctx = fresh()
-    if ask_verify.enabled() and chat is not None and workspace["id"] in principal["datasets"]:
-        reply = _verified(fresh, question, workspace, principal, chat, original, earlier)
-        ctx = reply.pop("_ctx")
-    else:
-        reply = _answer(ctx, question, workspace, principal, chat)
+    try:
+        if ask_verify.enabled() and chat is not None and workspace["id"] in principal["datasets"]:
+            reply = _verified(fresh, question, workspace, principal, chat, original, earlier)
+            ctx = reply.pop("_ctx")
+        else:
+            reply = _answer(ctx, question, workspace, principal, chat)
+    except MeasureNotComputable:      # a plan or a linked concept names a ratio over two tables
+        reply = _refusal(ctx, "refused", "The measure cannot be computed from the data as it is defined, so no figure is returned.",
+                         refusalReason="no supported answer")
     reply.pop("_planFacts", None)
     # A9: `flags` (a dict, or None) gets {"unmet": True} for an answer whose required document needs were all not found;
     # read by `ask_actions._engines` only, so the reply itself is unchanged
@@ -4119,6 +4163,12 @@ def answer(question, workspace, principal, *, database=None, chunks=None, links=
             and not _short_note((reply.get("plan") or {}).get("unsupported"), question):
         reply.update(status="clarify", reason=NAMES_NOTHING, summary=NAMES_NOTHING, _cause=("hints", _measure_hints(ctx)))
         reply.pop("refusalReason")
+        reply.pop("_giveUp", None)       # a question that names nothing is asked back by code: grounded, not a give-up
+    # a process give-up (the answer path could not plan, read or check, or a document question it left open) gets its code in
+    # `flags`: read by `ask_actions` for the rescue only, so the reply itself is unchanged
+    give_up = reply.pop("_giveUp", None)
+    if give_up and reply["status"] != "answered" and isinstance(flags, dict):
+        flags["giveUp"] = give_up
     cause = reply.pop("_cause", None)
     if reply["status"] == "clarify" or cause is not None:
         try:
@@ -4193,7 +4243,7 @@ def _verified(fresh, question, workspace, principal, chat, original, earlier):
                 return stop(PASSAGE_NO, "no supported answer", plan=reply.get("plan"))
         return {**reply, "_ctx": ctx}
     except ask_verify.NotChecked:
-        return stop(NOT_CHECKED, "not checked")
+        return stop(NOT_CHECKED, "not checked", _giveUp="not_checked")
     except (ChatError, ChatMiss) as error:
         return stop("The question could not be checked, because the model could not be reached: " + str(error), "model unavailable")
 
@@ -4219,7 +4269,8 @@ def _plan_parts(ctx, plan, offers):
         field = ctx.by_short.get(f["field"])
         values = f["value"] if isinstance(f["value"], list) else [f["value"]]
         shown = " ".join(str(v) for v in values)
-        meaning = (_helios(field.get("source_metadata") or {}).get("values") or {}).get(str(f["value"]), "")
+        meanings = _helios(field.get("source_metadata") or {}).get("values")      # a dict of meanings, or a plain list of values
+        meaning = (meanings if isinstance(meanings, dict) else {}).get(str(f["value"]), "")
         label = f"{_table_name(ctx, field['source_id'].split('/')[-2])} {_name(ctx, field)}"
         parts.append({"id": f"F{i}", "means": f"{label} {f.get('op', '=')} {shown} {meaning}".strip(), "text": f"{names(field)} {shown}", "value": shown,
                       "held": _holds(ctx, field, f.get("op", "="), values, d)})
@@ -4284,12 +4335,20 @@ def _listed_of(ctx, table):
     return out
 
 
+class _PlanUnreadable(Exception):
+    """A part of the plan could not be read by the check of what the plan leaves out or adds."""
+
+
 def _gap(ctx, plan, offers):
     """None, or (message for the planner, words for the person, hints) when the plan does not hold what was asked."""
     if ctx.wanted is None or not plan["measure"]:
         return None
+    try:        # a part of the plan the check cannot read is a planning failure (`_PlanUnreadable`), never a crash; the model's own
+        parts = _plan_parts(ctx, plan, offers)      # errors (ChatError, ChatMiss) are not caught here: `_verified` answers them
+    except (AttributeError, TypeError, KeyError, IndexError) as error:
+        raise _PlanUnreadable(f"{type(error).__name__}: {error}") from None
     missing, made = ask_verify.gaps(_verify_chat(ctx.chat), {**ctx.wanted, "measure": None if ctx.fixed else ctx.wanted["measure"]},
-                                    _plan_parts(ctx, plan, offers), _gap_words, ctx.source, ctx.typed,
+                                    parts, _gap_words, ctx.source, ctx.typed,
                                     _listed_of(ctx, _measure_table(ctx, plan["measure"])))
     if ctx.fixed is not None and ctx.caveats:
         missing = []          # a chosen definition says on the card what it could not take
@@ -4374,9 +4433,9 @@ def _answer(ctx, question, workspace, principal, chat):
         _note(error=f"The model's plan was invalid twice ({error})")
         if ctx.fixed is not None:
             return _refusal(ctx, "refused", NOT_PLANNED_CHOSEN.format(label=_name(ctx, ctx.fixed)), refusalReason="not planned",
-                            entities=shown, plannerError=str(error), _cause="chosen")
+                            entities=shown, plannerError=str(error), _cause="chosen", _giveUp="not_planned")
         return _refusal(ctx, "refused", NOT_PLANNED, refusalReason="not planned", entities=shown, plannerError=str(error),
-                        plannerReply=str(replies[-1])[:2000] if replies else None, _cause=("tried", tried))
+                        plannerReply=str(replies[-1])[:2000] if replies else None, _cause=("tried", tried), _giveUp="not_planned")
     try:        # access first: a plan on a withheld table is refused before any check that reads or echoes its values
         _check_sources(ctx.ws, _plan_tables(ctx, plan))
     except SourceWithheld as exc:
@@ -4483,12 +4542,17 @@ def _answer(ctx, question, workspace, principal, chat):
         return _refusal(ctx, "clarify", ambiguous, entities=shown, definitions=definitions, plan=plan,
                         _cause=("definitions", ctx.choice))
 
-    gap = _gap(ctx, plan, offers)
+    try:
+        gap = _gap(ctx, plan, offers)
+    except _PlanUnreadable as error:     # a part of the plan the check cannot read: no plan, no crash
+        _note(error=f"The plan could not be checked ({error})")
+        return _refusal(ctx, "refused", NOT_PLANNED, refusalReason="not planned", entities=shown, plannerError=str(error),
+                        _giveUp="not_planned")
     if gap and ctx.gap is None:
         return {**_refusal(ctx, "clarify", gap[0]), "_gap": gap[0] + "."}
     if gap:
         return _refusal(ctx, "clarify", CONDITION_GAP.format(gaps=gap[0]), entities=shown, definitions=definitions, plan=plan,
-                        _cause=("hints", {"hints": gap[1], "hintKind": "choice"}))
+                        _cause=("hints", {"hints": gap[1], "hintKind": "choice"}), _giveUp="condition_gap")
 
     # stage 4-5: bind and compute
     _mark("query")
@@ -4588,7 +4652,8 @@ def _answer(ctx, question, workspace, principal, chat):
                                 + str(error), refusalReason="model unavailable", entities=shown, plan=plan)
             except PlanError as error:
                 # the technical text is a reviewer's field the card does not show
-                return deferred or _refusal(ctx, "refused", NOT_READ, refusalReason="not read", entities=shown, plan=plan, plannerError=str(error))
+                return deferred or _refusal(ctx, "refused", NOT_READ, refusalReason="not read", entities=shown, plan=plan, plannerError=str(error),
+                                           _giveUp="not_read")
         if ctx.wanted is None and measure is None and any(found) and not used_entities and not _COMMIT.search(question) and not _id_tokens(ctx, question) \
                 and not re.search(r"[\u4e00-\u9fff]", question) \
                 and not any(x and (x["clause"].get("concept") or _clause_shares(question, x["clause"], not grounded)) for x in found):
@@ -4599,7 +4664,7 @@ def _answer(ctx, question, workspace, principal, chat):
         others = _other_document(ctx, question, found) if measure is None and not plan["entities"] and not _COMMIT.search(question) \
             and not named_docs and not _reference_tokens(ctx, question, offers) else []
         if others:
-            return _refusal(ctx, "clarify", OTHER_DOCUMENT, entities=shown, plan=plan, _cause=("hints", {"hints": [
+            return _refusal(ctx, "clarify", OTHER_DOCUMENT, entities=shown, plan=plan, _giveUp="other_document", _cause=("hints", {"hints": [
                 {"label": t, "text": f"{question.rstrip('?.! ')}, in the document {t}?"} for _, t in others], "hintKind": "question"}))
         tokens = _reference_tokens(ctx, question, offers)
         if tokens and any(found):

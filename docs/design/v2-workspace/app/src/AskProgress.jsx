@@ -166,7 +166,24 @@ export function StepRail({count, max}) {
 // unknown code shows nothing.
 const PHASE = {direct: 'Trying a direct plan…', stepwise: 'The direct plan was not enough; searching step by step…'};
 
-export function InlineSteps({model, steps, live, recent, earlier, phase, onOpenPanel}) {
+// Which path answered and why (plan 2026-12-10-v2-ask-one-router, A7 and A14): from the reply's usage {route: {path, why,
+// declined}, fallback}. Only the one-router switch sets it, so with the switch off there is no line. Codes the page does
+// not know show nothing.
+const PATH = {direct: 'the single-plan path', loop: 'the step-by-step search', summary: 'the documents-and-records summary'};
+const WHY = {model: 'chosen by the router', conversation: 'this replies to the search\'s own question', definition: 'you clicked a definition',
+  agent_off: 'the step-by-step search is off', invalid_reply: 'the router\'s reply was not usable, so the default was used',
+  provider_error: 'the router could not be reached, so the default was used', no_model: 'no model is set up, so the default was used',
+  summary_off: 'the summary is off, so the default was used'};
+export function routeLine(usage) {
+  const route = usage?.route;
+  if (!route || !PATH[route.path]) return '';
+  if (usage.fallback === 'clarify') return t('The single-plan path asked back with fewer than two choices, so the step-by-step search ran once');
+  if (usage.fallback === 'error') return t('The single-plan path failed, so the step-by-step search ran once');
+  if (route.declined) return t('The documents-and-records summary declined, so the single-plan path answered');
+  return WHY[route.why] ? t('Answered by {path} ({reason})', {path: t(PATH[route.path]), reason: t(WHY[route.why])}) : '';
+}
+
+export function InlineSteps({model, steps, live, recent, earlier, phase, usage, onOpenPanel}) {
   const [open, setOpen] = useState(false);
   steps = steps || [];
   const phaseLine = PHASE[phase];
@@ -185,7 +202,9 @@ export function InlineSteps({model, steps, live, recent, earlier, phase, onOpenP
   if (!steps.length) return null;
   const total = Math.max(0, ...steps.map(step => (step.startMs ?? 0) + (step.ms ?? 0)));
   const failed = steps.find(step => step.state === 'failed');
+  const routed = routeLine(usage);
   return <div className={'pf-isteps' + (open ? ' open' : '')} data-steps>
+    {routed && <p className="pf-isteps-route" data-route={usage.route.path} data-route-why={usage.route.why}>{routed}</p>}
     <div className="pf-isteps-head">
       <span className="pf-ist-ribbon" aria-hidden="true">{steps.map(step => <i key={step.key} className={step.state} />)}</span>
       <span className="pf-ist-summary" data-steps-summary>{failed ? t('{count} steps · {time} · stopped at {title}', {count: steps.length, time: duration(total), title: serverText(failed.title)}) : t('{count} steps · {time}', {count: steps.length, time: duration(total)})}</span>

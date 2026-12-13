@@ -1,0 +1,46 @@
+[
+ {
+  "key": "ATLAS-ZH-04",
+  "path": "ATLAS-ZH-04.pdf",
+  "sha256": "c215567cb4ec104a79abac3eb0c4d6f2903ceb57907b12cc0c4300aa96b7f906",
+  "kind": "synthetic-document",
+  "title": "采购合同",
+  "description": "Synthetic 采购合同 ATLAS-PC-2026-004 with Northstar Cells (SUP-01) for BOM-ATLAS-00-02 at 43.00 USD; warranty 自验收合格之日起 18 个月, effective 2026-05-01.",
+  "label": "Synthetic",
+  "effective_from": "2026-05-01",
+  "supersedes": null
+ },
+ {
+  "key": "ATLAS-ZH-05",
+  "path": "ATLAS-ZH-05.pdf",
+  "sha256": "891e235a803b55fb9716e27d7b4870e8954a57e8e82bf72b7e290c1401648e82",
+  "kind": "synthetic-document",
+  "title": "框架采购协议",
+  "description": "Synthetic 框架采购协议 ATLAS-FA-2026-005 with Ridgeline Materials (SUP-02) for BOM-ATLAS-01-01 at 37.40 USD; warranty 36 个月, effective 2026-06-15.",
+  "label": "Synthetic",
+  "effective_from": "2026-06-15",
+  "supersedes": null
+ },
+ {
+  "key": "ATLAS-ZH-06",
+  "path": "ATLAS-ZH-06.pdf",
+  "sha256": "2976a7a53df7e74880a315eca38bd0951e3c59aae851bb9d085f15bbdfafdce5",
+  "kind": "synthetic-document",
+  "title": "采购合同",
+  "description": "Synthetic 采购合同 ATLAS-PC-2026-006 with Voltaic Components (SUP-03) for BOM-ATLAS-02-02 at 47.80 USD; warranty 12 个月, effective 2026-08-01.",
+  "label": "Synthetic",
+  "effective_from": "2026-08-01",
+  "supersedes": null
+ },
+ {
+  "key": "ATLAS-ZH-07",
+  "path": "ATLAS-ZH-07.pdf",
+  "sha256": "9dfba846cb005d9b5ed97513f829aef84df810ad961ddbac5e3cb80c8a679fa5",
+  "kind": "synthetic-document",
+  "title": "框架协议",
+  "description": "Synthetic 框架协议 ATLAS-FA-2026-007 with Cascade Electronics (SUP-04) for BOM-ATLAS-03-01 at 42.20 USD; warranty 30 个月, effective 2026-10-12.",
+  "label": "Synthetic",
+  "effective_from": "2026-10-12",
+  "supersedes": null
+ }
+]

@@ -176,6 +176,8 @@ An empty project setting counts as unset; to turn a switch off, set it to `0`.
 | `V2_LINK_FIXES` | `1` | the first round of linking improvements: newer passage cutting and record-key rules |
 | `V2_LINK_P2` | `1` | the second round: follow-up on prose value by value, up to 8 links for a passage with more than 3 values, record keys for line items, and a softer "no" from the check per link |
 | `V2_SHORTLIST_MODEL` | `mistral-medium-2604` | the model that shortlists candidates |
+| `V2_ASK_ROUTE` | `one` | Ask starts with one routing call that picks the direct path, the summary path or the agent loop. `0` gives the earlier single-plan chain |
+| `V2_GATE3_EXAMPLE_UNIT` | `1` | the concept gates type a new concept by the unit of its examples |
 
 ## Proxy host setting
 

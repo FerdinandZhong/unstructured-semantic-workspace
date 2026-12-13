@@ -1,0 +1,731 @@
+{
+ "financial-services": {
+  "children": {
+   "Accounts": [
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "CASA_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "CreditCard_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "Customer_RM_Relationship": [
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ],
+    [
+     "RMID",
+     "RelationshipManagers",
+     "RMID"
+    ]
+   ],
+   "Investment_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "Loan_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "RMHierarchy": [
+    [
+     "RMID",
+     "RelationshipManagers",
+     "RMID"
+    ]
+   ],
+   "Treasury_FX_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ],
+   "Treasury_LC_Txn": [
+    [
+     "AccountNumber",
+     "Accounts",
+     "AccountNumber"
+    ],
+    [
+     "CustomerID",
+     "Customers",
+     "CustomerID"
+    ]
+   ]
+  },
+  "domains": [
+   [
+    "Accounts",
+    "AccountNumber"
+   ],
+   [
+    "CASA_Txn",
+    "TransactionID"
+   ],
+   [
+    "CreditCard_Txn",
+    "TransactionID"
+   ],
+   [
+    "Customers",
+    "CustomerID"
+   ],
+   [
+    "Investment_Txn",
+    "TransactionID"
+   ],
+   [
+    "Loan_Txn",
+    "TransactionID"
+   ],
+   [
+    "RMHierarchy",
+    "HierarchyID"
+   ],
+   [
+    "RelationshipManagers",
+    "RMID"
+   ],
+   [
+    "Treasury_FX_Txn",
+    "TransactionID"
+   ],
+   [
+    "Treasury_LC_Txn",
+    "TransactionID"
+   ]
+  ],
+  "keys": {
+   "Accounts": [
+    "AccountNumber"
+   ],
+   "CASA_Txn": [
+    "TransactionID"
+   ],
+   "CreditCard_Txn": [
+    "TransactionID"
+   ],
+   "Customer_RM_Relationship": [
+    "CustomerID",
+    "RMID"
+   ],
+   "Customers": [
+    "CustomerID"
+   ],
+   "Investment_Txn": [
+    "TransactionID"
+   ],
+   "Loan_Txn": [
+    "TransactionID"
+   ],
+   "RMHierarchy": [
+    "HierarchyID"
+   ],
+   "RelationshipManagers": [
+    "RMID"
+   ],
+   "STR_AccountEntity": [],
+   "STR_Transaction": [],
+   "Treasury_FX_Txn": [
+    "TransactionID"
+   ],
+   "Treasury_LC_Txn": [
+    "TransactionID"
+   ]
+  },
+  "labels": [
+   [
+    "Customers",
+    "CustomerID",
+    "(?i)(?<![A-Za-z])(?:Customer|Customers)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Accounts",
+    "AccountNumber",
+    "(?i)(?<![A-Za-z])(?:Account|Accounts)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "RelationshipManagers",
+    "RMID",
+    "(?i)(?<![A-Za-z])(?:R\\s?M|Relationship\\s?Managers)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:m)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "RMHierarchy",
+    "HierarchyID",
+    "(?i)(?<![A-Za-z])(?:Hierarchy|R\\s?M\\s?Hierarchy)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "CASA_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "CreditCard_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Treasury_LC_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Treasury_FX_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Loan_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Investment_Txn",
+    "TransactionID",
+    "(?i)(?<![A-Za-z])(?:Transaction|Txn)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ]
+  ],
+  "single_key": {}
+ },
+ "manufacturing": {
+  "children": {
+   "Person_Person": [
+    [
+     "BusinessEntityID",
+     "Person_BusinessEntity",
+     "BusinessEntityID"
+    ]
+   ],
+   "Production_BillOfMaterials": [
+    [
+     "ProductAssemblyID",
+     "Production_Product",
+     "ProductID"
+    ],
+    [
+     "ComponentID",
+     "Production_Product",
+     "ProductID"
+    ]
+   ],
+   "Production_Product": [
+    [
+     "ProductModelID",
+     "Production_ProductModel",
+     "ProductModelID"
+    ],
+    [
+     "ProductSubcategoryID",
+     "Production_ProductSubcategory",
+     "ProductSubcategoryID"
+    ]
+   ],
+   "Production_ProductDocument": [
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ]
+   ],
+   "Production_ProductInventory": [
+    [
+     "LocationID",
+     "Production_Location",
+     "LocationID"
+    ],
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ]
+   ],
+   "Production_ProductSubcategory": [
+    [
+     "ProductCategoryID",
+     "Production_ProductCategory",
+     "ProductCategoryID"
+    ]
+   ],
+   "Production_WorkOrder": [
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ],
+    [
+     "ScrapReasonID",
+     "Production_ScrapReason",
+     "ScrapReasonID"
+    ]
+   ],
+   "Production_WorkOrderRouting": [
+    [
+     "LocationID",
+     "Production_Location",
+     "LocationID"
+    ],
+    [
+     "WorkOrderID",
+     "Production_WorkOrder",
+     "WorkOrderID"
+    ]
+   ],
+   "Purchasing_ProductVendor": [
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ],
+    [
+     "BusinessEntityID",
+     "Purchasing_Vendor",
+     "BusinessEntityID"
+    ]
+   ],
+   "Purchasing_PurchaseOrderDetail": [
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ],
+    [
+     "PurchaseOrderID",
+     "Purchasing_PurchaseOrderHeader",
+     "PurchaseOrderID"
+    ]
+   ],
+   "Purchasing_PurchaseOrderHeader": [
+    [
+     "VendorID",
+     "Purchasing_Vendor",
+     "BusinessEntityID"
+    ],
+    [
+     "ShipMethodID",
+     "Purchasing_ShipMethod",
+     "ShipMethodID"
+    ]
+   ],
+   "Purchasing_Vendor": [
+    [
+     "BusinessEntityID",
+     "Person_BusinessEntity",
+     "BusinessEntityID"
+    ]
+   ],
+   "Sales_Customer": [
+    [
+     "PersonID",
+     "Person_Person",
+     "BusinessEntityID"
+    ],
+    [
+     "StoreID",
+     "Sales_Store",
+     "BusinessEntityID"
+    ]
+   ],
+   "Sales_SalesOrderDetail": [
+    [
+     "SalesOrderID",
+     "Sales_SalesOrderHeader",
+     "SalesOrderID"
+    ],
+    [
+     "ProductID",
+     "Production_Product",
+     "ProductID"
+    ]
+   ],
+   "Sales_SalesOrderHeader": [
+    [
+     "BillToAddressID",
+     "Person_Address",
+     "AddressID"
+    ],
+    [
+     "ShipToAddressID",
+     "Person_Address",
+     "AddressID"
+    ],
+    [
+     "CustomerID",
+     "Sales_Customer",
+     "CustomerID"
+    ],
+    [
+     "ShipMethodID",
+     "Purchasing_ShipMethod",
+     "ShipMethodID"
+    ]
+   ],
+   "Sales_Store": [
+    [
+     "BusinessEntityID",
+     "Person_BusinessEntity",
+     "BusinessEntityID"
+    ]
+   ]
+  },
+  "domains": [
+   [
+    "Person_Address",
+    "AddressID"
+   ],
+   [
+    "Person_BusinessEntity",
+    "BusinessEntityID"
+   ],
+   [
+    "Person_Person",
+    "BusinessEntityID"
+   ],
+   [
+    "Production_BillOfMaterials",
+    "BillOfMaterialsID"
+   ],
+   [
+    "Production_Location",
+    "LocationID"
+   ],
+   [
+    "Production_Product",
+    "ProductID"
+   ],
+   [
+    "Production_ProductCategory",
+    "ProductCategoryID"
+   ],
+   [
+    "Production_ProductModel",
+    "ProductModelID"
+   ],
+   [
+    "Production_ProductSubcategory",
+    "ProductSubcategoryID"
+   ],
+   [
+    "Production_ScrapReason",
+    "ScrapReasonID"
+   ],
+   [
+    "Production_WorkOrder",
+    "WorkOrderID"
+   ],
+   [
+    "Production_WorkOrderRouting",
+    "ProductID"
+   ],
+   [
+    "Purchasing_PurchaseOrderDetail",
+    "PurchaseOrderDetailID"
+   ],
+   [
+    "Purchasing_PurchaseOrderHeader",
+    "PurchaseOrderID"
+   ],
+   [
+    "Purchasing_ShipMethod",
+    "ShipMethodID"
+   ],
+   [
+    "Purchasing_Vendor",
+    "BusinessEntityID"
+   ],
+   [
+    "Sales_Customer",
+    "CustomerID"
+   ],
+   [
+    "Sales_SalesOrderDetail",
+    "SalesOrderDetailID"
+   ],
+   [
+    "Sales_SalesOrderHeader",
+    "SalesOrderID"
+   ],
+   [
+    "Sales_Store",
+    "BusinessEntityID"
+   ]
+  ],
+  "keys": {
+   "Person_Address": [
+    "AddressID"
+   ],
+   "Person_BusinessEntity": [
+    "BusinessEntityID"
+   ],
+   "Person_Person": [
+    "BusinessEntityID"
+   ],
+   "Production_BillOfMaterials": [
+    "BillOfMaterialsID"
+   ],
+   "Production_Document": [],
+   "Production_Location": [
+    "LocationID"
+   ],
+   "Production_Product": [
+    "ProductID"
+   ],
+   "Production_ProductCategory": [
+    "ProductCategoryID"
+   ],
+   "Production_ProductDocument": [
+    "ProductID"
+   ],
+   "Production_ProductInventory": [
+    "ProductID",
+    "LocationID"
+   ],
+   "Production_ProductModel": [
+    "ProductModelID"
+   ],
+   "Production_ProductSubcategory": [
+    "ProductSubcategoryID"
+   ],
+   "Production_ScrapReason": [
+    "ScrapReasonID"
+   ],
+   "Production_UnitMeasure": [],
+   "Production_WorkOrder": [
+    "WorkOrderID"
+   ],
+   "Production_WorkOrderRouting": [
+    "WorkOrderID",
+    "ProductID"
+   ],
+   "Purchasing_ProductVendor": [
+    "ProductID",
+    "BusinessEntityID"
+   ],
+   "Purchasing_PurchaseOrderDetail": [
+    "PurchaseOrderID",
+    "PurchaseOrderDetailID"
+   ],
+   "Purchasing_PurchaseOrderHeader": [
+    "PurchaseOrderID"
+   ],
+   "Purchasing_ShipMethod": [
+    "ShipMethodID"
+   ],
+   "Purchasing_Vendor": [
+    "BusinessEntityID"
+   ],
+   "Sales_Customer": [
+    "CustomerID"
+   ],
+   "Sales_SalesOrderDetail": [
+    "SalesOrderID",
+    "SalesOrderDetailID"
+   ],
+   "Sales_SalesOrderHeader": [
+    "SalesOrderID"
+   ],
+   "Sales_Store": [
+    "BusinessEntityID"
+   ]
+  },
+  "labels": [
+   [
+    "Person_Address",
+    "AddressID",
+    "(?i)(?<![A-Za-z])(?:Address|Address)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Production_BillOfMaterials",
+    "BillOfMaterialsID",
+    "(?i)(?<![A-Za-z])(?:Bill\\s?Of\\s?Materials|Bill\\s?Of\\s?Materials)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:materials)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Person_BusinessEntity",
+    "BusinessEntityID",
+    "(?i)(?<![A-Za-z])(?:Business\\s?Entity|Business\\s?Entity)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:entity)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Sales_Customer",
+    "CustomerID",
+    "(?i)(?<![A-Za-z])(?:Customer|Customer)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Production_Location",
+    "LocationID",
+    "(?i)(?<![A-Za-z])(?:Location|Location)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Person_Person",
+    "BusinessEntityID",
+    "(?i)(?<![A-Za-z])(?:Business\\s?Entity|Person)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:entity)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_Product",
+    "ProductID",
+    "(?i)(?<![A-Za-z])(?:Product|Product)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ],
+   [
+    "Production_ProductCategory",
+    "ProductCategoryID",
+    "(?i)(?<![A-Za-z])(?:Product\\s?Category|Product\\s?Category)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:category)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_ProductModel",
+    "ProductModelID",
+    "(?i)(?<![A-Za-z])(?:Product\\s?Model|Product\\s?Model)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:model)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_ProductSubcategory",
+    "ProductSubcategoryID",
+    "(?i)(?<![A-Za-z])(?:Product\\s?Subcategory|Product\\s?Subcategory)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:subcategory)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Purchasing_PurchaseOrderDetail",
+    "PurchaseOrderDetailID",
+    "(?i)(?<![A-Za-z])(?:Purchase\\s?Order\\s?Detail|Purchase\\s?Order\\s?Detail)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:detail)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Purchasing_PurchaseOrderHeader",
+    "PurchaseOrderID",
+    "(?i)(?<![A-Za-z])(?:Purchase\\s?Order|Purchase\\s?Order\\s?Header)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:order)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Sales_SalesOrderDetail",
+    "SalesOrderDetailID",
+    "(?i)(?<![A-Za-z])(?:Sales\\s?Order\\s?Detail|Sales\\s?Order\\s?Detail)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:detail)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Sales_SalesOrderHeader",
+    "SalesOrderID",
+    "(?i)(?<![A-Za-z])(?:Sales\\s?Order|Sales\\s?Order\\s?Header)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:order)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_ScrapReason",
+    "ScrapReasonID",
+    "(?i)(?<![A-Za-z])(?:Scrap\\s?Reason|Scrap\\s?Reason)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:reason)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Purchasing_ShipMethod",
+    "ShipMethodID",
+    "(?i)(?<![A-Za-z])(?:Ship\\s?Method|Ship\\s?Method)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:method)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Sales_Store",
+    "BusinessEntityID",
+    "(?i)(?<![A-Za-z])(?:Business\\s?Entity|Store)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:entity)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Purchasing_Vendor",
+    "BusinessEntityID",
+    "(?i)(?<![A-Za-z])(?:Business\\s?Entity|Vendor)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:entity)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_WorkOrder",
+    "WorkOrderID",
+    "(?i)(?<![A-Za-z])(?:Work\\s?Order|Work\\s?Order)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    "(?i)(?<![A-Za-z])(?:order)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b"
+   ],
+   [
+    "Production_WorkOrderRouting",
+    "ProductID",
+    "(?i)(?<![A-Za-z])(?:Product|Work\\s?Order\\s?Routing)s?(?:\\s?(?:ID|Number|No))?\\s*[:#]?\\s*(\\d+)\\b",
+    null
+   ]
+  ],
+  "single_key": {
+   "Person_Address": "AddressID",
+   "Person_BusinessEntity": "BusinessEntityID",
+   "Person_Person": "BusinessEntityID",
+   "Production_BillOfMaterials": "BillOfMaterialsID",
+   "Production_Document": "DocumentNode",
+   "Production_Location": "LocationID",
+   "Production_Product": "ProductID",
+   "Production_ProductCategory": "ProductCategoryID",
+   "Production_ProductModel": "ProductModelID",
+   "Production_ProductSubcategory": "ProductSubcategoryID",
+   "Production_ScrapReason": "ScrapReasonID",
+   "Production_UnitMeasure": "UnitMeasureCode",
+   "Production_WorkOrder": "WorkOrderID",
+   "Purchasing_PurchaseOrderHeader": "PurchaseOrderID",
+   "Purchasing_ShipMethod": "ShipMethodID",
+   "Purchasing_Vendor": "BusinessEntityID",
+   "Sales_Customer": "CustomerID",
+   "Sales_SalesOrderHeader": "SalesOrderID",
+   "Sales_Store": "BusinessEntityID"
+  }
+ }
+}

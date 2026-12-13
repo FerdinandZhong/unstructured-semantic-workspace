@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FINANCE = "demo_data/finance"
 FINANCE_PROJECTIONS = ROOT / FINANCE / "local/finance_workbook"
 FACTORY = "demo_data/manufacturing"
+NPI = "demo_data/vehicle_npi"
 EXTRA_SOURCES = "demo_data/extra_sources.json"
 ZH_SOURCES = "demo_data/manufacturing/documents_zh/registry.json"
 EXPORT = "docs/design/v2-workspace/workspace-data.js"
@@ -32,6 +33,7 @@ STAGES = [
 JADE = "demo_data/preload/adverse1536_NEWS-CORP0006700_jade-logistics-pte-ltd.md"
 FINANCE_HIGHLIGHTS = ["Customer snapshots", "Account snapshots", "Recorded risk", "Native-currency transactions"]
 FACTORY_HIGHLIGHTS = ["Sales order quantity", "Product catalogue", "Supplier lead time", "Work order scrap"]
+NPI_HIGHLIGHTS = ["Requirements", "Bill of materials", "Supplier", "Test results"]
 REVIEW_DECISIONS = ("keep_separate", "request_evidence")
 MAX_REVIEW_NOTE = 480
 CLI_REVIEW_NOTE = "Local rehearsal decision recorded through the CLI."
@@ -411,7 +413,27 @@ def manufacturing(dataset, *, local_projections=True):
     }
 
 
-DATASETS = {"financial-services": financial_services, "manufacturing": manufacturing}
+def vehicle_npi(dataset, *, local_projections=True):
+    """Vehicle NPI revision atlas-v2: the authored model and its tables. The supplier contracts are uploaded in the
+    demo, so no document is registered here (the pack registry only pins them for the originals)."""
+    pack = ROOT / NPI
+    checks = json.loads((pack / "semantics/preparation.json").read_text())
+    model_source, structured, catalog = read_model(
+        dataset, f"{NPI}/semantics/vehicle_npi.ossie.yaml", "vehicle-npi-model",
+        "Vehicle NPI model (atlas-v2)", NPI_HIGHLIGHTS, expected=checks["model_sha256"],
+    )
+    structured["structuredImport"] = workbook_import(structured, None, local=local_projections, directory=pack / "data/csv")
+    return {
+        "id": dataset, "title": "Vehicle NPI",
+        "description": "Authored battery-pack new product introduction model over synthetic data (revision atlas-v2). "
+                       "The table reference_experiment is a published study (CC BY 3.0), not synthetic.",
+        "catalog": catalog, "sources": [model_source],
+        "knowledge": {"structured": structured, "observations": [], "mappings": []},
+        "entities": [],
+    }
+
+
+DATASETS = {"financial-services": financial_services, "manufacturing": manufacturing, "vehicle-npi": vehicle_npi}
 
 
 def load_workspace(dataset, *, local_projections=True):

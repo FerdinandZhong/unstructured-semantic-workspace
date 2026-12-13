@@ -9,24 +9,29 @@ type; an assumption is kept only when the person's own words state it. An answer
 one separate model call (the evaluator, plan A5): a gap it names goes back to the loop at most twice, then the run ends
 in a clarification with real choices or a refusal; an evaluator reply that cannot be read never passes an answer.
 """
+import asyncio
 import json
 import logging
+import random
 import os
 import re
 import time
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
 from typing import Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 from pydantic_ai import Agent, ModelRetry, RunContext
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.exceptions import AgentRunError, ModelAPIError, UsageLimitExceeded, UserError
+from pydantic_ai.exceptions import AgentRunError, ModelAPIError, ModelHTTPError, UsageLimitExceeded, UserError
+from pydantic_ai.models.wrapper import WrapperModel
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage, UsageLimits
 
 from .. import answer_path as ap
 from .. import providers
 from .. import ask_trace, ui_lang, xfa
-from . import LIMITS
+from . import LIMITS, one_loop, rescue_enabled
 from ..periods import parse_periods
 from .tools import NOT_HELD, WITHHELD_DATA, Clarified, Session, _flat as tools_flat, _split, _stems, _within as tools_within
 
@@ -37,6 +42,81 @@ SEND_BACKS = 2
 PLAN_SHARE = 0.25    # of the question's time limit for the plan step: one call and its repair take seconds; 3/4 stays for the loop
 GRACE = 3       # model turns past the tool budget in which the loop, told the budget is spent, may still return a result
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def judge_back():
+    """V2_ASK_LOOP_JUDGE=1: the model end check runs under the one loop (for the A-9 ablation only)."""
+    return os.environ.get("V2_ASK_LOOP_JUDGE", "").strip() == "1"
+
+
+QUERY_TOOLS = ("query", "query_metrics", "run_sql")      # the trace names of a governed query: old, and the one loop's two
+
+
+def _renamed(text):
+    """The loop's rules written with the one loop's tool names (the old names stay in use with the switch off)."""
+    for old, new in (("find_concepts", "search_model"), ("A query result lists the conditions its plan covers; when it says every condition is covered, return Answer next. ", ""), ("call query with a plan", "call query_metrics (a metric id) or run_sql (a "
+                     "field id) with a plan"), ("search_passages, then read_passage", "search_passages, then search_passages with "
+                     "passage_id"), ("read_form with no document", "search_passages with form=true and no document"),
+                     ("then read_form with the document", "then with the document"), ("call read_form", "call search_passages "
+                     "with form=true"), ("read_passage", "search_passages(passage_id)"), ("read_form", "search_passages(form=true)")):
+        text = text.replace(old, new)
+    return text
+
+
+RETRY_WAITS = (2, 4, 8, 16)         # seconds before the 1st to 4th retry of a rate-limited model call (V2_ASK_LOOP), plus jitter
+RETRY_STATUS = (429, 503)
+
+
+async def _sleep(seconds):
+    await asyncio.sleep(seconds)
+
+
+class RetryModel(WrapperModel):
+    """V2_ASK_LOOP: the model with a retry of a request the provider refused for rate or load (429, 503). The wait is the
+    provider's Retry-After, else RETRY_WAITS with jitter; it never goes past the question's seconds (`state["deadline"]`,
+    a time.monotonic value): then the error stands and the run refuses as before. `state["count"]` counts the retries."""
+
+    def __init__(self, wrapped, state):
+        super().__init__(wrapped)
+        self.state = state
+
+    async def request(self, messages, model_settings, model_request_parameters):
+        tries = 0
+        while True:
+            try:
+                return await self.wrapped.request(messages, model_settings, model_request_parameters)
+            except ModelHTTPError as e:
+                if e.status_code not in RETRY_STATUS or tries >= len(RETRY_WAITS):
+                    raise
+                wait = e.retry_after if e.retry_after else RETRY_WAITS[tries] * (1 + 0.25 * random.random())
+                if wait >= self.state["deadline"] - time.monotonic():
+                    raise
+                tries += 1
+                self.state["count"] += 1
+                await _sleep(wait)
+
+
+SKILLS_DIR = Path(__file__).parent / "skills"
+SKILL_NAMES = {"answer-from-data": "work out a figure from the data and check it before answering",
+               "compare-document-with-record": "check what a document states against what the data records",
+               "ask-back-with-choices": "ask the person a question with real choices",
+               "cite-or-refuse": "cite a passage word for word, or refuse without naming withheld sources"}
+
+
+def skill_text(name):
+    """The text of one skill, or the list of names when `name` is none of them (a tool result, never an error)."""
+    if name in SKILL_NAMES:
+        return (SKILLS_DIR / f"{name}.md").read_text(encoding="utf-8")
+    return "Skills: " + "; ".join(f"{n} ({one})" for n, one in SKILL_NAMES.items()) + "."
+
+
+SKILL_RULE = ("\nSkills are short reference paths, not a required order; the result is the goal. Call read_skill(name) when one "
+              "helps: " + "; ".join(f"{n}: {one}" for n, one in SKILL_NAMES.items()) + ".")
+
+
+# V2_ASK_LOOP: the two tools the older rules do not know
+TOOLS_RULE = ("\ncompare_stated_to_record checks what a document states for a field against the recorded value (both values, "
+              "period, unit, currency, amendments). list_choices gives the real choices of a Clarify.")
 
 
 def model_name(env="V2_ASK_AGENT_MODEL", default=DEFAULT_MODEL):
@@ -266,6 +346,12 @@ PLAN = (
 
 # ---------------------------------------------------------------- checks of a final result (code)
 
+def _on(s):
+    """The one loop's code checks apply: V2_ASK_LOOP, a rescue run, or a run `loop.run` started in either mode (the validators may
+    run in a worker thread that does not see the rescue's context variable)."""
+    return s.alone or one_loop()
+
+
 def _numbers(text):
     return {n.replace(",", "").rstrip(".") for n in _NUMBER.findall(str(text))}
 
@@ -274,18 +360,110 @@ def _flat(text):
     return " ".join(str(text).split()).casefold()
 
 
+_CN_DIGIT = {"〇": 0, "零": 0, "一": 1, "二": 2, "两": 2, "兩": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_CN_SMALL = {"十": 10, "百": 100, "千": 1000}
+_CN_BIG = {"万": 10 ** 4, "萬": 10 ** 4, "亿": 10 ** 8, "億": 10 ** 8}
+_CN_FORMAL = str.maketrans("壹贰貳叁參肆伍陆陸柒捌玖拾佰仟", "一二二三三四五六六七八九十百千")      # the formal numerals
+_CN_CHARS = "〇零一二两兩三四五六七八九十百千万萬亿億点點壹贰貳叁參肆伍陆陸柒捌玖拾佰仟"
+_CN_RUN = re.compile(rf"(百分之)?([{_CN_CHARS}]+)")
+_CN_AFTER_DIGIT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*([百千万萬亿億]+)(?![克米瓦])")     # 1.6万, 2百万: one number
+# what may follow a numeral for it to stand as a number (a classifier, a unit or a currency), longest first
+_CN_UNITS = ("人民币", "小时", "分钟", "公斤", "千克", "美元", "欧元", "港元", "美金", "新币", "港币", "个", "家", "名", "位", "元", "%", "％",
+             "次", "天", "日", "月", "年", "件", "套", "人", "台", "份", "项", "倍", "笔", "批", "种", "吨", "盒", "箱", "桶", "瓶", "周", "岁")
+_CN_WORDS = {"千万", "万一", "一点", "一點", "十分", "一一"}      # numerals that make a word, no number (a list, not a model: ponytail)
+
+
+def _cn_value(run):
+    """The Decimal of a Chinese numeral run, formal numerals read as the simple ones (一千六百 and 壹仟陆佰 are 1600, 二〇二四 is
+    2024, 四十七点三五 is 47.35); 一万二 is 12000 and 三千五 is 3500 (the last digit is a tenth of the unit before it). None when
+    the run is no number."""
+    run = run.translate(_CN_FORMAL).replace("點", "点")
+    whole, point, frac = run.partition("点")
+    if (point and not frac) or (not whole and not frac) or any(c not in _CN_DIGIT for c in frac):
+        return None
+    if all(c in _CN_DIGIT for c in whole):
+        value = Decimal("".join(str(_CN_DIGIT[c]) for c in whole) or 0)       # positional: 二〇二四
+    else:
+        short = Decimal(0)
+        if len(whole) >= 3 and whole[-1] in _CN_DIGIT and whole[-2] in "百千万萬":
+            unit = {"百": 100, "千": 1000}.get(whole[-2]) or _CN_BIG[whole[-2]]
+            short, whole = Decimal(_CN_DIGIT[whole[-1]] * unit // 10), whole[:-1]       # 一万二: the 二 is 2000
+        total = section = number = 0
+        for c in whole:
+            if c in _CN_DIGIT:
+                number = _CN_DIGIT[c]
+            elif c in _CN_SMALL:
+                section += (number or 1) * _CN_SMALL[c]
+                number = 0
+            else:
+                total = (total + section + number) * _CN_BIG[c] if (total + section + number) else _CN_BIG[c]
+                section = number = 0
+        value = Decimal(total + section + number) + short
+    return value + (Decimal("0." + "".join(str(_CN_DIGIT[c]) for c in frac)) if frac else 0)
+
+
+def _cn_numbers(text):
+    """The numbers a text writes in Chinese numerals, as canonical strings. A run is a number only when it stands as one: it
+    follows 百分之, or a classifier or unit follows it (个 元 美元 % 年 公斤 ...). Not numbers: one single digit (一个, 统一), two
+    neighbouring digits (四五个, an approximate range), 几 or 多 after a numeral (十几个), 几 数 上 before it (几万元), 千万,
+    老百姓, 百货, 百分比, and 千 百 万 in the name of a unit (千克). Limit: English number words are not read (plan, Risks)."""
+    text, found = str(text), set()
+    for m in _CN_RUN.finditer(text):
+        run, after, before = m.group(2), text[m.end():], text[:m.start()][-1:]
+        if run.translate(_CN_FORMAL) and run.translate(_CN_FORMAL)[-1] in "千百万萬" and after[:1] in ("克", "米", "瓦"):
+            run, after = run[:-1], run[-1] + after                  # 三千克: the 千 belongs to the unit
+        plain = run.translate(_CN_FORMAL)
+        if not plain or plain in _CN_WORDS or plain + after[:1] in _CN_WORDS or after[:1] in ("几", "多", "余") or before in ("几", "数", "上"):
+            continue
+        if not m.group(1) and not after.startswith(_CN_UNITS):
+            continue
+        if not m.group(1) and (len(plain) == 1 and plain in _CN_DIGIT or (
+                len(plain) == 2 and all(c in _CN_DIGIT and c not in "〇零" for c in plain))):
+            continue                                                 # 一个, 四五个
+        value = _cn_value(run)
+        if value is not None:
+            found.add(_canon(str(value)))
+    return found
+
+
+def _written(text):
+    """Every number a text writes, digits and Chinese numerals, in canonical form (1,234 and 1234.0 are one number; 1.6万 is 16000)."""
+    text = _CN_AFTER_DIGIT.sub(lambda m: str(Decimal(m.group(1).replace(",", "")) * _unit_scale(m.group(2))), str(text))
+    return {_canon(n) for n in _numbers(text)} | _cn_numbers(text)
+
+
+def _unit_scale(units):
+    scale = 1
+    for c in units:
+        scale *= {"百": 100, "千": 1000}.get(c) or _CN_BIG[c]
+    return scale
+
+
+def _canon(n):
+    """A number without its written form: 1234, 1,234 and 1234.0 are one number."""
+    try:
+        return format(Decimal(n).normalize(), "f")
+    except InvalidOperation:
+        return n
+
+
 def check_answer(s: Session, a: Answer):
     """Raise ModelRetry naming what fails; return the answer as code states it."""
     known = {**s.facts, **s.comparisons, **{p: None for p in s.passages}}
     if a.value_from not in known:
         raise ModelRetry(f"value_from {a.value_from!r} is no id a tool returned; ids: {', '.join(known) or 'none'}.")
+    empty = _on(s) and not (a.value or "").strip()      # T3: the card's headline is this value; the live loop left it empty
     if a.value_from in s.passages:
+        if empty:
+            raise ModelRetry("Give the short answer (the value or the few words that answer the question) in value.")
         value = s.copied(a.value_from, a.value)
         if value is None and not s.picked(a.value_from, a.value):
             raise ModelRetry(f"value must be copied word for word from {a.value_from}.")
         conclusion = value      # None when the value is not one span: no figure is picked out of it (A7)
     else:
         conclusion = known[a.value_from]["value"]
+    if empty and conclusion is None:      # a fact or comparison with no value of its own: the answer gives the headline
+        raise ModelRetry("Give the short answer (the value or the few words that answer the question) in value.")
     whole = [k for k, c in s.comparisons.items() if a.value_from in (c.get("left", {}).get("from"), c.get("right", {}).get("from"))]
     if (s.understood or {}).get("asks_whether") and whole:
         raise ModelRetry(f"The question asks whether: its answer is the comparison {whole[-1]}, not its operand "
@@ -300,6 +478,22 @@ def check_answer(s: Session, a: Answer):
             raise ModelRetry(f"citation of {c.passage_id!r} is not copied word for word from that passage.")
     cited = {s.passages[c.passage_id][0] for c in a.citations} | (
         {s.passages[a.value_from][0]} if a.value_from in s.passages else set())
+    if _on(s):
+        # I5: an answer from a document-against-record comparison cites a passage that states the compared value
+        needed = (s.comparisons.get(a.value_from) or {}).get("passages")
+        if needed and not {c.passage_id for c in a.citations} & set(needed):
+            raise ModelRetry(f"{a.value_from} compares what a document states with the record. Cite the passage it rests on "
+                             f"({', '.join(needed)}), word for word.")
+        # I6: no understand step names the documents: code reads them from the question itself
+        for sid in ap._named_documents(s.ctx, s.heard[0]):
+            title = s._title(sid)
+            says = [_flat(n) for n in a.not_found if n.strip()]
+            if sid in cited or {_flat(title), _flat(sid)} & set(says) or (       # the exact name, or a loose note of a document searched
+                    sid in s.searched and any(_flat(title) in n or n in _flat(title) for n in says)):
+                continue
+            raise ModelRetry(f"The question names {title!r}, and the answer cites no passage of it. Cite the passage of it the "
+                             "answer rests on (search_passages), or list it under not_found and say in the sentence that no "
+                             "readable passage of it states this.")
     for name in (s.understood or {}).get("sources_named") or ():
         if any(_flat(name) in _flat(n) or _flat(n) in _flat(name) for n in a.not_found if n.strip()):
             continue
@@ -317,7 +511,12 @@ def check_answer(s: Session, a: Answer):
     if unknown:
         raise ModelRetry(f"facts {unknown} are no fact ids a tool returned.")
     allowed = _numbers(" ".join([*s.heard, *s.outputs]))
-    made = sorted(_numbers(a.sentence) - allowed)
+    if _on(s):
+        # L5: every number of the answer's own text (the sentence, a copied value, an assumption, a not-found note) is a
+        # number of the question or an earlier turn, or of a tool result of this run, whatever its written form (1,234 = 1234.0)
+        made = sorted(_written(" ".join([a.sentence, a.value or "", *a.assumed, *a.not_found])) - _written(" ".join([*s.heard, *s.outputs])))
+    else:
+        made = sorted(_numbers(a.sentence) - allowed)
     if made:
         raise ModelRetry(f"the sentence states {', '.join(made)}, which no tool returned. Use only numbers from tool results.")
     return conclusion
@@ -331,10 +530,33 @@ def check_clarify(s: Session, c: Clarify):
                          f"choice for the person. Return Answer with the value in force ({changed['in_force']}), cite the "
                          f"passage of each value and name the earlier one ({changed['earlier']}).")
     if c.about == "measure" and s.candidates:
+        if _on(s):      # the code's choices are counted too: two the reader sees unmasked, or the model decides otherwise
+            real = [x for x in _gate_choices(s, _measures(s)) if s.unmasked([x["label"], x["reply"]]) == [x["label"], x["reply"]]]
+            if len(real) < 2:
+                raise ModelRetry("A clarification about the measure needs at least two definitions this reader can see unmasked; "
+                                 f"{len(real)} qualify. Answer from the one found, or refuse.")
         return      # code offers the definitions find_concepts returned as the choices
     corpus = _flat(" ".join([*s.heard, *s.outputs]))
     if not c.choices or not any(ch.value and _flat(ch.value) in corpus for ch in c.choices):
         raise ModelRetry("A clarification needs choices, and at least one choice's value must be copied from a tool result.")
+    if _on(s):      # L5: two or more different choices that the reader's masking leaves as written
+        def unchanged(ch):      # label, reply and value read the same after masking
+            shown = [x for x in (ch.label, ch.reply, ch.value) if x]
+            return bool(ch.label.strip()) and s.unmasked(shown) == shown
+        real = {_flat(ch.value or ch.label) for ch in c.choices if unchanged(ch)}
+        if len(real) < 2:
+            raise ModelRetry("A clarification needs at least two different choices that this reader can see unmasked; "
+                             f"{len(real)} qualify. Offer real choices from tool results, or answer, or refuse.")
+
+
+def check_refuse(s: Session, r: Refuse):
+    """L5 (switch on): a refusal says that a source is withheld without naming it."""
+    reason = _flat(r.reason)
+    named = [n for n in {_flat(x) for src in s.ws["sources"] if src["id"] in s.principal["withheld"]
+                         for x in (src["id"], src.get("title") or "")} if n and tools_within(n, reason)]
+    if named:
+        raise ModelRetry("The refusal names a source withheld for this reader. Say that the source that answers is withheld "
+                         "for this account, without its name, id or content.")
 
 
 def _user_said(s, item):
@@ -509,8 +731,8 @@ def _conflict(s: Session, a: Answer):
 
 def _evaluate(s: Session, judge, text, history, a: Answer, usage, timeout):
     """The evaluator's verdict on a checked answer, or None when its reply cannot be read."""
-    plans = [{"plan": t["args"].get("plan"), "result": t["result"]} if t["tool"] == "query" else
-             {"lookup": t["args"], "result": t["result"]} for t in s.trace if t["tool"] in ("query", "lookup")]
+    plans = [{"plan": t["args"].get("plan"), "result": t["result"]} if t["tool"] in QUERY_TOOLS else
+             {"lookup": t["args"], "result": t["result"]} for t in s.trace if t["tool"] in (*QUERY_TOOLS, "lookup")]
     cited = [{"passage": c.passage_id, "quote": c.quote} for c in a.citations]
     if a.value_from in s.passages and not any(c["passage"] == a.value_from for c in cited):
         cited.insert(0, {"passage": a.value_from, "quote": s.conclusion or s.passage_text(a.value_from)})
@@ -548,50 +770,126 @@ def _after_gaps(s: Session, v: Verdict, gap):
 
 # ---------------------------------------------------------------- the run
 
-def _agents(model, lookup=False, form=False):
+def _modelled(model, retry):
+    """The model an agent is built with: the name or object as given, and under V2_ASK_LOOP with a retry state, with the retry."""
+    m = providers.agent_model(model) if isinstance(model, str) else model
+    return RetryModel(m, retry) if retry is not None and (one_loop() or rescue_enabled()) else m
+
+
+def _agents(model, lookup=False, form=False, retry=None):
     """The understand agent and the loop agent; `lookup` (V2_ASK_ONTOLOGY with a foundation) adds the lookup tool and
     LOOKUP_RULE, and without it the agent is exactly as before. Every tool is sequential (N1 S4): the calls of one turn
     run one after another in the order the model wrote them, so the ids they hand out (F, K, P) follow that order."""
-    understand = Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Understood, instructions=UNDERSTAND + (UNDERSTAND_FORMS if form else ""), retries=1, model_settings=settings())
-    agent = Agent(providers.agent_model(model) if isinstance(model, str) else model, deps_type=Session, output_type=[Answer, Clarify, ProposeWrite, Refuse],
-                  instructions=(LOOP + LOOKUP_RULE if lookup else LOOP) + (FORM_RULE if form else ""), retries={"tools": 1, "output": 2}, model_settings=settings())
+    understand = None if one_loop() else Agent(_modelled(model, retry), output_type=Understood,
+                                               instructions=UNDERSTAND + (UNDERSTAND_FORMS if form else ""), retries=1, model_settings=settings())
+    agent = Agent(_modelled(model, retry), deps_type=Session, output_type=[Answer, Clarify, ProposeWrite, Refuse],
+                  instructions=(_renamed((LOOP + LOOKUP_RULE if lookup else LOOP) + FORM_RULE) + SKILL_RULE + TOOLS_RULE if one_loop() else
+                                (LOOP + LOOKUP_RULE if lookup else LOOP) + (FORM_RULE if form else "")), retries={"tools": 1, "output": 2}, model_settings=settings())
 
-    @agent.tool(sequential=True)
-    def find_concepts(ctx: RunContext[Session], words: str) -> dict:
-        """Definitions (metrics, fields) and reviewed catalog concepts whose names match the words. Words in English."""
-        return ctx.deps.call("find_concepts", words=words)
+    if one_loop():
+        # V2_ASK_LOOP: the reader-aware tool set of the plan (L3). Each calls an existing Session tool (access, caps and the
+        # trace are those tools') or a new one; values_of, compare and lookup stay as they are.
+        @agent.tool(sequential=True)
+        def search_model(ctx: RunContext[Session], words: str, entity: Optional[str] = None) -> dict:
+            """Metrics, fields and reviewed concepts whose names match the words (English). With entity: also the lookup
+            paths of that entity type."""
+            out = ctx.deps.call("find_concepts", words=words, _as="search_model")
+            paths = ctx.deps.call("lookup_entity", entity=entity) if entity else None      # filtered, traced and capped
+            return {**out, "lookup": paths} if paths else out
+
+        def kind_of(ctx, plan):
+            d = ctx.deps.ctx.by_short.get(ap._canonical_id(ctx.deps.ctx, plan.measure))
+            return (d or {}).get("kind")
+
+        def run(ctx, plan, name):
+            out = ctx.deps.call("query", plan=plan.model_dump(), _as=name)
+            if ctx.deps.clarified:
+                raise Clarified()
+            return out
+
+        @agent.tool(sequential=True)
+        def query_metrics(ctx: RunContext[Session], plan: Plan) -> dict:
+            """Run a governed plan for a METRIC id from search_model. Returns facts with ids (F1...). Code writes the SQL."""
+            if kind_of(ctx, plan) == "field":
+                return {"error": f"{plan.measure} is a field: call run_sql with it."}
+            return run(ctx, plan, "query_metrics")
+
+        @agent.tool(sequential=True)
+        def run_sql(ctx: RunContext[Session], plan: Plan) -> dict:
+            """Run a guarded read-only plan over the fact tables for a FIELD id from search_model (aggregate: value, min,
+            max, sum, count, avg, range). Returns facts with ids (F1...). Code writes the SQL; you never do."""
+            if kind_of(ctx, plan) == "metric":
+                return {"error": f"{plan.measure} is a metric: call query_metrics with it."}
+            return run(ctx, plan, "run_sql")
+
+        @agent.tool(sequential=True)
+        def search_passages(ctx: RunContext[Session], words: Optional[str] = None, passage_id: Optional[str] = None,
+                            document: Optional[str] = None, concept: Optional[str] = None, form: bool = False,
+                            value: Optional[str] = None) -> dict:
+            """Passages of the readable documents that match the words (ids P1...), optionally in one document or one
+            catalog concept. With passage_id: the full text of that passage (value: checks it is written word for word).
+            With form=true: the fields of a form (document names it; none lists the forms)."""
+            if passage_id:
+                return ctx.deps.call("read_passage", passage_id=passage_id, value=value, _as="search_passages")
+            if form:
+                return ctx.deps.call("read_form", document=document, _as="search_passages")
+            if not words:
+                return {"error": "Give words to search, a passage_id to read, or form=true."}
+            return ctx.deps.call("search_passages", words=words, document=document, concept=concept, _as="search_passages")
+
+        @agent.tool(sequential=True)
+        def compare_stated_to_record(ctx: RunContext[Session], definition: str, record: Optional[str] = None,
+                                     period: Optional[str] = None) -> dict:
+            """What documents state for a field (a field id from search_model) against the recorded value: both values, the
+            period, unit and currency, whether they agree or differ, amendments and conflicts. A currency mismatch is refused.
+            record: one record key (Table.Column=value) to look at; period: the period the person stated."""
+            return ctx.deps.call("compare_stated_to_record", definition=definition, record=record, period=period)
+
+        @agent.tool(sequential=True)
+        def list_choices(ctx: RunContext[Session], kind: Literal["measure", "value", "document"], words: Optional[str] = None,
+                         field: Optional[str] = None) -> dict:
+            """Real choices for a question back: measures or definitions matching the words, the values of a field, or the
+            documents that match the words. Returns none when fewer than two can be shown to this reader."""
+            return ctx.deps.call("list_choices", kind=kind, words=words, field=field)
+
+    if not one_loop():
+        @agent.tool(sequential=True)
+        def find_concepts(ctx: RunContext[Session], words: str) -> dict:
+            """Definitions (metrics, fields) and reviewed catalog concepts whose names match the words. Words in English."""
+            return ctx.deps.call("find_concepts", words=words)
 
     @agent.tool(sequential=True)
     def values_of(ctx: RunContext[Session], field: str, like: Optional[str] = None) -> dict:
         """The real values of a field (a field id from find_concepts), optionally those like a word. Use them as filter values."""
         return ctx.deps.call("values_of", field=field, like=like)
 
-    @agent.tool(sequential=True)
-    def query(ctx: RunContext[Session], plan: Plan) -> dict:
-        """Run a governed plan over the data. Returns facts with ids (F1...), their values and filters, or an error to act on."""
-        out = ctx.deps.call("query", plan=plan.model_dump())
-        if ctx.deps.clarified:      # N1 S3: a name two records share; the run ends with code's question
-            raise Clarified()
-        return out
-
-    @agent.tool(sequential=True)
-    def search_passages(ctx: RunContext[Session], words: str, document: Optional[str] = None,
-                        concept: Optional[str] = None) -> dict:
-        """Passages of the readable documents that match the words; optionally only in a named document, or those linked to a
-        catalog concept label. Returns passage ids (P1...)."""
-        return ctx.deps.call("search_passages", words=words, document=document, concept=concept)
-
-    @agent.tool(sequential=True)
-    def read_passage(ctx: RunContext[Session], passage_id: str, value: Optional[str] = None) -> dict:
-        """The full text of one passage. With value: checks that the value is written word for word in it."""
-        return ctx.deps.call("read_passage", passage_id=passage_id, value=value)
-
-    if form:
+    if not one_loop():
         @agent.tool(sequential=True)
-        def read_form(ctx: RunContext[Session], document: Optional[str] = None) -> dict:
-            """The populated fields of a form in one call (group, label, value, passage id). With no document: the readable
-            forms with their header fields (form type, report ids, reporting institution and its type)."""
-            return ctx.deps.call("read_form", document=document)
+        def query(ctx: RunContext[Session], plan: Plan) -> dict:
+            """Run a governed plan over the data. Returns facts with ids (F1...), their values and filters, or an error to act on."""
+            out = ctx.deps.call("query", plan=plan.model_dump())
+            if ctx.deps.clarified:      # N1 S3: a name two records share; the run ends with code's question
+                raise Clarified()
+            return out
+
+        @agent.tool(sequential=True)
+        def search_passages(ctx: RunContext[Session], words: str, document: Optional[str] = None,
+                            concept: Optional[str] = None) -> dict:
+            """Passages of the readable documents that match the words; optionally only in a named document, or those linked to a
+            catalog concept label. Returns passage ids (P1...)."""
+            return ctx.deps.call("search_passages", words=words, document=document, concept=concept)
+
+        @agent.tool(sequential=True)
+        def read_passage(ctx: RunContext[Session], passage_id: str, value: Optional[str] = None) -> dict:
+            """The full text of one passage. With value: checks that the value is written word for word in it."""
+            return ctx.deps.call("read_passage", passage_id=passage_id, value=value)
+
+        if form:
+            @agent.tool(sequential=True)
+            def read_form(ctx: RunContext[Session], document: Optional[str] = None) -> dict:
+                """The populated fields of a form in one call (group, label, value, passage id). With no document: the readable
+                forms with their header fields (form type, report ids, reporting institution and its type)."""
+                return ctx.deps.call("read_form", document=document)
 
     @agent.tool(sequential=True)
     def compare(ctx: RunContext[Session], a: str, b: str, op: Literal["difference", "ratio", ">", ">=", "<", "<=", "=="]) -> dict:
@@ -607,6 +905,12 @@ def _agents(model, lookup=False, form=False):
             the business date the user stated, for a record kept per date. Returns facts with ids (F1...)."""
             return ctx.deps.call("lookup", entity=entity, key_values=key_values, attributes=attributes, date=date)
 
+    if one_loop():
+        @agent.tool(sequential=True)
+        def read_skill(ctx: RunContext[Session], name: str) -> str:
+            """A short reference path for one kind of question (a skill). An unknown name returns the list of skills."""
+            return skill_text(name)
+
     @agent.output_validator
     def checked(ctx: RunContext[Session], out):
         try:
@@ -614,6 +918,8 @@ def _agents(model, lookup=False, form=False):
                 ctx.deps.conclusion = check_answer(ctx.deps, out)
             elif isinstance(out, Clarify):
                 check_clarify(ctx.deps, out)
+            elif isinstance(out, Refuse) and _on(ctx.deps):
+                check_refuse(ctx.deps, out)
         except ModelRetry as e:     # kept for the trace: why a proposed result was sent back
             ctx.deps.rejected.append(str(e.message)[:300])
             raise
@@ -621,8 +927,8 @@ def _agents(model, lookup=False, form=False):
     return understand, agent
 
 
-def _judge(model):
-    return Agent(providers.agent_model(model) if isinstance(model, str) else model, output_type=Verdict, instructions=EVALUATE, retries=1, model_settings=settings())
+def _judge(model, retry=None):
+    return Agent(_modelled(model, retry), output_type=Verdict, instructions=EVALUATE, retries=1, model_settings=settings())
 
 
 HEADLINE = 40           # the widest headline, a CJK character counting two: a value with its unit, a name, a short phrase
@@ -880,7 +1186,7 @@ def _declared_answer(s: Session, c: Clarify):
     days = [parse_periods(str(ch.value or ch.label))[0] for ch in c.choices]
     # another part of the question may still need its date (a measure's `needs`), or rest on another fact: the
     # clarification then stands (fix round 1, F2)
-    needs = any(t["tool"] == "query" and '"needs":' in t["result"] for t in s.trace)
+    needs = any(t["tool"] in QUERY_TOOLS and '"needs":' in t["result"] for t in s.trace)
     if needs or len(s.facts) != 1 or fid not in s.facts or not s.facts[fid].get("assumed") or not (
             c.about == "period" or (days and all(len(d) == 1 and d[0]["from"] == d[0]["to"] for d in days))):
         return None
@@ -905,7 +1211,9 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
     model = model or model_name()
 
     held = {"messages": None}
-    route = {"path": "loop", "planCalls": 0} if planning() else {}    # which path answered (switch on only)
+    retry = {"count": 0, "deadline": started + seconds}      # the retries of rate-limited calls (V2_ASK_LOOP), counted in usage
+    alone = s.alone = one_loop()          # V2_ASK_LOOP or a rescue: no understand, gate, plan, rule repairs or judge (unless V2_ASK_LOOP_JUDGE)
+    route = {"path": "loop", "planCalls": 0} if planning() and not alone else {}    # which path answered (switch on only)
 
     def done(out):
         if out["kind"] == "clarify" and "definitions" not in out:     # the definitions the clarification is about
@@ -916,55 +1224,59 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
                              "messages": held["messages"], "understood": s.understood, "offered": sorted(map(str, s.offered)),
                              "fixed": sorted(s.fixed)}
         return {**out, "usage": {"modelCalls": usage.requests, "toolCalls": len(s.trace), "checks": len(s.checks),
-                                 "seconds": round(time.monotonic() - started, 2), **route}}
+                                 "seconds": round(time.monotonic() - started, 2), **route,
+                                 **({"retries": retry["count"]} if alone or rescue_enabled() else {})}}
 
     def left():
         return max(1.0, seconds - (time.monotonic() - started))
     try:
-        understand, agent = _agents(model, lookup=s.foundation is not None, form=_read_form_on())
-        shown = {"question": text, "earlier_turns": list(history or [])}
-        if _read_form_on():
-            try:
-                forms = s.read_form(quiet=True).get("forms")    # the tool's own list: access-filtered, masked, capped
-                if forms:
-                    cut = lambda v: v if len(v) <= xfa.LONG_VALUE else v[:xfa.LONG_VALUE] + "…"
-                    shown["readable_forms"] = [{"title": f["title"], "header": [{h["label"]: cut(h["value"])} for h in f["header"]]}
-                                               for f in forms]
-            except Exception as e:      # the listing is a help; a store or masking error must not fail the question
-                logging.getLogger(__name__).warning("readable_forms left out: %s", type(e).__name__)
-        prompt = json.dumps(shown, ensure_ascii=False)
-        try:
-            u = understand.run_sync(prompt, usage=usage, timeout=seconds).output
-        except ModelAPIError:       # a provider error on the first call (stage 3: one run refused after 6 s, no call made)
-            u = understand.run_sync(prompt, usage=usage, timeout=left()).output
-        s.understood = u.model_dump()
-        stop = _gate(s, u, text)
-        if stop is not None:
-            return done({**stop, "understood": s.understood})
-        if route:
-            ask_trace.mark("plan")
-            rule = _ineligible(s, u, resume)
-            if rule:
-                route.update(handover="not_eligible", rule=rule)
-            else:
+        understand, agent = _agents(model, lookup=s.foundation is not None, form=_read_form_on(), retry=retry)
+        if not alone:
+            shown = {"question": text, "earlier_turns": list(history or [])}
+            if _read_form_on():
                 try:
-                    got = _planned(s, u, text, history, usage, left, model, judge_model, route)
-                except Exception:  # noqa: BLE001 - any failure of the plan step hands over; run never raises
-                    got = None
-                    route["handover"] = "exception"
-                if got is not None:
-                    route["path"] = "plan"
-                    return done(got)
-                s.said = []                 # the loop validates exactly as before the plan step
-                ask_trace.mark("plan")      # handed over: the loop plans step by step (T5 relabels the steps)
-        prompt = json.dumps({"question": text, "earlier_turns": list(history or []), "understood": s.understood,
+                    forms = s.read_form(quiet=True).get("forms")    # the tool's own list: access-filtered, masked, capped
+                    if forms:
+                        cut = lambda v: v if len(v) <= xfa.LONG_VALUE else v[:xfa.LONG_VALUE] + "…"
+                        shown["readable_forms"] = [{"title": f["title"], "header": [{h["label"]: cut(h["value"])} for h in f["header"]]}
+                                                   for f in forms]
+                except Exception as e:      # the listing is a help; a store or masking error must not fail the question
+                    logging.getLogger(__name__).warning("readable_forms left out: %s", type(e).__name__)
+            prompt = json.dumps(shown, ensure_ascii=False)
+            try:
+                u = understand.run_sync(prompt, usage=usage, timeout=seconds).output
+            except ModelAPIError:       # a provider error on the first call (stage 3: one run refused after 6 s, no call made)
+                u = understand.run_sync(prompt, usage=usage, timeout=left()).output
+            s.understood = u.model_dump()
+            stop = _gate(s, u, text)
+            if stop is not None:
+                return done({**stop, "understood": s.understood})
+            if route:
+                ask_trace.mark("plan")
+                rule = _ineligible(s, u, resume)
+                if rule:
+                    route.update(handover="not_eligible", rule=rule)
+                else:
+                    try:
+                        got = _planned(s, u, text, history, usage, left, model, judge_model, route)
+                    except Exception:  # noqa: BLE001 - any failure of the plan step hands over; run never raises
+                        got = None
+                        route["handover"] = "exception"
+                    if got is not None:
+                        route["path"] = "plan"
+                        return done(got)
+                    s.said = []                 # the loop validates exactly as before the plan step
+                    ask_trace.mark("plan")      # handed over: the loop plans step by step (T5 relabels the steps)
+        prompt = json.dumps({"question": text, "earlier_turns": list(history or [])} if alone else
+                            {"question": text, "earlier_turns": list(history or []), "understood": s.understood,
                              "already_looked_up": s.first}, ensure_ascii=False, default=str)
         messages = None
         s.offered |= set((resume or {}).get("offered") or ())    # values values_of returned earlier in the run
         s.fixed |= set((resume or {}).get("fixed") or ())        # values matched to the person's conditions earlier
         if (resume or {}).get("messages"):      # the stored run goes on: the reply is the next message of it
             messages = ModelMessagesTypeAdapter.validate_json(resume["messages"])
-            prompt = json.dumps({"reply_to_your_clarification": text, "understood": s.understood,
+            prompt = json.dumps({"reply_to_your_clarification": text} if alone else
+                                {"reply_to_your_clarification": text, "understood": s.understood,
                                  "already_looked_up": s.first}, ensure_ascii=False, default=str)
         s.max_calls = calls + s.spent     # the budget counts the loop's searches and queries that ran
         for sent in range(SEND_BACKS + 1):
@@ -983,16 +1295,18 @@ def run(s: Session, text, history, model=None, eval_model=None, resume=None):
                     "回答这个问题的来源对本账户不可见（withheld）。",
                     "回答這個問題的來源對本帳號不可見（withheld）。")})
             ask_trace.mark("decide")
-            conflict = _conflict(s, out)
+            if alone and not judge_back():
+                break       # L6: the code checks of the output validator are the only end check
+            conflict = None if alone else _conflict(s, out)
             if conflict is not None:        # N1 S2: the older path's rule and words; no evaluator call is made
                 return done(conflict)
-            v = _evaluate(s, _judge(judge_model), text, history, out, usage, left())
+            v = _evaluate(s, _judge(judge_model, retry), text, history, out, usage, left())
             if v is None:
                 return done({"kind": "refuse", "code": "not_checked", "error": "evaluator", "reason": _say(
                     "The answer could not be checked (not checked), so no answer is given. Ask again.",
                     "答案未能通过检查（not checked），因此不给出答案。请重新提问。",
             "答案未能通過檢查（not checked），因此不給出答案。請重新提問。")})
-            v = _unpicked(s, v, out)
+            v = v if alone else _unpicked(s, v, out)
             gap = _gap(v)
             if gap is None:
                 break

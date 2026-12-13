@@ -350,3 +350,50 @@ def test_of26_growth_reports_concepts_per_hundred_documents_and_checks_anchored_
     assert rows[0]["per_100"] == {"anchored": 16.7, "document_only": 16.7, "all": 33.3}
     assert rows[-1]["per_100"]["all"] == 8.3 and all(r["anchored_within_definitions"] for r in rows)
     assert not cg.growth(steps[:1], definitions=0)[0]["anchored_within_definitions"]
+
+
+# ---------------------------------------------------------------- G3: an own example states a value with a unit
+
+from semantic_pipeline_v2 import concept_gates as cg
+
+
+def _c(*examples, **kw):
+    return {"label": "x", "unit": None, "type": "obligation", "examples": list(examples), **kw}
+
+
+def test_g3_1_switch_off_an_example_with_a_unit_does_not_type_the_concept(monkeypatch):
+    monkeypatch.delenv("V2_GATE3_EXAMPLE_UNIT", raising=False)
+    assert cg.typed(_c("质保期为 12 个月")) is None
+
+
+@pytest.mark.parametrize("example", ["质保期为 12 个月", "price valid for 60 days", "0.5% per day", "USD 47.35 per kg",
+                                     "价格有效期为 60日", "总价 3000 元"])
+def test_g3_2_switch_on_a_number_with_a_unit_types_the_concept(monkeypatch, example):
+    monkeypatch.setenv("V2_GATE3_EXAMPLE_UNIT", "1")
+    assert cg.typed(_c(example)) == "value with a unit"
+
+
+@pytest.mark.parametrize("example", ["Clause 5 applies", "第 3 条", "2025", "Party A", "Version 2 targets", "part code A7m"])
+def test_g3_3_switch_on_examples_without_a_unit_do_not_type_the_concept(monkeypatch, example):
+    monkeypatch.setenv("V2_GATE3_EXAMPLE_UNIT", "1")
+    assert cg.typed(_c(example)) is None
+
+
+def test_g3_4_switch_on_unit_party_and_event_results_are_unchanged(monkeypatch):
+    monkeypatch.setenv("V2_GATE3_EXAMPLE_UNIT", "1")
+    assert cg.typed(_c("12 days", unit="days")) == "value with a unit"
+    assert cg.typed(_c("12 days", type="party")) == "party"
+    assert cg.typed(_c("signed on 2026-01-02", type="event")) == "dated event"
+
+
+def test_g3_5_switch_on_the_npi_shape_reaches_the_documents_and_vote_gates(ws, env, monkeypatch):
+    warranty = {"label": "Remedy window", "type": "obligation", "unit": None, "examples": ["质保期为 12 个月"],
+                "definition": "How long the seller warrants the goods."}
+    chunks, records = corpus(*[(f"src:w{k}", f"合同 {k}：质保期为 12 个月。") for k in range(1, 4)])
+    catalog, _ = build(ws, chunks, records, {"质保期": warranty})
+    assert named(catalog, "Remedy window") == []                           # today: removed at gate 3
+    monkeypatch.setenv("V2_GATE3_EXAMPLE_UNIT", "1")
+    catalog, _ = build(ws, chunks, records, {"质保期": warranty})
+    [term] = named(catalog, "Remedy window")
+    assert term["gate"]["typed"] == "value with a unit" and term["gate"]["typed_by"] == "12 个月"
+    assert term["gate"]["documents"] == 3 and catalog["gates"]["passages_only"] == []

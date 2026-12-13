@@ -1,0 +1,66 @@
+# Approved additions to the given foundation of vehicle-npi.
+# Approved by the user on 11 December 2026. Scope: the Part concept only: bom_item.unit_cost, bom_item.qty, bom_item.name.
+# Synthetic demo: the data and the model are authored demonstration material, not an approved production model.
+# Produced in the shape of `foundation.proposals` (ontology document, then mapping document); only these three
+# entries were kept. The given ontology and mapping files stay unchanged. `foundation.load` applies this file.
+version: 0.2.0.dev0
+name: vehicle-npi_ontology_additions
+description: 'Approved by the user on 11 December 2026. Scope: three fields of the Part concept (bom_item.unit_cost, bom_item.qty,
+  bom_item.name) added to the given foundation. Synthetic demo data.'
+ontology:
+- concept: Part
+  type: EntityType
+  description: Additions to Part; its identity and other relationships are in the given ontology.
+  relationships:
+  - name: name
+    description: Proposed for bom_item.name (role attribute).
+    roles:
+    - concept: String
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} has name {String}'
+  - name: qty
+    description: Proposed for bom_item.qty (role measure, unit each).
+    roles:
+    - concept: Integer
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} has qty {Integer}'
+  - name: unit_cost
+    description: Proposed for bom_item.unit_cost (role measure, unit currency).
+    roles:
+    - concept: Decimal
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} has unit cost {Decimal}'
+---
+version: 0.2.0.dev0
+name: vehicle-npi_model_mapping_additions
+description: 'Approved by the user on 11 December 2026. Scope: three fields of the Part concept (bom_item.unit_cost, bom_item.qty,
+  bom_item.name) added to the given foundation. Synthetic demo data.'
+ontology_ref:
+  name: npi_ontology
+  iri: npi_ontology.yaml
+semantic_model_ref:
+  name: vehicle_npi
+  iri: npi.ossie.yaml
+concept_mappings:
+- concept: Part
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: bom_item.part_id
+    children:
+    - relationship: name
+      object_mapping:
+        concept: String
+        expression: bom_item.name
+    - relationship: qty
+      object_mapping:
+        concept: Integer
+        expression: bom_item.qty
+    - relationship: unit_cost
+      object_mapping:
+        concept: Decimal
+        expression: bom_item.unit_cost

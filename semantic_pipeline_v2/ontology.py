@@ -68,7 +68,8 @@ NUMBER_WORDS = re.compile(NUMBER_TEXT.pattern + r"|[\s.,:/()-]+", re.I)   # what
 FEEDBACK_ROUNDS = 2
 MAX_TOKENS, TIMEOUT = 16000, 300   # variant N: a whole table side is one reply
 MODELS = {"manufacturing": "demo_data/manufacturing/semantics/manufacturing.ossie.yaml",
-          "finance": "demo_data/finance/finance.ossie.yaml"}
+          "finance": "demo_data/finance/finance.ossie.yaml",
+          "vehicle-npi": "demo_data/vehicle_npi/semantics/vehicle_npi.ossie.yaml"}
 
 _TABLE_RULES = (
     "Rules:\n"

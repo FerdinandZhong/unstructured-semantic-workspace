@@ -46,8 +46,8 @@ def setting(name, environ=os.environ):
 
 
 def _key(text):
-    """A normalised name; text with no Latin letter or digit (Chinese) keeps its own characters."""
-    return ci._norm(text or "") or "".join((text or "").split()).casefold()
+    """A normalised name (`ci._norm`: text with no Latin letter or digit keeps its own characters)."""
+    return ci._norm(text or "")
 
 
 def _names(c):
@@ -107,6 +107,19 @@ def attaches(c, cards, foundation, texts):
     return next((e for e, terms in _entity_terms(foundation).items() if any(_states(t, said) for t in terms)), None)
 
 
+SWITCH_EXAMPLE_UNIT = "V2_GATE3_EXAMPLE_UNIT"
+_NUM = r"\d+(?:[.,]\d+)?"
+_UNIT = re.compile(   # a number and a known unit word, or a currency code before the number
+    rf"(?<![\w.]){_NUM}\s*(?:(?:days?|months?|years?|weeks?|hours?|usd|eur|cny|rmb|kg|g|t|mm|cm|m|km|pcs)\b"
+    r"|个月|小时|公斤|[日天月年周%％$¥元件个套])"
+    rf"|\b(?:USD|EUR|CNY|RMB)\s*{_NUM}|[$¥]\s*{_NUM}", re.I)
+
+
+def example_unit(c):
+    """The text of the first own example that states a number with a unit, or None."""
+    return next((m.group(0) for x in c.get("examples") or () if (m := _UNIT.search(str(x)))), None)
+
+
 def typed(c):
     """Gate 3. 'value with a unit', 'party', 'dated event', or None for a narrative clause."""
     if c.get("unit"):
@@ -115,6 +128,8 @@ def typed(c):
         return "party"
     if c.get("type") == "event" and any(re.search(r"\d", str(x)) for x in c.get("examples") or ()):
         return "dated event"
+    if on(SWITCH_EXAMPLE_UNIT) and example_unit(c):   # last: a party or a dated event keeps its result
+        return "value with a unit"
     return None
 
 
@@ -164,7 +179,9 @@ def apply(dataset, result, chunks, cards, foundation, previous=None, environ=os.
             continue
         kind = typed(c)
         if kind is None:
-            report["passages_only"].append({"id": c["id"], "label": c["label"], "documents": documents})
+            report["passages_only"].append({"id": c["id"], "label": c["label"], "documents": documents,
+                                            "passages": len(evidence), "unit": c.get("unit"), "type": c.get("type"),
+                                            "examples": list(c.get("examples") or ())})   # report only: what the admin preview shows
             continue
         entity = attaches(c, cards, foundation, [text[e] for e in evidence])
         old = (earlier.get(c["id"]) or {}).get("gate") or {}
@@ -180,6 +197,7 @@ def apply(dataset, result, chunks, cards, foundation, previous=None, environ=os.
             continue
         c.update(status="candidate" if reasons else "proposed", gate={
             "documents": documents, "attaches": entity, "typed": kind, "passed": not reasons,
+            **({"typed_by": example_unit(c)} if kind == "value with a unit" and not c.get("unit") else {}),
             "waits": "; ".join(reasons) or None, "builds_without_new_document": stale})
         report["waiting" if reasons else "listed"].append({"id": c["id"], "label": c["label"], "documents": documents,
                                                           "evidence": len(evidence), "waits": c["gate"]["waits"]})
@@ -309,7 +327,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Growth of Output B per 100 documents (OF-26)")
     sub = parser.add_subparsers(dest="command", required=True)
     g = sub.add_parser("growth")
-    g.add_argument("--dataset", choices=("manufacturing", "finance"), required=True)
+    g.add_argument("--dataset", choices=("manufacturing", "finance", "vehicle-npi"), required=True)
     g.add_argument("--steps", type=int, default=4)
     g.add_argument("--record", action="store_true", help="ask the live model for prompts no recording holds")
     _growth_command(parser.parse_args(argv))

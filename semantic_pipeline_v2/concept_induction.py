@@ -1,6 +1,6 @@
 """Pipeline B, step 1: induce document concepts from chunks (generate, merge, validate).
 
-    .venv-v2/bin/python -B -m semantic_pipeline_v2.concept_induction --dataset manufacturing|finance \
+    .venv-v2/bin/python -B -m semantic_pipeline_v2.concept_induction --dataset manufacturing|finance|vehicle-npi \
         --granularity coarse|fine [--record] [--out FILE]
 
 A model proposes concepts per batch of chunks, a deterministic pass and one model pass merge duplicates, and every
@@ -219,7 +219,8 @@ STOP = frozenset("a an and are as at be by for from how in is it of on or that t
 
 def _norm(text):
     """Lowercase words with a plural 's' removed: 'Minimum Purchase  Commitments' == 'minimum purchase commitment'."""
-    return " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z0-9]+", text.lower()))
+    words = " ".join(w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z0-9]+", text.lower()))
+    return words or "".join(text.split()).casefold()   # no Latin letter or digit (Chinese): keep the own characters
 
 
 def _squash(text):
@@ -270,7 +271,9 @@ def _check_concepts(reply, chunks, stats=None):
         stated = {}
         for field in ("unit", "grain"):
             value = (item[field] or "").strip()
-            stated[field] = value if value and f" {_norm(value)} " in text else None
+            found = _squash(value) in _squash(" ".join(chunks[c] for c in evidence)) if not re.search(
+                r"[a-z0-9]", value.lower()) else f" {_norm(value)} " in text   # no Latin letter or digit: verbatim
+            stated[field] = value if value and found else None
             if value and stated[field] is None and stats is not None:
                 stats["unit_grain_removed"] = stats.get("unit_grain_removed", 0) + 1
         out.append({"label": label.strip(), "definition": definition.strip(), "type": item["type"],
@@ -293,9 +296,9 @@ def _union(first, second, order):
 def _merge_same_names(concepts, order):
     merged = []
     for c in concepts:
-        names = {_norm(c["label"]), *map(_norm, c["synonyms"])}
+        names = {_norm(c["label"]), *map(_norm, c["synonyms"])} - {""}
         for m in merged:
-            if names & {_norm(m["label"]), *map(_norm, m["synonyms"])}:
+            if names & ({_norm(m["label"]), *map(_norm, m["synonyms"])} - {""}):
                 _union(m, c, order)
                 break
         else:
@@ -556,7 +559,7 @@ def run_dataset(dataset, granularity, chat, seeds=(1, 2), fraction=0.8):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--dataset", choices=("manufacturing", "finance"), required=True)
+    parser.add_argument("--dataset", choices=("manufacturing", "finance", "vehicle-npi"), required=True)
     parser.add_argument("--granularity", choices=sorted(GRANULARITY), default="coarse")
     parser.add_argument("--record", action="store_true", help="call the live model for uncached prompts")
     parser.add_argument("--model", help="default: the pinned model with --record, the recorded name offline")

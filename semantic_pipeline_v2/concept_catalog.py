@@ -1,7 +1,7 @@
 """Pipeline B, step 2: the unified concept catalog (Output B).
 
     MISTRAL_API_KEY=... .venv-v2/bin/python -B -m semantic_pipeline_v2.concept_catalog \
-        --dataset manufacturing|finance [--record] [--out-dir DIR] [--pg-bin DIR --pg-data DIR] [--index-dir DIR]
+        --dataset manufacturing|finance|vehicle-npi [--record] [--out-dir DIR] [--pg-bin DIR --pg-data DIR] [--index-dir DIR]
 
 Path 2 of the catalog-first design: generate (concept induction), canonicalise, assign.
   children      Each coarse concept gets child concepts: the distinct attributes or sub-concepts that its evidence
@@ -2004,7 +2004,7 @@ def _store_and_index(result, args):
 
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    parser.add_argument("--dataset", choices=("manufacturing", "finance"), required=True)
+    parser.add_argument("--dataset", choices=("manufacturing", "finance", "vehicle-npi"), required=True)
     parser.add_argument("--granularity", choices=sorted(ci.GRANULARITY), default="coarse")
     parser.add_argument("--record", action="store_true", help="call the live model and embedder for uncached prompts")
     parser.add_argument("--model", help="induction model (default: the pinned model live, the recorded name offline)")

@@ -1,0 +1,448 @@
+# Vehicle NPI ontology in the Apache Ossie (OSSIE) Layer 4 shape used by unstructured-data-ai-ready-v2.
+# Hand-written review candidate; not an approved model. Names no table; npi_model.mapping.yaml binds
+# it to npi.ossie.yaml. The Lance asset taxonomy stays in ontology.yaml (KnowledgeAsset classes).
+# Runtime ids are the snake_case form of concept names (DesignSpec -> design_spec).
+# Built-in value types used without a declaration: String, Integer, Decimal, Boolean, Date.
+version: 0.2.0.dev0
+name: npi_ontology
+description: 'Business concepts of battery-pack new product introduction: programs, requirements, design specifications,
+  parts, suppliers, verification tests and results, design-risk signals, published reference measurements, engineering
+  concepts and the knowledge assets that illustrate them.'
+ai_context:
+  instructions: 'Keep four kinds of statement apart: a requirement target (what the program must meet), a bench
+    result and its verdict (what the synthetic test measured, computed by rule), a design-risk score (a seeded model
+    signal) and a published reference measurement (real external data about other cells). A reference measurement
+    or photograph never validates, changes or replaces an Atlas result. A knowledge asset is linked to a concept
+    by curation, not by key equality. Gate decisions belong to the engineer. 回答中文問題時，先用下列中文說法解析概念；解析不了的詞不得靜默忽略。'
+  concept_labels:
+    Program: Program
+    Requirement: Requirement
+    DesignSpec: Design specification
+    Part: Part / BOM item
+    Supplier: Supplier
+    TestPlan: Test plan
+    TestResult: Test result
+    RiskScore: Design risk
+    ReferenceMeasurement: Reference measurement
+    EngineeringConcept: Engineering concept
+    KnowledgeAsset: Knowledge asset
+  concept_synonyms:
+    Program:
+    - project
+    - battery pack program
+    - 项目
+    - 專案
+    Requirement:
+    - engineering requirement
+    - target
+    - 需求
+    DesignSpec:
+    - design
+    - design specification
+    - 设计规格
+    - 設計規格
+    Part:
+    - BOM item
+    - component
+    - 零件
+    - 物料
+    Supplier:
+    - vendor
+    - 供应商
+    - 供應商
+    TestPlan:
+    - DVP&R
+    - verification test
+    - 测试计划
+    - 測試計畫
+    TestResult:
+    - bench result
+    - verdict
+    - 测试结果
+    - 測試結果
+    RiskScore:
+    - risk score
+    - design risk
+    - 风险分数
+    - 風險分數
+    ReferenceMeasurement:
+    - published experiment
+    - reference data
+    - 参考测量
+    - 參考量測
+    EngineeringConcept:
+    - thermal response
+    - venting
+    - pack architecture
+    - 工程概念
+    KnowledgeAsset:
+    - photograph
+    - figure
+    - document
+    - 知识资产
+    - 知識資產
+  relationship_synonyms:
+    Requirement.of_program:
+    - belongs to
+    - 屬於
+    DesignSpec.answers:
+    - answers
+    - meets
+    - 對應
+    TestPlan.verifies:
+    - verifies
+    - tests
+    - 驗證
+    TestResult.result_of:
+    - result of
+    - 結果
+    KnowledgeAsset.illustrates:
+    - illustrates
+    - shows
+    - 說明
+ontology:
+- concept: ProgramId
+  type: ValueType
+  description: Program identifier such as PACK-ATLAS-01.
+  extends:
+  - String
+- concept: RequirementId
+  type: ValueType
+  description: Requirement identifier such as REQ-ATLAS-thermal.
+  extends:
+  - String
+- concept: SpecId
+  type: ValueType
+  extends:
+  - String
+- concept: PartId
+  type: ValueType
+  extends:
+  - String
+- concept: SupplierId
+  type: ValueType
+  extends:
+  - String
+- concept: TestId
+  type: ValueType
+  extends:
+  - String
+- concept: ResultId
+  type: ValueType
+  extends:
+  - String
+- concept: AssetId
+  type: ValueType
+  description: Knowledge asset identifier such as REF-pack-module.
+  extends:
+  - String
+- concept: ConceptId
+  type: ValueType
+  description: Engineering concept identifier such as thermal_response.
+  extends:
+  - String
+- concept: Quantity
+  type: ValueType
+  description: A measured or target value in its own unit. No implicit unit conversion.
+  extends:
+  - Decimal
+- concept: Unit
+  type: ValueType
+  extends:
+  - String
+- concept: Verdict
+  type: ValueType
+  description: PASS, MARGINAL or FAIL, computed by the bench rule.
+  extends:
+  - String
+- concept: Score
+  type: ValueType
+  description: A ranking score between 0 and 1. Not a probability.
+  extends:
+  - Decimal
+  requires:
+  - Score >= 0
+  - Score <= 1
+- concept: Temperature
+  type: ValueType
+  description: Absolute temperature in degrees Celsius.
+  extends:
+  - Decimal
+- concept: Program
+  type: EntityType
+  description: A synthetic battery-pack development program.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: ProgramId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{Program} is identified by {ProgramId}'
+  - name: gate_status
+    description: Only an engineer changes it.
+    roles:
+    - concept: String
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Program} has gate status {String}'
+- concept: Requirement
+  type: EntityType
+  description: An engineering target and unit at requirement grain.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: RequirementId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{Requirement} is identified by {RequirementId}'
+  - name: of_program
+    roles:
+    - concept: Program
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Requirement} belongs to {Program}'
+  - name: target
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Requirement} has target {Quantity}'
+  - name: unit
+    roles:
+    - concept: Unit
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Requirement} is stated in {Unit}'
+  - name: concerns
+    description: Curated link; not a key join.
+    roles:
+    - concept: EngineeringConcept
+    multiplicity: ManyToMany
+    verbalizes:
+    - '{Requirement} concerns {EngineeringConcept}'
+- concept: DesignSpec
+  type: EntityType
+  description: A design value and cell chemistry answering one requirement.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: SpecId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{DesignSpec} is identified by {SpecId}'
+  - name: answers
+    roles:
+    - concept: Requirement
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{DesignSpec} answers {Requirement}'
+  - name: value
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{DesignSpec} specifies {Quantity}'
+  - name: cell_chemistry
+    roles:
+    - concept: String
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{DesignSpec} uses cell chemistry {String}'
+- concept: Part
+  type: EntityType
+  description: One synthetic program BOM item. Unrelated to photographed source components.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: PartId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{Part} is identified by {PartId}'
+  - name: realises
+    roles:
+    - concept: DesignSpec
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} realises {DesignSpec}'
+  - name: supplied_by
+    roles:
+    - concept: Supplier
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} is supplied by {Supplier}'
+  - name: mass
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Part} has mass {Quantity}'
+- concept: Supplier
+  type: EntityType
+  description: A part supplier with a quality rating.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: SupplierId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{Supplier} is identified by {SupplierId}'
+  - name: quality_rating
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{Supplier} has quality rating {Quantity}'
+- concept: TestPlan
+  type: EntityType
+  description: A planned verification test with method, standard and pass criteria.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: TestId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{TestPlan} is identified by {TestId}'
+  - name: verifies
+    roles:
+    - concept: Requirement
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{TestPlan} verifies {Requirement}'
+  - name: target
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{TestPlan} has target {Quantity}'
+- concept: TestResult
+  type: EntityType
+  description: A deterministic synthetic bench result for one planned test.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: ResultId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{TestResult} is identified by {ResultId}'
+  - name: result_of
+    roles:
+    - concept: TestPlan
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{TestResult} is the result of {TestPlan}'
+  - name: measured
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{TestResult} measured {Quantity}'
+  - name: verdict
+    roles:
+    - concept: Verdict
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{TestResult} has verdict {Verdict}'
+  - name: margin
+    description: Synthetic bench margin.
+    roles:
+    - concept: Quantity
+    multiplicity: ManyToOne
+    derived_by:
+    - Quantity == (TestResult.measured - TestPlan.target) / TestPlan.target
+    verbalizes:
+    - '{TestResult} has margin {Quantity}'
+- concept: RiskScore
+  type: EntityType
+  description: A seeded ML design-risk signal for a requirement or design specification. Not a measured failure
+    probability.
+  relationships:
+  - name: scores
+    description: Or a DesignSpec, depending on the scored entity type.
+    roles:
+    - concept: Requirement
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{RiskScore} scores {Requirement}'
+  - name: value
+    roles:
+    - concept: Score
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{RiskScore} has value {Score}'
+- concept: ReferenceMeasurement
+  type: EntityType
+  description: A real published experiment row. Never an Atlas test result.
+  relationships:
+  - name: peak_temperature
+    roles:
+    - concept: Temperature
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{ReferenceMeasurement} reports peak cell temperature {Temperature}'
+  - name: about
+    description: Curated; same-source link only.
+    roles:
+    - concept: EngineeringConcept
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{ReferenceMeasurement} is about {EngineeringConcept}'
+- concept: EngineeringConcept
+  type: EntityType
+  description: Shared engineering meaning with explicit unit and applicability constraints. Instances are the predefined
+    concepts of semantic_context.yaml.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: ConceptId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{EngineeringConcept} is identified by {ConceptId}'
+- concept: KnowledgeAsset
+  type: EntityType
+  description: An attributed original photograph, figure or document stored in Lance with its checksum and locator.
+  identify_by:
+  - nr
+  relationships:
+  - name: nr
+    roles:
+    - concept: AssetId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{KnowledgeAsset} is identified by {AssetId}'
+  - name: illustrates
+    description: Curated reference; never an equality join.
+    roles:
+    - concept: EngineeringConcept
+    multiplicity: ManyToMany
+    verbalizes:
+    - '{KnowledgeAsset} illustrates {EngineeringConcept}'
+  - name: evidences
+    description: Only for synthetic test reports of the same program.
+    roles:
+    - concept: TestPlan
+    multiplicity: ManyToMany
+    verbalizes:
+    - '{KnowledgeAsset} evidences {TestPlan}'
+  - name: depicts
+    description: Only for synthetic component images of the same program.
+    roles:
+    - concept: Part
+    multiplicity: ManyToMany
+    verbalizes:
+    - '{KnowledgeAsset} depicts {Part}'

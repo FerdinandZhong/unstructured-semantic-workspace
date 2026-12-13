@@ -26,6 +26,29 @@ def enabled():
     return os.environ.get("V2_ASK_AGENT", "").strip() == "1"
 
 
+# True inside one rescue run (V2_ASK_RESCUE, `ask_actions._one_path`): the loop then has the one-loop tools, skills and code
+# checks without the whole route being the loop's. Set around the one `answer` call, reset after it.
+RESCUE = contextvars.ContextVar("ask_agent_rescue", default=False)
+
+
+def one_loop():
+    """V2_ASK_LOOP=1: the one-loop Ask (docs/plans/2026-12-11-v2-ask-one-loop.md). The loop alone answers, with the code
+    checks of L5 and the skills. Off: every check, tool and route is as before. A rescue run (RESCUE) has the loop's tools and
+    checks too."""
+    return os.environ.get("V2_ASK_LOOP", "").strip() == "1" or RESCUE.get()
+
+
+def whole_loop():
+    """V2_ASK_LOOP=1 only: the route itself is the loop (`ask_actions._loop_alone`), not a rescue inside the router."""
+    return os.environ.get("V2_ASK_LOOP", "").strip() == "1"
+
+
+def rescue_enabled():
+    """V2_ASK_RESCUE=1 with V2_ASK_ROUTE=one and the agent on (V2_ASK_AGENT=1): a process give-up of the router's direct or summary path runs the loop once."""
+    return (os.environ.get("V2_ASK_RESCUE", "").strip() == "1" and os.environ.get("V2_ASK_ROUTE", "").strip().lower() == "one"
+            and enabled())
+
+
 def ontology_of(releases, dataset, release):
     """The ontology stored with catalog release `release` of the dataset (V2_ONTOLOGY, S5-7), or None: the release Ask
     answers from, so an earlier release reads its own."""

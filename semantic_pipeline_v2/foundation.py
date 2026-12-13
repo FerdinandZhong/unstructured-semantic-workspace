@@ -31,10 +31,12 @@ ROOT = Path(__file__).resolve().parents[1]
 SWITCH = "V2_FOUNDATION"
 REACH = "V2_OFFER_REACH"
 PACKS = {"manufacturing": "demo_data/manufacturing", "finance": "demo_data/finance",
-         "financial-services": "demo_data/finance"}
+         "financial-services": "demo_data/finance", "vehicle-npi": "demo_data/vehicle_npi"}
 MODELS = {"manufacturing": "demo_data/manufacturing/semantics/manufacturing.ossie.yaml",
-          "finance": "demo_data/finance/finance.ossie.yaml"}
-DATA = {"manufacturing": "demo_data/manufacturing/data/csv", "finance": "demo_data/finance/local/finance_workbook"}
+          "finance": "demo_data/finance/finance.ossie.yaml",
+          "vehicle-npi": "demo_data/vehicle_npi/semantics/vehicle_npi.ossie.yaml"}
+DATA = {"manufacturing": "demo_data/manufacturing/data/csv", "finance": "demo_data/finance/local/finance_workbook",
+        "vehicle-npi": "demo_data/vehicle_npi/data/csv"}
 FIELD_REF = re.compile(r"\b([A-Za-z_]\w*)\.([A-Za-z_]\w*)\b")
 TOLERANCE = Decimal("0.01")   # a rule holds on a row when both sides differ by at most one cent
 MIN_ROWS = 10                 # a rule or a pattern needs at least this many rows checked
@@ -53,13 +55,18 @@ def files(dataset, folder=None):
 
 
 def load(dataset, folder=None, environ=os.environ):
-    """The given foundation, read now (never cached), or None: switch off, or either file missing."""
+    """The given foundation, read now (never cached), or None: switch off, or either file missing. An approved
+    additions file of the dataset (`foundation_additions_<dataset>.approved.yaml`, in the proposals shape) is applied."""
     if not enabled(environ):
         return None
     onto, mapping = files(dataset, folder)
     if not (onto.is_file() and mapping.is_file()):
         return None
-    return Foundation(yaml.safe_load(onto.read_text(encoding="utf-8")), yaml.safe_load(mapping.read_text(encoding="utf-8")))
+    docs = [yaml.safe_load(onto.read_text(encoding="utf-8")), yaml.safe_load(mapping.read_text(encoding="utf-8"))]
+    approved = onto.parent / f"foundation_additions_{dataset}.approved.yaml"   # a person approved these; `.proposed.yaml` is never read
+    if approved.is_file():
+        docs = merge(*docs, *yaml.safe_load_all(approved.read_text(encoding="utf-8")))
+    return Foundation(*docs)
 
 
 def _expressions(node):

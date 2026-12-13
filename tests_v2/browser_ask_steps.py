@@ -8,7 +8,7 @@ import tempfile
 
 from playwright.sync_api import expect, sync_playwright
 
-from browser_ask import DS, ROOT, step  # noqa: F401
+from browser_ask import DS, ROOT, TRACE, reply, step  # noqa: F401
 from browser_form_rows import free_port
 
 SHOTS = os.environ.get("V2_SHOTS", tempfile.gettempdir())
@@ -119,6 +119,66 @@ def run(base, width, lang, live, name, lines=None):
     print(f"Live steps ({name}, {lang}) passed at {width}px.")
 
 
+# Step 5 of plan 2026-12-10-v2-ask-one-router (A7 display, A14): the finished reply names the one path that answered and
+# why, from agent.usage.route {path, why} (+ usage.fallback, route.declined). No usage.route (switch off): no line.
+ROUTE = {
+    "direct": ({"route": {"path": "direct", "why": "model"}},
+               "Answered by the single-plan path (chosen by the router)",
+               "由单方案路径作答（由路由器选择）", "由單一方案路徑作答（由路由器選擇）"),
+    "loop": ({"route": {"path": "loop", "why": "model"}},
+             "Answered by the step-by-step search (chosen by the router)",
+             "由逐步搜索作答（由路由器选择）", "由逐步搜尋作答（由路由器選擇）"),
+    "agent_off": ({"route": {"path": "direct", "why": "agent_off"}},
+                  "Answered by the single-plan path (the step-by-step search is off)",
+                  "由单方案路径作答（逐步搜索已关闭）", "由單一方案路徑作答（逐步搜尋已關閉）"),
+    "summary_declined": ({"route": {"path": "direct", "why": "model", "declined": True}},
+                         "The documents-and-records summary declined, so the single-plan path answered",
+                         "文档与记录汇总未接手，因此由单方案路径作答", "書面資料與記錄彙總未接手，因此由單一方案路徑作答"),
+    "clarify": ({"route": {"path": "direct", "why": "model"}, "fallback": "clarify"},
+                "The single-plan path asked back with fewer than two choices, so the step-by-step search ran once",
+                "单方案路径反问时选项不足两个，因此逐步搜索运行了一次", "單一方案路徑反問時選項不足兩個，因此逐步搜尋執行了一次"),
+    "error": ({"route": {"path": "direct", "why": "model"}, "fallback": "error"},
+              "The single-plan path failed, so the step-by-step search ran once",
+              "单方案路径出错，因此逐步搜索运行了一次", "單一方案路徑出錯，因此逐步搜尋執行了一次"),
+    "off": (None, None, None, None),
+}
+LANG = {"en": ("en", 1), "zh": ("zh-CN", 2), "tw": ("zh-TW", 3)}
+
+
+def run_route(base, width, lang, name):
+    usage, *lines = ROUTE[name]
+    errors = []
+    with sync_playwright() as playwright, playwright.chromium.launch() as browser:
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        code, index = LANG[lang]
+        page.add_init_script(f"try {{ localStorage.setItem('v2.lang', '{code}'); }} catch (e) {{}}")
+        agent = {"agent": {"usage": usage}} if usage else {}
+        page.route("**/api/ask", lambda route: route.fulfill(json={"tool": "answer", "trace": TRACE, "question": "q",
+                                                                    "result": reply("Total?", **agent)}))
+        page.route("**/api/ask/progress?*", lambda route: route.fulfill(json={"steps": [], "done": False}))
+        page.goto(base + f"#{DS}/ask")
+        page.reload()
+        box = page.locator("textarea, input[type=text]").last
+        box.fill("Total?")
+        box.press("Enter")
+        answer = page.locator("[data-answer]").first
+        expect(answer.locator("[data-steps]").first).to_be_visible(timeout=15000)
+        line = answer.locator("[data-route]")
+        if usage is None:
+            expect(line).to_have_count(0)
+        else:
+            expect(line).to_have_count(1)
+            expect(line).to_have_text(lines[index - 1])
+            expect(line).to_have_attribute("data-route", usage["route"]["path"])
+            assert line.evaluate("e => e.scrollWidth <= e.clientWidth + 1"), "the route line is cut"
+        scroll = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        assert scroll <= 0, f"horizontal scroll {scroll}px at {width}"
+        answer.screenshot(path=os.path.join(SHOTS, f"ask-route-{name}-{lang}-{width}.png"))
+        assert not errors, errors
+    print(f"Route line ({name}, {lang}) passed at {width}px.")
+
+
 if __name__ == "__main__":
     import shutil
     import subprocess
@@ -143,6 +203,12 @@ if __name__ == "__main__":
                 run(url, width, lang, AGENT, "agent")
                 run_phase(url, width, lang, PLACEHOLDER, "placeholder")
                 run_phase(url, width, lang, PHASED, "stepwise")
+        for width in (1440, 980, 390):
+            for name in ROUTE:
+                run_route(url, width, "en", name)
+            for lang in ("zh", "tw"):
+                for name in ("loop", "clarify", "off"):
+                    run_route(url, width, lang, name)
         run(url, 1440, "en", OLDER, "older")
         run(url, 390, "en", FALLBACK, "nowords", (["⎿Looked up terms in the semantic layer · 2 terms", "⎿Searched the documents · 1 passage",
                                                    "⎿Reading the values of a field…"], ["⎿已在语义层中查找术语 · 2 个术语", "⎿已搜索文档 · 1 个段落", "⎿正在读取字段的取值…"]))

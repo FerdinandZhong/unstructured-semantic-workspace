@@ -1,0 +1,208 @@
+# Mapping document (OSSIE shape): Vehicle NPI semantic model -> npi_ontology.
+# Every expression names a real Dataset.Field of npi.ossie.yaml; `via` names the model relationship a link follows.
+version: 0.2.0.dev0
+name: npi_model_mapping
+description: Maps programs, requirements, design, BOM, suppliers, tests, risk scores and reference experiments of
+  the NPI model to the ontology.
+ontology_ref:
+  name: npi_ontology
+  iri: npi_ontology.yaml
+semantic_model_ref:
+  name: vehicle_npi
+  iri: npi.ossie.yaml
+concept_mappings:
+- concept: Program
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: program.program_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: program.program_id
+    children:
+    - relationship: gate_status
+      object_mapping:
+        concept: String
+        expression: program.gate_status
+- concept: Requirement
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: requirement.req_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: requirement.req_id
+    children:
+    - relationship: of_program
+      via:
+      - requirement_to_program
+      object_mapping:
+        concept: Program
+        referent_mappings:
+        - relationship: nr
+          expression: requirement.program_id
+    - relationship: target
+      object_mapping:
+        concept: Quantity
+        expression: requirement.target_value
+    - relationship: unit
+      object_mapping:
+        concept: Unit
+        expression: requirement.unit
+- concept: DesignSpec
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: design_spec.spec_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: design_spec.spec_id
+    children:
+    - relationship: answers
+      via:
+      - design_spec_to_requirement
+      object_mapping:
+        concept: Requirement
+        referent_mappings:
+        - relationship: nr
+          expression: design_spec.req_id
+    - relationship: value
+      object_mapping:
+        concept: Quantity
+        expression: design_spec.value
+    - relationship: cell_chemistry
+      object_mapping:
+        concept: String
+        expression: design_spec.cell_chemistry
+- concept: Part
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: bom_item.part_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: bom_item.part_id
+    children:
+    - relationship: realises
+      via:
+      - bom_item_to_design_spec
+      object_mapping:
+        concept: DesignSpec
+        referent_mappings:
+        - relationship: nr
+          expression: bom_item.spec_id
+    - relationship: supplied_by
+      via:
+      - bom_item_to_supplier
+      object_mapping:
+        concept: Supplier
+        referent_mappings:
+        - relationship: nr
+          expression: bom_item.supplier_id
+    - relationship: mass
+      object_mapping:
+        concept: Quantity
+        expression: bom_item.mass_kg
+- concept: Supplier
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: supplier.supplier_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: supplier.supplier_id
+    children:
+    - relationship: quality_rating
+      object_mapping:
+        concept: Quantity
+        expression: supplier.quality_rating
+- concept: TestPlan
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: test_plan.test_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: test_plan.test_id
+    children:
+    - relationship: verifies
+      via:
+      - test_plan_to_requirement
+      object_mapping:
+        concept: Requirement
+        referent_mappings:
+        - relationship: nr
+          expression: test_plan.req_id
+    - relationship: target
+      object_mapping:
+        concept: Quantity
+        expression: test_plan.target_value
+- concept: TestResult
+  metric: bench_measured_to_target
+  object_mappings:
+  - referent_mappings:
+    - relationship: nr
+      expression: test_result.result_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: nr
+        expression: test_result.result_id
+    children:
+    - relationship: result_of
+      via:
+      - test_result_to_test_plan
+      object_mapping:
+        concept: TestPlan
+        referent_mappings:
+        - relationship: nr
+          expression: test_result.test_id
+    - relationship: measured
+      object_mapping:
+        concept: Quantity
+        expression: test_result.measured_value
+    - relationship: verdict
+      object_mapping:
+        concept: Verdict
+        expression: test_result.verdict
+- concept: RiskScore
+  metric: max_design_risk
+  note: Scored entity is requirement.req_id or design_spec.spec_id by design_risk_score.entity_type.
+  object_mappings:
+  - referent_mappings:
+    - relationship: scores
+      expression: design_risk_score.entity_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: scores
+        expression: design_risk_score.entity_id
+    children:
+    - relationship: value
+      object_mapping:
+        concept: Score
+        expression: design_risk_score.risk_prob
+- concept: ReferenceMeasurement
+  metric: published_peak_temperature
+  object_mappings:
+  - referent_mappings:
+    - relationship: peak_temperature
+      expression: reference_experiment.peak_cell_temperature_c
+- concept: EngineeringConcept
+  note: Instances are predefined in semantic_context.yaml (concepts); no table.
+  object_mappings: []
+- concept: KnowledgeAsset
+  note: Assets live in the Lance knowledge base, classified by ontology.yaml; curated links in semantic_context.yaml.
+  object_mappings: []

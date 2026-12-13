@@ -1,0 +1,4730 @@
+{
+ "financial-services": {
+  "bound": {
+   "Account": {
+    "all": [
+     "Accounts.AccountNumber",
+     "Accounts.BusinessDate",
+     "Accounts.CustomerID",
+     "Accounts.ProductType",
+     "Accounts.ProductSubType",
+     "Accounts.Currency",
+     "Accounts.OpenDate",
+     "Accounts.BookingCountry",
+     "Accounts.BranchCode",
+     "Accounts.Status"
+    ],
+    "identity": [
+     "Accounts.AccountNumber"
+    ],
+    "rels": {
+     "booked_in": [
+      "Accounts.BookingCountry"
+     ],
+     "currency": [
+      "Accounts.Currency"
+     ],
+     "held_at": [
+      "Accounts.BranchCode"
+     ],
+     "held_by": [
+      "Accounts.CustomerID"
+     ],
+     "number": [
+      "Accounts.AccountNumber"
+     ],
+     "opened_on": [
+      "Accounts.OpenDate"
+     ],
+     "product_subtype": [
+      "Accounts.ProductSubType"
+     ],
+     "product_type": [
+      "Accounts.ProductType"
+     ],
+     "recorded_on": [
+      "Accounts.BusinessDate"
+     ],
+     "status": [
+      "Accounts.Status"
+     ]
+    }
+   },
+   "Branch": {
+    "all": [
+     "Customers.BranchCode",
+     "Accounts.BranchCode",
+     "RelationshipManagers.BranchCode"
+    ],
+    "identity": [
+     "Customers.BranchCode"
+    ],
+    "rels": {
+     "code": [
+      "Customers.BranchCode"
+     ]
+    }
+   },
+   "CasaTransaction": {
+    "all": [
+     "CASA_Txn.TransactionID",
+     "CASA_Txn.AccountNumber",
+     "CASA_Txn.CustomerID",
+     "CASA_Txn.TransactionDate",
+     "CASA_Txn.BusinessDate",
+     "CASA_Txn.Amount",
+     "CASA_Txn.Currency",
+     "CASA_Txn.DebitCredit",
+     "CASA_Txn.Channel",
+     "CASA_Txn.Status",
+     "CASA_Txn.BranchCode"
+    ],
+    "identity": [
+     "CASA_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "CASA_Txn.Amount"
+     ],
+     "at_branch": [
+      "CASA_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "CASA_Txn.CustomerID"
+     ],
+     "channel": [
+      "CASA_Txn.Channel"
+     ],
+     "currency": [
+      "CASA_Txn.Currency"
+     ],
+     "direction": [
+      "CASA_Txn.DebitCredit"
+     ],
+     "id": [
+      "CASA_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "CASA_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "CASA_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "CASA_Txn.BusinessDate"
+     ],
+     "status": [
+      "CASA_Txn.Status"
+     ]
+    }
+   },
+   "CoverageAssignment": {
+    "all": [
+     "Customer_RM_Relationship.CustomerID",
+     "Customer_RM_Relationship.RMID",
+     "Customer_RM_Relationship.RelationshipType",
+     "Customer_RM_Relationship.StartDate",
+     "Customer_RM_Relationship.EndDate",
+     "Customer_RM_Relationship.BusinessDate"
+    ],
+    "identity": [
+     "Customer_RM_Relationship.CustomerID",
+     "Customer_RM_Relationship.RMID",
+     "Customer_RM_Relationship.RelationshipType"
+    ],
+    "rels": {
+     "customer": [
+      "Customer_RM_Relationship.CustomerID"
+     ],
+     "ends_on": [
+      "Customer_RM_Relationship.EndDate"
+     ],
+     "manager": [
+      "Customer_RM_Relationship.RMID"
+     ],
+     "recorded_on": [
+      "Customer_RM_Relationship.BusinessDate"
+     ],
+     "role": [
+      "Customer_RM_Relationship.RelationshipType"
+     ],
+     "starts_on": [
+      "Customer_RM_Relationship.StartDate"
+     ]
+    }
+   },
+   "CreditCardTransaction": {
+    "all": [
+     "CreditCard_Txn.TransactionID",
+     "CreditCard_Txn.AccountNumber",
+     "CreditCard_Txn.CustomerID",
+     "CreditCard_Txn.TransactionDate",
+     "CreditCard_Txn.BusinessDate",
+     "CreditCard_Txn.Amount",
+     "CreditCard_Txn.Currency",
+     "CreditCard_Txn.DebitCredit",
+     "CreditCard_Txn.Channel",
+     "CreditCard_Txn.Status",
+     "CreditCard_Txn.BranchCode"
+    ],
+    "identity": [
+     "CreditCard_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "CreditCard_Txn.Amount"
+     ],
+     "at_branch": [
+      "CreditCard_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "CreditCard_Txn.CustomerID"
+     ],
+     "channel": [
+      "CreditCard_Txn.Channel"
+     ],
+     "currency": [
+      "CreditCard_Txn.Currency"
+     ],
+     "direction": [
+      "CreditCard_Txn.DebitCredit"
+     ],
+     "id": [
+      "CreditCard_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "CreditCard_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "CreditCard_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "CreditCard_Txn.BusinessDate"
+     ],
+     "status": [
+      "CreditCard_Txn.Status"
+     ]
+    }
+   },
+   "Customer": {
+    "all": [
+     "Customers.CustomerID",
+     "Customers.BusinessDate",
+     "Customers.CustomerType",
+     "Customers.IndustryCode",
+     "Customers.CustomerSegment",
+     "Customers.RiskRating",
+     "Customers.CountryOfOperation",
+     "Customers.BranchCode"
+    ],
+    "identity": [
+     "Customers.CustomerID"
+    ],
+    "rels": {
+     "country_of_operation": [
+      "Customers.CountryOfOperation"
+     ],
+     "home_branch": [
+      "Customers.BranchCode"
+     ],
+     "id": [
+      "Customers.CustomerID"
+     ],
+     "industry": [
+      "Customers.IndustryCode"
+     ],
+     "recorded_on": [
+      "Customers.BusinessDate"
+     ],
+     "risk_rating": [
+      "Customers.RiskRating"
+     ],
+     "segment": [
+      "Customers.CustomerSegment"
+     ],
+     "type": [
+      "Customers.CustomerType"
+     ]
+    }
+   },
+   "FxTransaction": {
+    "all": [
+     "Treasury_FX_Txn.TransactionID",
+     "Treasury_FX_Txn.AccountNumber",
+     "Treasury_FX_Txn.CustomerID",
+     "Treasury_FX_Txn.TransactionDate",
+     "Treasury_FX_Txn.BusinessDate",
+     "Treasury_FX_Txn.Amount",
+     "Treasury_FX_Txn.Currency",
+     "Treasury_FX_Txn.DebitCredit",
+     "Treasury_FX_Txn.Channel",
+     "Treasury_FX_Txn.Status",
+     "Treasury_FX_Txn.BranchCode"
+    ],
+    "identity": [
+     "Treasury_FX_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "Treasury_FX_Txn.Amount"
+     ],
+     "at_branch": [
+      "Treasury_FX_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "Treasury_FX_Txn.CustomerID"
+     ],
+     "channel": [
+      "Treasury_FX_Txn.Channel"
+     ],
+     "currency": [
+      "Treasury_FX_Txn.Currency"
+     ],
+     "direction": [
+      "Treasury_FX_Txn.DebitCredit"
+     ],
+     "id": [
+      "Treasury_FX_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "Treasury_FX_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "Treasury_FX_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "Treasury_FX_Txn.BusinessDate"
+     ],
+     "status": [
+      "Treasury_FX_Txn.Status"
+     ]
+    }
+   },
+   "InvestmentTransaction": {
+    "all": [
+     "Investment_Txn.TransactionID",
+     "Investment_Txn.AccountNumber",
+     "Investment_Txn.CustomerID",
+     "Investment_Txn.TransactionDate",
+     "Investment_Txn.BusinessDate",
+     "Investment_Txn.Amount",
+     "Investment_Txn.Currency",
+     "Investment_Txn.DebitCredit",
+     "Investment_Txn.Channel",
+     "Investment_Txn.Status",
+     "Investment_Txn.BranchCode"
+    ],
+    "identity": [
+     "Investment_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "Investment_Txn.Amount"
+     ],
+     "at_branch": [
+      "Investment_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "Investment_Txn.CustomerID"
+     ],
+     "channel": [
+      "Investment_Txn.Channel"
+     ],
+     "currency": [
+      "Investment_Txn.Currency"
+     ],
+     "direction": [
+      "Investment_Txn.DebitCredit"
+     ],
+     "id": [
+      "Investment_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "Investment_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "Investment_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "Investment_Txn.BusinessDate"
+     ],
+     "status": [
+      "Investment_Txn.Status"
+     ]
+    }
+   },
+   "LcTransaction": {
+    "all": [
+     "Treasury_LC_Txn.TransactionID",
+     "Treasury_LC_Txn.AccountNumber",
+     "Treasury_LC_Txn.CustomerID",
+     "Treasury_LC_Txn.TransactionDate",
+     "Treasury_LC_Txn.BusinessDate",
+     "Treasury_LC_Txn.Amount",
+     "Treasury_LC_Txn.Currency",
+     "Treasury_LC_Txn.DebitCredit",
+     "Treasury_LC_Txn.Channel",
+     "Treasury_LC_Txn.Status",
+     "Treasury_LC_Txn.BranchCode"
+    ],
+    "identity": [
+     "Treasury_LC_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "Treasury_LC_Txn.Amount"
+     ],
+     "at_branch": [
+      "Treasury_LC_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "Treasury_LC_Txn.CustomerID"
+     ],
+     "channel": [
+      "Treasury_LC_Txn.Channel"
+     ],
+     "currency": [
+      "Treasury_LC_Txn.Currency"
+     ],
+     "direction": [
+      "Treasury_LC_Txn.DebitCredit"
+     ],
+     "id": [
+      "Treasury_LC_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "Treasury_LC_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "Treasury_LC_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "Treasury_LC_Txn.BusinessDate"
+     ],
+     "status": [
+      "Treasury_LC_Txn.Status"
+     ]
+    }
+   },
+   "LoanTransaction": {
+    "all": [
+     "Loan_Txn.TransactionID",
+     "Loan_Txn.AccountNumber",
+     "Loan_Txn.CustomerID",
+     "Loan_Txn.TransactionDate",
+     "Loan_Txn.BusinessDate",
+     "Loan_Txn.Amount",
+     "Loan_Txn.Currency",
+     "Loan_Txn.DebitCredit",
+     "Loan_Txn.Channel",
+     "Loan_Txn.Status",
+     "Loan_Txn.BranchCode"
+    ],
+    "identity": [
+     "Loan_Txn.TransactionID"
+    ],
+    "rels": {
+     "amount": [
+      "Loan_Txn.Amount"
+     ],
+     "at_branch": [
+      "Loan_Txn.BranchCode"
+     ],
+     "by_customer": [
+      "Loan_Txn.CustomerID"
+     ],
+     "channel": [
+      "Loan_Txn.Channel"
+     ],
+     "currency": [
+      "Loan_Txn.Currency"
+     ],
+     "direction": [
+      "Loan_Txn.DebitCredit"
+     ],
+     "id": [
+      "Loan_Txn.TransactionID"
+     ],
+     "occurred_on": [
+      "Loan_Txn.TransactionDate"
+     ],
+     "on_account": [
+      "Loan_Txn.AccountNumber"
+     ],
+     "recorded_on": [
+      "Loan_Txn.BusinessDate"
+     ],
+     "status": [
+      "Loan_Txn.Status"
+     ]
+    }
+   },
+   "RelationshipManager": {
+    "all": [
+     "RelationshipManagers.RMID",
+     "RelationshipManagers.BusinessDate",
+     "RelationshipManagers.BranchCode",
+     "RelationshipManagers.Region",
+     "RelationshipManagers.Status",
+     "RMHierarchy.RMID",
+     "RMHierarchy.Level",
+     "RMHierarchy.Department"
+    ],
+    "identity": [
+     "RelationshipManagers.RMID"
+    ],
+    "rels": {
+     "based_at": [
+      "RelationshipManagers.BranchCode"
+     ],
+     "department": [
+      "RMHierarchy.Department"
+     ],
+     "hierarchy_level": [
+      "RMHierarchy.Level"
+     ],
+     "id": [
+      "RelationshipManagers.RMID"
+     ],
+     "recorded_on": [
+      "RelationshipManagers.BusinessDate"
+     ],
+     "region": [
+      "RelationshipManagers.Region"
+     ],
+     "status": [
+      "RelationshipManagers.Status"
+     ]
+    }
+   },
+   "ReportedAccount": {
+    "all": [
+     "STR_AccountEntity.SourceRevision",
+     "STR_AccountEntity.GroupSeq",
+     "STR_AccountEntity.AccNum",
+     "STR_AccountEntity.IsAccMaintainedWithRI",
+     "STR_AccountEntity.BankName",
+     "STR_AccountEntity.AccBalAmount",
+     "STR_AccountEntity.AccBalCurr",
+     "STR_AccountEntity.IsAccHeldBankOrNonBank",
+     "STR_AccountEntity.AccDate",
+     "STR_AccountEntity.AccBalDRCR",
+     "STR_AccountEntity.AccOwnership",
+     "STR_AccountEntity.RowAccountStatus",
+     "STR_AccountEntity.InfoAccurAsAT",
+     "STR_AccountEntity.IsAuthorisedSignatoryUnknown",
+     "STR_AccountEntity.IsBeneficialOwnerUnknown"
+    ],
+    "identity": [
+     "STR_AccountEntity.SourceRevision",
+     "STR_AccountEntity.GroupSeq"
+    ],
+    "rels": {
+     "account_date": [
+      "STR_AccountEntity.AccDate"
+     ],
+     "account_reference": [
+      "STR_AccountEntity.AccNum"
+     ],
+     "accurate_as_at": [
+      "STR_AccountEntity.InfoAccurAsAT"
+     ],
+     "balance": [
+      "STR_AccountEntity.AccBalAmount"
+     ],
+     "balance_currency": [
+      "STR_AccountEntity.AccBalCurr"
+     ],
+     "balance_side_code": [
+      "STR_AccountEntity.AccBalDRCR"
+     ],
+     "beneficial_owner_unknown": [
+      "STR_AccountEntity.IsBeneficialOwnerUnknown"
+     ],
+     "held_with_kind_code": [
+      "STR_AccountEntity.IsAccHeldBankOrNonBank"
+     ],
+     "institution_name": [
+      "STR_AccountEntity.BankName"
+     ],
+     "maintained_with_reporter": [
+      "STR_AccountEntity.IsAccMaintainedWithRI"
+     ],
+     "ownership_code": [
+      "STR_AccountEntity.AccOwnership"
+     ],
+     "position": [
+      "STR_AccountEntity.GroupSeq"
+     ],
+     "report": [
+      "STR_AccountEntity.SourceRevision"
+     ],
+     "signatory_unknown": [
+      "STR_AccountEntity.IsAuthorisedSignatoryUnknown"
+     ],
+     "status_code": [
+      "STR_AccountEntity.RowAccountStatus"
+     ]
+    }
+   },
+   "ReportedEntity": {
+    "all": [
+     "STR_AccountEntity.SourceRevision",
+     "STR_AccountEntity.GroupSeq",
+     "STR_AccountEntity.CheckEntity",
+     "STR_AccountEntity.Nationality",
+     "STR_AccountEntity.StatusOfRelationsip",
+     "STR_AccountEntity.IsRelatedAccount",
+     "STR_AccountEntity.LegalEntityType",
+     "STR_AccountEntity.MainBusinessActivity",
+     "STR_AccountEntity.EntityAccurateAsAt",
+     "STR_AccountEntity.TotalAssetsUnderMgt",
+     "STR_AccountEntity.TotalAssetsUnderMgtCurrency",
+     "STR_AccountEntity.OutstandingLoans",
+     "STR_AccountEntity.OutstandingLoansCurrency"
+    ],
+    "identity": [
+     "STR_AccountEntity.SourceRevision",
+     "STR_AccountEntity.GroupSeq"
+    ],
+    "rels": {
+     "accurate_as_at": [
+      "STR_AccountEntity.EntityAccurateAsAt"
+     ],
+     "assets_currency": [
+      "STR_AccountEntity.TotalAssetsUnderMgtCurrency"
+     ],
+     "assets_under_management": [
+      "STR_AccountEntity.TotalAssetsUnderMgt"
+     ],
+     "kind_code": [
+      "STR_AccountEntity.CheckEntity"
+     ],
+     "legal_form_code": [
+      "STR_AccountEntity.LegalEntityType"
+     ],
+     "loans_currency": [
+      "STR_AccountEntity.OutstandingLoansCurrency"
+     ],
+     "main_business_code": [
+      "STR_AccountEntity.MainBusinessActivity"
+     ],
+     "nationality": [
+      "STR_AccountEntity.Nationality"
+     ],
+     "outstanding_loans": [
+      "STR_AccountEntity.OutstandingLoans"
+     ],
+     "position": [
+      "STR_AccountEntity.GroupSeq"
+     ],
+     "related_to_account": [
+      "STR_AccountEntity.IsRelatedAccount"
+     ],
+     "relationship_status": [
+      "STR_AccountEntity.StatusOfRelationsip"
+     ],
+     "report": [
+      "STR_AccountEntity.SourceRevision"
+     ]
+    }
+   },
+   "ReportedTransaction": {
+    "all": [
+     "STR_Transaction.SourceRevision",
+     "STR_Transaction.TransactionSeq",
+     "STR_Transaction.AccountNo",
+     "STR_Transaction.IsActualTransaction",
+     "STR_Transaction.TransactionType",
+     "STR_Transaction.InOutTrans",
+     "STR_Transaction.AmountOriginal",
+     "STR_Transaction.AmountOriginalCurrency",
+     "STR_Transaction.StartDate",
+     "STR_Transaction.SourceCountry",
+     "STR_Transaction.DestinationCountry",
+     "STR_Transaction.CounterpartyName",
+     "STR_Transaction.CounterpartyBankName",
+     "STR_Transaction.OverPeriodTime",
+     "STR_Transaction.CounterpartyAccountNo",
+     "STR_Transaction.IsCounterpartyAddressUnknown",
+     "STR_Transaction.IsCounterpartyAddressPartial"
+    ],
+    "identity": [
+     "STR_Transaction.SourceRevision",
+     "STR_Transaction.TransactionSeq"
+    ],
+    "rels": {
+     "account_reference": [
+      "STR_Transaction.AccountNo"
+     ],
+     "amount": [
+      "STR_Transaction.AmountOriginal"
+     ],
+     "counterparty_account_reference": [
+      "STR_Transaction.CounterpartyAccountNo"
+     ],
+     "counterparty_address_partial": [
+      "STR_Transaction.IsCounterpartyAddressPartial"
+     ],
+     "counterparty_address_unknown": [
+      "STR_Transaction.IsCounterpartyAddressUnknown"
+     ],
+     "counterparty_bank": [
+      "STR_Transaction.CounterpartyBankName"
+     ],
+     "counterparty_name": [
+      "STR_Transaction.CounterpartyName"
+     ],
+     "currency": [
+      "STR_Transaction.AmountOriginalCurrency"
+     ],
+     "destination_country": [
+      "STR_Transaction.DestinationCountry"
+     ],
+     "direction": [
+      "STR_Transaction.InOutTrans"
+     ],
+     "is_actual": [
+      "STR_Transaction.IsActualTransaction"
+     ],
+     "over_a_period": [
+      "STR_Transaction.OverPeriodTime"
+     ],
+     "position": [
+      "STR_Transaction.TransactionSeq"
+     ],
+     "report": [
+      "STR_Transaction.SourceRevision"
+     ],
+     "source_country": [
+      "STR_Transaction.SourceCountry"
+     ],
+     "started_on": [
+      "STR_Transaction.StartDate"
+     ],
+     "type_code": [
+      "STR_Transaction.TransactionType"
+     ]
+    }
+   },
+   "SuspiciousTransactionReport": {
+    "all": [
+     "STR_Transaction.SourceRevision",
+     "STR_AccountEntity.SourceRevision"
+    ],
+    "identity": [
+     "STR_Transaction.SourceRevision"
+    ],
+    "rels": {
+     "revision": [
+      "STR_Transaction.SourceRevision"
+     ]
+    }
+   }
+  },
+  "entities": {
+   "Account": {
+    "identify_by": [
+     "number"
+    ],
+    "rels": {
+     "booked_in": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "held_at": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "held_by": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "number": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "AccountNumber"
+     },
+     "opened_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "product_subtype": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ProductSubType"
+     },
+     "product_type": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ProductType"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "AccountStatus"
+     }
+    }
+   },
+   "Allegation": {
+    "identify_by": [
+     "stated_in",
+     "clause"
+    ],
+    "rels": {
+     "about": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "clause": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ClauseNumber"
+     },
+     "stated_in": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Document"
+     },
+     "verification": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "VerificationState"
+     }
+    }
+   },
+   "Branch": {
+    "identify_by": [
+     "code"
+    ],
+    "rels": {
+     "code": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "BranchCode"
+     }
+    }
+   },
+   "CasaTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "Commitment": {
+    "identify_by": [
+     "stated_in",
+     "clause"
+    ],
+    "rels": {
+     "bound": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Bound"
+     },
+     "clause": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ClauseNumber"
+     },
+     "measure": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CommitmentMeasure"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": "Identity link from the account number the clause states.",
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "per_transaction_above": {
+      "derived_by": [],
+      "description": "For large_transaction_count only, the per-transaction amount (FIN-001 4.2, FIN-004 3.5, FIN-009 3.3).",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "period_end": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "period_start": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "replaced_by": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "Commitment"
+     },
+     "required_status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "AccountStatus"
+     },
+     "stated_in": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Document"
+     },
+     "threshold_amount": {
+      "derived_by": [],
+      "description": "Money bound (credit turnover, debit total, card spend). Its currency is threshold_currency.",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "threshold_count": {
+      "derived_by": [],
+      "description": "Count bound (number of transactions, credit transactions or large transactions).",
+      "multiplicity": "ManyToOne",
+      "target": "Count"
+     },
+     "threshold_currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     }
+    }
+   },
+   "CoverageAssignment": {
+    "identify_by": [
+     "customer",
+     "manager",
+     "role"
+    ],
+    "rels": {
+     "customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "ends_on": {
+      "derived_by": [],
+      "description": "Blank on every row of the demo data.",
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "manager": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "RelationshipManager"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "role": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CoverageRole"
+     },
+     "starts_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     }
+    }
+   },
+   "CreditCardTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "Customer": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "country_of_operation": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "home_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "CustomerId"
+     },
+     "industry": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "IndustryCode"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "risk_rating": {
+      "derived_by": [],
+      "description": "Recorded rating only. Never derived from an Allegation, a document or a report form.",
+      "multiplicity": "ManyToOne",
+      "target": "RiskRating"
+     },
+     "segment": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CustomerSegment"
+     },
+     "type": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CustomerType"
+     }
+    }
+   },
+   "Document": {
+    "identify_by": [
+     "document_id"
+    ],
+    "rels": {
+     "amends": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Document"
+     },
+     "cites": {
+      "derived_by": [],
+      "description": "A workbook transaction the document names by ID, date and amount; identity link.",
+      "multiplicity": null,
+      "target": "Transaction"
+     },
+     "concerns": {
+      "derived_by": [],
+      "description": "Identity link from the document's stated Customer ID; a proposal until a person approves it.",
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "dated": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "document_id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "DocumentId"
+     }
+    }
+   },
+   "Facility": {
+    "identify_by": [
+     "reference"
+    ],
+    "rels": {
+     "granted_to": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "limit": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "limit_currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "reference": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "String"
+     },
+     "review_interval_months": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Months"
+     },
+     "stated_in": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Document"
+     },
+     "tenor_months": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Months"
+     }
+    }
+   },
+   "FxTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "HighRiskCustomer": {
+    "identify_by": [],
+    "rels": {
+     "country_of_operation": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "home_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "CustomerId"
+     },
+     "industry": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "IndustryCode"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "risk_rating": {
+      "derived_by": [],
+      "description": "Recorded rating only. Never derived from an Allegation, a document or a report form.",
+      "multiplicity": "ManyToOne",
+      "target": "RiskRating"
+     },
+     "segment": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CustomerSegment"
+     },
+     "type": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CustomerType"
+     }
+    }
+   },
+   "InvestmentTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "LargeCasaTransaction": {
+    "identify_by": [],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "LcTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "LoanTransaction": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "TransactionId"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "RelationshipManager": {
+    "identify_by": [
+     "id"
+    ],
+    "rels": {
+     "based_at": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "department": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "hierarchy_level": {
+      "derived_by": [],
+      "description": "Level code as supplied (1 or 3). It states no reporting line and no seniority order.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "id": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "RmId"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "region": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "status": {
+      "derived_by": [],
+      "description": "Worksheet status; not comparable with an account status.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "ReportedAccount": {
+    "identify_by": [
+     "report",
+     "position"
+    ],
+    "rels": {
+     "account_date": {
+      "derived_by": [],
+      "description": "The only date the form states for the account. A form statement, not the opening date of an Account.",
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "account_reference": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "accurate_as_at": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "balance": {
+      "derived_by": [],
+      "description": "The balance the form states. A form statement, not a workbook balance.",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "balance_currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "balance_side_code": {
+      "derived_by": [],
+      "description": "The form's code. The code list is not part of the supplied material.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "beneficial_owner_unknown": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "held_with_kind_code": {
+      "derived_by": [],
+      "description": "The form's code. The code list is not part of the supplied material.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "institution_name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "maintained_with_reporter": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "ownership_code": {
+      "derived_by": [],
+      "description": "The form's code. The code list is not part of the supplied material.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "position": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Position"
+     },
+     "report": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SuspiciousTransactionReport"
+     },
+     "same_as": {
+      "derived_by": [],
+      "description": "Identity decision. No model mapping exists. Only an identity link a person approved in finance_evidence.mapping.yaml populates it.",
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "signatory_unknown": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "status_code": {
+      "derived_by": [],
+      "description": "The form's code for the reported account. Not the status of an Account.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "ReportedEntity": {
+    "identify_by": [
+     "report",
+     "position"
+    ],
+    "rels": {
+     "accurate_as_at": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "assets_currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "assets_under_management": {
+      "derived_by": [],
+      "description": "A form statement, not a workbook balance.",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "kind_code": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "legal_form_code": {
+      "derived_by": [],
+      "description": "The form's code for an entity that is not a natural person. The code list is not part of the supplied material.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "loans_currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "main_business_code": {
+      "derived_by": [],
+      "description": "The form's code. The code list is not part of the supplied material. Not an IndustryCode of a Customer.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nationality": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "outstanding_loans": {
+      "derived_by": [],
+      "description": "A form statement, not a workbook loan balance.",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "position": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Position"
+     },
+     "related_to_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "relationship_status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "report": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SuspiciousTransactionReport"
+     },
+     "same_as": {
+      "derived_by": [],
+      "description": "Identity decision; populated only by an approved identity link.",
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     }
+    }
+   },
+   "ReportedTransaction": {
+    "identify_by": [
+     "report",
+     "position"
+    ],
+    "rels": {
+     "account_reference": {
+      "derived_by": [],
+      "description": "Account reference as the form states it; valid only inside the form. Not an Account.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "counterparty_account_reference": {
+      "derived_by": [],
+      "description": "Valid only inside the form. Never display the value.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "counterparty_address_partial": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "counterparty_address_unknown": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "counterparty_bank": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "counterparty_name": {
+      "derived_by": [],
+      "description": "The counterparty's name as the form states it. It is never a customer name and never resolves to a Customer.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "destination_country": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "is_actual": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "over_a_period": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "YesNo"
+     },
+     "position": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Position"
+     },
+     "report": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SuspiciousTransactionReport"
+     },
+     "source_country": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Country"
+     },
+     "started_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "type_code": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   },
+   "SuspiciousTransactionReport": {
+    "identify_by": [
+     "revision"
+    ],
+    "rels": {
+     "revision": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "ReportRevision"
+     }
+    }
+   },
+   "Transaction": {
+    "identify_by": [],
+    "rels": {
+     "amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "at_branch": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Branch"
+     },
+     "by_customer": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "channel": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Channel"
+     },
+     "currency": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Currency"
+     },
+     "direction": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DebitCredit"
+     },
+     "occurred_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Date"
+     },
+     "on_account": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Account"
+     },
+     "recorded_on": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": null,
+      "target": "BusinessDate"
+     },
+     "status": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     }
+    }
+   }
+  },
+  "offered": {
+   "Account": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "CASA_Txn.TransactionID",
+    "CASA_Txn.AccountNumber",
+    "CASA_Txn.CustomerID",
+    "CASA_Txn.TransactionDate",
+    "CASA_Txn.BusinessDate",
+    "CASA_Txn.Amount",
+    "CASA_Txn.Currency",
+    "CASA_Txn.DebitCredit",
+    "CASA_Txn.Channel",
+    "CASA_Txn.Status",
+    "CASA_Txn.BranchCode",
+    "CreditCard_Txn.TransactionID",
+    "CreditCard_Txn.AccountNumber",
+    "CreditCard_Txn.CustomerID",
+    "CreditCard_Txn.TransactionDate",
+    "CreditCard_Txn.BusinessDate",
+    "CreditCard_Txn.Amount",
+    "CreditCard_Txn.Currency",
+    "CreditCard_Txn.DebitCredit",
+    "CreditCard_Txn.Channel",
+    "CreditCard_Txn.Status",
+    "CreditCard_Txn.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Treasury_FX_Txn.TransactionID",
+    "Treasury_FX_Txn.AccountNumber",
+    "Treasury_FX_Txn.CustomerID",
+    "Treasury_FX_Txn.TransactionDate",
+    "Treasury_FX_Txn.BusinessDate",
+    "Treasury_FX_Txn.Amount",
+    "Treasury_FX_Txn.Currency",
+    "Treasury_FX_Txn.DebitCredit",
+    "Treasury_FX_Txn.Channel",
+    "Treasury_FX_Txn.Status",
+    "Treasury_FX_Txn.BranchCode",
+    "Investment_Txn.TransactionID",
+    "Investment_Txn.AccountNumber",
+    "Investment_Txn.CustomerID",
+    "Investment_Txn.TransactionDate",
+    "Investment_Txn.BusinessDate",
+    "Investment_Txn.Amount",
+    "Investment_Txn.Currency",
+    "Investment_Txn.DebitCredit",
+    "Investment_Txn.Channel",
+    "Investment_Txn.Status",
+    "Investment_Txn.BranchCode",
+    "Treasury_LC_Txn.TransactionID",
+    "Treasury_LC_Txn.AccountNumber",
+    "Treasury_LC_Txn.CustomerID",
+    "Treasury_LC_Txn.TransactionDate",
+    "Treasury_LC_Txn.BusinessDate",
+    "Treasury_LC_Txn.Amount",
+    "Treasury_LC_Txn.Currency",
+    "Treasury_LC_Txn.DebitCredit",
+    "Treasury_LC_Txn.Channel",
+    "Treasury_LC_Txn.Status",
+    "Treasury_LC_Txn.BranchCode",
+    "Loan_Txn.TransactionID",
+    "Loan_Txn.AccountNumber",
+    "Loan_Txn.CustomerID",
+    "Loan_Txn.TransactionDate",
+    "Loan_Txn.BusinessDate",
+    "Loan_Txn.Amount",
+    "Loan_Txn.Currency",
+    "Loan_Txn.DebitCredit",
+    "Loan_Txn.Channel",
+    "Loan_Txn.Status",
+    "Loan_Txn.BranchCode",
+    "STR_AccountEntity.SourceRevision",
+    "STR_AccountEntity.GroupSeq",
+    "STR_AccountEntity.AccNum",
+    "STR_AccountEntity.IsAccMaintainedWithRI",
+    "STR_AccountEntity.BankName",
+    "STR_AccountEntity.AccBalAmount",
+    "STR_AccountEntity.AccBalCurr",
+    "STR_AccountEntity.IsAccHeldBankOrNonBank",
+    "STR_AccountEntity.AccDate",
+    "STR_AccountEntity.AccBalDRCR",
+    "STR_AccountEntity.AccOwnership",
+    "STR_AccountEntity.RowAccountStatus",
+    "STR_AccountEntity.InfoAccurAsAT",
+    "STR_AccountEntity.IsAuthorisedSignatoryUnknown",
+    "STR_AccountEntity.IsBeneficialOwnerUnknown",
+    "STR_Transaction.SourceRevision"
+   ],
+   "Branch": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "CASA_Txn.TransactionID",
+    "CASA_Txn.AccountNumber",
+    "CASA_Txn.CustomerID",
+    "CASA_Txn.TransactionDate",
+    "CASA_Txn.BusinessDate",
+    "CASA_Txn.Amount",
+    "CASA_Txn.Currency",
+    "CASA_Txn.DebitCredit",
+    "CASA_Txn.Channel",
+    "CASA_Txn.Status",
+    "CASA_Txn.BranchCode",
+    "CreditCard_Txn.TransactionID",
+    "CreditCard_Txn.AccountNumber",
+    "CreditCard_Txn.CustomerID",
+    "CreditCard_Txn.TransactionDate",
+    "CreditCard_Txn.BusinessDate",
+    "CreditCard_Txn.Amount",
+    "CreditCard_Txn.Currency",
+    "CreditCard_Txn.DebitCredit",
+    "CreditCard_Txn.Channel",
+    "CreditCard_Txn.Status",
+    "CreditCard_Txn.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Treasury_FX_Txn.TransactionID",
+    "Treasury_FX_Txn.AccountNumber",
+    "Treasury_FX_Txn.CustomerID",
+    "Treasury_FX_Txn.TransactionDate",
+    "Treasury_FX_Txn.BusinessDate",
+    "Treasury_FX_Txn.Amount",
+    "Treasury_FX_Txn.Currency",
+    "Treasury_FX_Txn.DebitCredit",
+    "Treasury_FX_Txn.Channel",
+    "Treasury_FX_Txn.Status",
+    "Treasury_FX_Txn.BranchCode",
+    "Investment_Txn.TransactionID",
+    "Investment_Txn.AccountNumber",
+    "Investment_Txn.CustomerID",
+    "Investment_Txn.TransactionDate",
+    "Investment_Txn.BusinessDate",
+    "Investment_Txn.Amount",
+    "Investment_Txn.Currency",
+    "Investment_Txn.DebitCredit",
+    "Investment_Txn.Channel",
+    "Investment_Txn.Status",
+    "Investment_Txn.BranchCode",
+    "Treasury_LC_Txn.TransactionID",
+    "Treasury_LC_Txn.AccountNumber",
+    "Treasury_LC_Txn.CustomerID",
+    "Treasury_LC_Txn.TransactionDate",
+    "Treasury_LC_Txn.BusinessDate",
+    "Treasury_LC_Txn.Amount",
+    "Treasury_LC_Txn.Currency",
+    "Treasury_LC_Txn.DebitCredit",
+    "Treasury_LC_Txn.Channel",
+    "Treasury_LC_Txn.Status",
+    "Treasury_LC_Txn.BranchCode",
+    "Loan_Txn.TransactionID",
+    "Loan_Txn.AccountNumber",
+    "Loan_Txn.CustomerID",
+    "Loan_Txn.TransactionDate",
+    "Loan_Txn.BusinessDate",
+    "Loan_Txn.Amount",
+    "Loan_Txn.Currency",
+    "Loan_Txn.DebitCredit",
+    "Loan_Txn.Channel",
+    "Loan_Txn.Status",
+    "Loan_Txn.BranchCode",
+    "RelationshipManagers.RMID",
+    "RelationshipManagers.BusinessDate",
+    "RelationshipManagers.Region",
+    "RelationshipManagers.Status",
+    "RMHierarchy.RMID",
+    "RMHierarchy.Level",
+    "RMHierarchy.Department"
+   ],
+   "CasaTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "CASA_Txn.TransactionID",
+    "CASA_Txn.AccountNumber",
+    "CASA_Txn.CustomerID",
+    "CASA_Txn.TransactionDate",
+    "CASA_Txn.BusinessDate",
+    "CASA_Txn.Amount",
+    "CASA_Txn.Currency",
+    "CASA_Txn.DebitCredit",
+    "CASA_Txn.Channel",
+    "CASA_Txn.Status",
+    "CASA_Txn.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation"
+   ],
+   "CoverageAssignment": [
+    "Customer_RM_Relationship.CustomerID",
+    "Customer_RM_Relationship.RMID",
+    "Customer_RM_Relationship.RelationshipType",
+    "Customer_RM_Relationship.StartDate",
+    "Customer_RM_Relationship.EndDate",
+    "Customer_RM_Relationship.BusinessDate",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Customers.BranchCode",
+    "RelationshipManagers.RMID",
+    "RelationshipManagers.BusinessDate",
+    "RelationshipManagers.BranchCode",
+    "RelationshipManagers.Region",
+    "RelationshipManagers.Status",
+    "RMHierarchy.RMID",
+    "RMHierarchy.Level",
+    "RMHierarchy.Department"
+   ],
+   "CreditCardTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "CreditCard_Txn.TransactionID",
+    "CreditCard_Txn.AccountNumber",
+    "CreditCard_Txn.CustomerID",
+    "CreditCard_Txn.TransactionDate",
+    "CreditCard_Txn.BusinessDate",
+    "CreditCard_Txn.Amount",
+    "CreditCard_Txn.Currency",
+    "CreditCard_Txn.DebitCredit",
+    "CreditCard_Txn.Channel",
+    "CreditCard_Txn.Status",
+    "CreditCard_Txn.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation"
+   ],
+   "Customer": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "CASA_Txn.TransactionID",
+    "CASA_Txn.AccountNumber",
+    "CASA_Txn.CustomerID",
+    "CASA_Txn.TransactionDate",
+    "CASA_Txn.BusinessDate",
+    "CASA_Txn.Amount",
+    "CASA_Txn.Currency",
+    "CASA_Txn.DebitCredit",
+    "CASA_Txn.Channel",
+    "CASA_Txn.Status",
+    "CASA_Txn.BranchCode",
+    "Customer_RM_Relationship.CustomerID",
+    "Customer_RM_Relationship.RMID",
+    "Customer_RM_Relationship.RelationshipType",
+    "Customer_RM_Relationship.StartDate",
+    "Customer_RM_Relationship.EndDate",
+    "Customer_RM_Relationship.BusinessDate",
+    "CreditCard_Txn.TransactionID",
+    "CreditCard_Txn.AccountNumber",
+    "CreditCard_Txn.CustomerID",
+    "CreditCard_Txn.TransactionDate",
+    "CreditCard_Txn.BusinessDate",
+    "CreditCard_Txn.Amount",
+    "CreditCard_Txn.Currency",
+    "CreditCard_Txn.DebitCredit",
+    "CreditCard_Txn.Channel",
+    "CreditCard_Txn.Status",
+    "CreditCard_Txn.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Treasury_FX_Txn.TransactionID",
+    "Treasury_FX_Txn.AccountNumber",
+    "Treasury_FX_Txn.CustomerID",
+    "Treasury_FX_Txn.TransactionDate",
+    "Treasury_FX_Txn.BusinessDate",
+    "Treasury_FX_Txn.Amount",
+    "Treasury_FX_Txn.Currency",
+    "Treasury_FX_Txn.DebitCredit",
+    "Treasury_FX_Txn.Channel",
+    "Treasury_FX_Txn.Status",
+    "Treasury_FX_Txn.BranchCode",
+    "Investment_Txn.TransactionID",
+    "Investment_Txn.AccountNumber",
+    "Investment_Txn.CustomerID",
+    "Investment_Txn.TransactionDate",
+    "Investment_Txn.BusinessDate",
+    "Investment_Txn.Amount",
+    "Investment_Txn.Currency",
+    "Investment_Txn.DebitCredit",
+    "Investment_Txn.Channel",
+    "Investment_Txn.Status",
+    "Investment_Txn.BranchCode",
+    "Treasury_LC_Txn.TransactionID",
+    "Treasury_LC_Txn.AccountNumber",
+    "Treasury_LC_Txn.CustomerID",
+    "Treasury_LC_Txn.TransactionDate",
+    "Treasury_LC_Txn.BusinessDate",
+    "Treasury_LC_Txn.Amount",
+    "Treasury_LC_Txn.Currency",
+    "Treasury_LC_Txn.DebitCredit",
+    "Treasury_LC_Txn.Channel",
+    "Treasury_LC_Txn.Status",
+    "Treasury_LC_Txn.BranchCode",
+    "Loan_Txn.TransactionID",
+    "Loan_Txn.AccountNumber",
+    "Loan_Txn.CustomerID",
+    "Loan_Txn.TransactionDate",
+    "Loan_Txn.BusinessDate",
+    "Loan_Txn.Amount",
+    "Loan_Txn.Currency",
+    "Loan_Txn.DebitCredit",
+    "Loan_Txn.Channel",
+    "Loan_Txn.Status",
+    "Loan_Txn.BranchCode",
+    "RelationshipManagers.RMID",
+    "RelationshipManagers.BusinessDate",
+    "RelationshipManagers.Region",
+    "RelationshipManagers.Status",
+    "RMHierarchy.RMID",
+    "RMHierarchy.Level",
+    "RMHierarchy.Department",
+    "STR_AccountEntity.SourceRevision",
+    "STR_AccountEntity.GroupSeq",
+    "STR_AccountEntity.CheckEntity",
+    "STR_AccountEntity.Nationality",
+    "STR_AccountEntity.StatusOfRelationsip",
+    "STR_AccountEntity.IsRelatedAccount",
+    "STR_AccountEntity.LegalEntityType",
+    "STR_AccountEntity.MainBusinessActivity",
+    "STR_AccountEntity.EntityAccurateAsAt",
+    "STR_AccountEntity.TotalAssetsUnderMgt",
+    "STR_AccountEntity.TotalAssetsUnderMgtCurrency",
+    "STR_AccountEntity.OutstandingLoans",
+    "STR_AccountEntity.OutstandingLoansCurrency",
+    "STR_Transaction.SourceRevision"
+   ],
+   "FxTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Treasury_FX_Txn.TransactionID",
+    "Treasury_FX_Txn.AccountNumber",
+    "Treasury_FX_Txn.CustomerID",
+    "Treasury_FX_Txn.TransactionDate",
+    "Treasury_FX_Txn.BusinessDate",
+    "Treasury_FX_Txn.Amount",
+    "Treasury_FX_Txn.Currency",
+    "Treasury_FX_Txn.DebitCredit",
+    "Treasury_FX_Txn.Channel",
+    "Treasury_FX_Txn.Status",
+    "Treasury_FX_Txn.BranchCode"
+   ],
+   "InvestmentTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Investment_Txn.TransactionID",
+    "Investment_Txn.AccountNumber",
+    "Investment_Txn.CustomerID",
+    "Investment_Txn.TransactionDate",
+    "Investment_Txn.BusinessDate",
+    "Investment_Txn.Amount",
+    "Investment_Txn.Currency",
+    "Investment_Txn.DebitCredit",
+    "Investment_Txn.Channel",
+    "Investment_Txn.Status",
+    "Investment_Txn.BranchCode"
+   ],
+   "LcTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Treasury_LC_Txn.TransactionID",
+    "Treasury_LC_Txn.AccountNumber",
+    "Treasury_LC_Txn.CustomerID",
+    "Treasury_LC_Txn.TransactionDate",
+    "Treasury_LC_Txn.BusinessDate",
+    "Treasury_LC_Txn.Amount",
+    "Treasury_LC_Txn.Currency",
+    "Treasury_LC_Txn.DebitCredit",
+    "Treasury_LC_Txn.Channel",
+    "Treasury_LC_Txn.Status",
+    "Treasury_LC_Txn.BranchCode"
+   ],
+   "LoanTransaction": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Loan_Txn.TransactionID",
+    "Loan_Txn.AccountNumber",
+    "Loan_Txn.CustomerID",
+    "Loan_Txn.TransactionDate",
+    "Loan_Txn.BusinessDate",
+    "Loan_Txn.Amount",
+    "Loan_Txn.Currency",
+    "Loan_Txn.DebitCredit",
+    "Loan_Txn.Channel",
+    "Loan_Txn.Status",
+    "Loan_Txn.BranchCode"
+   ],
+   "RelationshipManager": [
+    "Customers.BranchCode",
+    "Accounts.BranchCode",
+    "RelationshipManagers.BranchCode",
+    "Customer_RM_Relationship.CustomerID",
+    "Customer_RM_Relationship.RMID",
+    "Customer_RM_Relationship.RelationshipType",
+    "Customer_RM_Relationship.StartDate",
+    "Customer_RM_Relationship.EndDate",
+    "Customer_RM_Relationship.BusinessDate",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "RelationshipManagers.RMID",
+    "RelationshipManagers.BusinessDate",
+    "RelationshipManagers.Region",
+    "RelationshipManagers.Status",
+    "RMHierarchy.RMID",
+    "RMHierarchy.Level",
+    "RMHierarchy.Department"
+   ],
+   "ReportedAccount": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "STR_AccountEntity.SourceRevision",
+    "STR_AccountEntity.GroupSeq",
+    "STR_AccountEntity.AccNum",
+    "STR_AccountEntity.IsAccMaintainedWithRI",
+    "STR_AccountEntity.BankName",
+    "STR_AccountEntity.AccBalAmount",
+    "STR_AccountEntity.AccBalCurr",
+    "STR_AccountEntity.IsAccHeldBankOrNonBank",
+    "STR_AccountEntity.AccDate",
+    "STR_AccountEntity.AccBalDRCR",
+    "STR_AccountEntity.AccOwnership",
+    "STR_AccountEntity.RowAccountStatus",
+    "STR_AccountEntity.InfoAccurAsAT",
+    "STR_AccountEntity.IsAuthorisedSignatoryUnknown",
+    "STR_AccountEntity.IsBeneficialOwnerUnknown",
+    "STR_Transaction.SourceRevision"
+   ],
+   "ReportedEntity": [
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Customers.BranchCode",
+    "STR_AccountEntity.SourceRevision",
+    "STR_AccountEntity.GroupSeq",
+    "STR_AccountEntity.CheckEntity",
+    "STR_AccountEntity.Nationality",
+    "STR_AccountEntity.StatusOfRelationsip",
+    "STR_AccountEntity.IsRelatedAccount",
+    "STR_AccountEntity.LegalEntityType",
+    "STR_AccountEntity.MainBusinessActivity",
+    "STR_AccountEntity.EntityAccurateAsAt",
+    "STR_AccountEntity.TotalAssetsUnderMgt",
+    "STR_AccountEntity.TotalAssetsUnderMgtCurrency",
+    "STR_AccountEntity.OutstandingLoans",
+    "STR_AccountEntity.OutstandingLoansCurrency",
+    "STR_Transaction.SourceRevision"
+   ],
+   "ReportedTransaction": [
+    "STR_Transaction.SourceRevision",
+    "STR_Transaction.TransactionSeq",
+    "STR_Transaction.AccountNo",
+    "STR_Transaction.IsActualTransaction",
+    "STR_Transaction.TransactionType",
+    "STR_Transaction.InOutTrans",
+    "STR_Transaction.AmountOriginal",
+    "STR_Transaction.AmountOriginalCurrency",
+    "STR_Transaction.StartDate",
+    "STR_Transaction.SourceCountry",
+    "STR_Transaction.DestinationCountry",
+    "STR_Transaction.CounterpartyName",
+    "STR_Transaction.CounterpartyBankName",
+    "STR_Transaction.OverPeriodTime",
+    "STR_Transaction.CounterpartyAccountNo",
+    "STR_Transaction.IsCounterpartyAddressUnknown",
+    "STR_Transaction.IsCounterpartyAddressPartial",
+    "STR_AccountEntity.SourceRevision"
+   ],
+   "SuspiciousTransactionReport": [
+    "Accounts.AccountNumber",
+    "Accounts.BusinessDate",
+    "Accounts.CustomerID",
+    "Accounts.ProductType",
+    "Accounts.ProductSubType",
+    "Accounts.Currency",
+    "Accounts.OpenDate",
+    "Accounts.BookingCountry",
+    "Accounts.BranchCode",
+    "Accounts.Status",
+    "Customers.CustomerID",
+    "Customers.BusinessDate",
+    "Customers.CustomerType",
+    "Customers.IndustryCode",
+    "Customers.CustomerSegment",
+    "Customers.RiskRating",
+    "Customers.CountryOfOperation",
+    "Customers.BranchCode",
+    "STR_AccountEntity.SourceRevision",
+    "STR_AccountEntity.GroupSeq",
+    "STR_AccountEntity.AccNum",
+    "STR_AccountEntity.IsAccMaintainedWithRI",
+    "STR_AccountEntity.BankName",
+    "STR_AccountEntity.AccBalAmount",
+    "STR_AccountEntity.AccBalCurr",
+    "STR_AccountEntity.IsAccHeldBankOrNonBank",
+    "STR_AccountEntity.AccDate",
+    "STR_AccountEntity.AccBalDRCR",
+    "STR_AccountEntity.AccOwnership",
+    "STR_AccountEntity.RowAccountStatus",
+    "STR_AccountEntity.InfoAccurAsAT",
+    "STR_AccountEntity.IsAuthorisedSignatoryUnknown",
+    "STR_AccountEntity.IsBeneficialOwnerUnknown",
+    "STR_AccountEntity.CheckEntity",
+    "STR_AccountEntity.Nationality",
+    "STR_AccountEntity.StatusOfRelationsip",
+    "STR_AccountEntity.IsRelatedAccount",
+    "STR_AccountEntity.LegalEntityType",
+    "STR_AccountEntity.MainBusinessActivity",
+    "STR_AccountEntity.EntityAccurateAsAt",
+    "STR_AccountEntity.TotalAssetsUnderMgt",
+    "STR_AccountEntity.TotalAssetsUnderMgtCurrency",
+    "STR_AccountEntity.OutstandingLoans",
+    "STR_AccountEntity.OutstandingLoansCurrency",
+    "STR_Transaction.SourceRevision",
+    "STR_Transaction.TransactionSeq",
+    "STR_Transaction.AccountNo",
+    "STR_Transaction.IsActualTransaction",
+    "STR_Transaction.TransactionType",
+    "STR_Transaction.InOutTrans",
+    "STR_Transaction.AmountOriginal",
+    "STR_Transaction.AmountOriginalCurrency",
+    "STR_Transaction.StartDate",
+    "STR_Transaction.SourceCountry",
+    "STR_Transaction.DestinationCountry",
+    "STR_Transaction.CounterpartyName",
+    "STR_Transaction.CounterpartyBankName",
+    "STR_Transaction.OverPeriodTime",
+    "STR_Transaction.CounterpartyAccountNo",
+    "STR_Transaction.IsCounterpartyAddressUnknown",
+    "STR_Transaction.IsCounterpartyAddressPartial"
+   ]
+  }
+ },
+ "manufacturing": {
+  "bound": {
+   "Customer": {
+    "all": [
+     "Sales_Customer.CustomerID",
+     "Sales_Customer.AccountNumber",
+     "Sales_Customer.StoreID"
+    ],
+    "identity": [
+     "Sales_Customer.CustomerID"
+    ],
+    "rels": {
+     "account_number": [
+      "Sales_Customer.AccountNumber"
+     ],
+     "nr": [
+      "Sales_Customer.CustomerID"
+     ],
+     "via_store": [
+      "Sales_Customer.StoreID"
+     ]
+    }
+   },
+   "Product": {
+    "all": [
+     "Production_Product.ProductID",
+     "Production_Product.ProductNumber",
+     "Production_Product.Name",
+     "Production_Product.Color",
+     "Production_Product.ListPrice",
+     "Production_Product.StandardCost",
+     "Production_Product.DaysToManufacture",
+     "Production_Product.ProductModelID",
+     "Production_ProductCategory.Name"
+    ],
+    "identity": [
+     "Production_Product.ProductID"
+    ],
+    "rels": {
+     "color": [
+      "Production_Product.Color"
+     ],
+     "days_to_manufacture": [
+      "Production_Product.DaysToManufacture"
+     ],
+     "in_category": [
+      "Production_ProductCategory.Name"
+     ],
+     "list_price": [
+      "Production_Product.ListPrice"
+     ],
+     "name": [
+      "Production_Product.Name"
+     ],
+     "nr": [
+      "Production_Product.ProductID"
+     ],
+     "number": [
+      "Production_Product.ProductNumber"
+     ],
+     "of_model": [
+      "Production_Product.ProductModelID"
+     ],
+     "standard_cost": [
+      "Production_Product.StandardCost"
+     ]
+    }
+   },
+   "ProductModel": {
+    "all": [
+     "Production_ProductModel.ProductModelID",
+     "Production_ProductModel.Name"
+    ],
+    "identity": [
+     "Production_ProductModel.ProductModelID"
+    ],
+    "rels": {
+     "name": [
+      "Production_ProductModel.Name"
+     ],
+     "nr": [
+      "Production_ProductModel.ProductModelID"
+     ]
+    }
+   },
+   "PurchaseOrder": {
+    "all": [
+     "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+     "Purchasing_PurchaseOrderHeader.VendorID",
+     "Purchasing_PurchaseOrderHeader.OrderDate",
+     "Purchasing_PurchaseOrderHeader.TotalDue",
+     "Purchasing_PurchaseOrderHeader.SubTotal",
+     "Purchasing_PurchaseOrderHeader.TaxAmt",
+     "Purchasing_PurchaseOrderHeader.Freight",
+     "Purchasing_PurchaseOrderHeader.ShipDate",
+     "Purchasing_PurchaseOrderHeader.ShipMethodID"
+    ],
+    "identity": [
+     "Purchasing_PurchaseOrderHeader.PurchaseOrderID"
+    ],
+    "rels": {
+     "freight": [
+      "Purchasing_PurchaseOrderHeader.Freight"
+     ],
+     "from_vendor": [
+      "Purchasing_PurchaseOrderHeader.VendorID"
+     ],
+     "in_year": [
+      "Purchasing_PurchaseOrderHeader.OrderDate"
+     ],
+     "nr": [
+      "Purchasing_PurchaseOrderHeader.PurchaseOrderID"
+     ],
+     "order_date": [
+      "Purchasing_PurchaseOrderHeader.OrderDate"
+     ],
+     "ship_date": [
+      "Purchasing_PurchaseOrderHeader.ShipDate"
+     ],
+     "ship_method": [
+      "Purchasing_PurchaseOrderHeader.ShipMethodID"
+     ],
+     "subtotal": [
+      "Purchasing_PurchaseOrderHeader.SubTotal"
+     ],
+     "tax": [
+      "Purchasing_PurchaseOrderHeader.TaxAmt"
+     ],
+     "total_due": [
+      "Purchasing_PurchaseOrderHeader.TotalDue"
+     ]
+    }
+   },
+   "PurchaseOrderLine": {
+    "all": [
+     "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID",
+     "Purchasing_PurchaseOrderDetail.PurchaseOrderID",
+     "Purchasing_PurchaseOrderDetail.ProductID",
+     "Purchasing_PurchaseOrderDetail.OrderQty",
+     "Purchasing_PurchaseOrderDetail.UnitPrice",
+     "Purchasing_PurchaseOrderDetail.LineTotal",
+     "Purchasing_PurchaseOrderDetail.DueDate",
+     "Purchasing_PurchaseOrderDetail.ReceivedQty",
+     "Purchasing_PurchaseOrderDetail.RejectedQty",
+     "Purchasing_PurchaseOrderDetail.StockedQty"
+    ],
+    "identity": [
+     "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID"
+    ],
+    "rels": {
+     "due_date": [
+      "Purchasing_PurchaseOrderDetail.DueDate"
+     ],
+     "in_order": [
+      "Purchasing_PurchaseOrderDetail.PurchaseOrderID"
+     ],
+     "line_total": [
+      "Purchasing_PurchaseOrderDetail.LineTotal"
+     ],
+     "nr": [
+      "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID"
+     ],
+     "of_product": [
+      "Purchasing_PurchaseOrderDetail.ProductID"
+     ],
+     "quantity": [
+      "Purchasing_PurchaseOrderDetail.OrderQty"
+     ],
+     "received_quantity": [
+      "Purchasing_PurchaseOrderDetail.ReceivedQty"
+     ],
+     "rejected_quantity": [
+      "Purchasing_PurchaseOrderDetail.RejectedQty"
+     ],
+     "stocked_quantity": [
+      "Purchasing_PurchaseOrderDetail.StockedQty"
+     ],
+     "unit_price": [
+      "Purchasing_PurchaseOrderDetail.UnitPrice"
+     ]
+    }
+   },
+   "ResellerStore": {
+    "all": [
+     "Sales_Store.BusinessEntityID",
+     "Sales_Store.Name"
+    ],
+    "identity": [
+     "Sales_Store.BusinessEntityID"
+    ],
+    "rels": {
+     "name": [
+      "Sales_Store.Name"
+     ],
+     "nr": [
+      "Sales_Store.BusinessEntityID"
+     ]
+    }
+   },
+   "SalesOrder": {
+    "all": [
+     "Sales_SalesOrderHeader.SalesOrderID",
+     "Sales_SalesOrderHeader.SalesOrderNumber",
+     "Sales_SalesOrderHeader.CustomerID",
+     "Sales_SalesOrderHeader.OrderDate",
+     "Sales_SalesOrderHeader.DueDate",
+     "Sales_SalesOrderHeader.ShipDate",
+     "Sales_SalesOrderHeader.SubTotal",
+     "Sales_SalesOrderHeader.TotalDue",
+     "Sales_SalesOrderHeader.PurchaseOrderNumber",
+     "Sales_SalesOrderHeader.SalesChannel",
+     "Sales_SalesOrderHeader.TaxAmt",
+     "Sales_SalesOrderHeader.Freight",
+     "Sales_SalesOrderHeader.ShipMethodID",
+     "Sales_SalesOrderHeader.AccountNumber"
+    ],
+    "identity": [
+     "Sales_SalesOrderHeader.SalesOrderID"
+    ],
+    "rels": {
+     "account_number": [
+      "Sales_SalesOrderHeader.AccountNumber"
+     ],
+     "customer_po_reference": [
+      "Sales_SalesOrderHeader.PurchaseOrderNumber"
+     ],
+     "due_date": [
+      "Sales_SalesOrderHeader.DueDate"
+     ],
+     "freight": [
+      "Sales_SalesOrderHeader.Freight"
+     ],
+     "in_year": [
+      "Sales_SalesOrderHeader.OrderDate"
+     ],
+     "nr": [
+      "Sales_SalesOrderHeader.SalesOrderID"
+     ],
+     "number": [
+      "Sales_SalesOrderHeader.SalesOrderNumber"
+     ],
+     "order_date": [
+      "Sales_SalesOrderHeader.OrderDate"
+     ],
+     "placed_by": [
+      "Sales_SalesOrderHeader.CustomerID"
+     ],
+     "ship_date": [
+      "Sales_SalesOrderHeader.ShipDate"
+     ],
+     "ship_method": [
+      "Sales_SalesOrderHeader.ShipMethodID"
+     ],
+     "subtotal": [
+      "Sales_SalesOrderHeader.SubTotal"
+     ],
+     "tax": [
+      "Sales_SalesOrderHeader.TaxAmt"
+     ],
+     "through": [
+      "Sales_SalesOrderHeader.SalesChannel"
+     ],
+     "total_due": [
+      "Sales_SalesOrderHeader.TotalDue"
+     ]
+    }
+   },
+   "SalesOrderLine": {
+    "all": [
+     "Sales_SalesOrderDetail.SalesOrderDetailID",
+     "Sales_SalesOrderDetail.SalesOrderID",
+     "Sales_SalesOrderDetail.ProductID",
+     "Sales_SalesOrderDetail.OrderQty",
+     "Sales_SalesOrderDetail.UnitPrice",
+     "Sales_SalesOrderDetail.UnitPriceDiscount",
+     "Sales_SalesOrderDetail.LineTotal"
+    ],
+    "identity": [
+     "Sales_SalesOrderDetail.SalesOrderDetailID"
+    ],
+    "rels": {
+     "discount": [
+      "Sales_SalesOrderDetail.UnitPriceDiscount"
+     ],
+     "in_order": [
+      "Sales_SalesOrderDetail.SalesOrderID"
+     ],
+     "line_total": [
+      "Sales_SalesOrderDetail.LineTotal"
+     ],
+     "nr": [
+      "Sales_SalesOrderDetail.SalesOrderDetailID"
+     ],
+     "of_product": [
+      "Sales_SalesOrderDetail.ProductID"
+     ],
+     "quantity": [
+      "Sales_SalesOrderDetail.OrderQty"
+     ],
+     "unit_price": [
+      "Sales_SalesOrderDetail.UnitPrice"
+     ]
+    }
+   },
+   "ScrapReason": {
+    "all": [
+     "Production_ScrapReason.ScrapReasonID",
+     "Production_ScrapReason.Name"
+    ],
+    "identity": [
+     "Production_ScrapReason.ScrapReasonID"
+    ],
+    "rels": {
+     "name": [
+      "Production_ScrapReason.Name"
+     ],
+     "nr": [
+      "Production_ScrapReason.ScrapReasonID"
+     ]
+    }
+   },
+   "ShipMethod": {
+    "all": [
+     "Purchasing_ShipMethod.ShipMethodID",
+     "Purchasing_ShipMethod.Name"
+    ],
+    "identity": [
+     "Purchasing_ShipMethod.ShipMethodID"
+    ],
+    "rels": {
+     "name": [
+      "Purchasing_ShipMethod.Name"
+     ],
+     "nr": [
+      "Purchasing_ShipMethod.ShipMethodID"
+     ]
+    }
+   },
+   "Vendor": {
+    "all": [
+     "Purchasing_Vendor.BusinessEntityID",
+     "Purchasing_Vendor.AccountNumber",
+     "Purchasing_Vendor.Name",
+     "Purchasing_Vendor.CreditRating"
+    ],
+    "identity": [
+     "Purchasing_Vendor.BusinessEntityID"
+    ],
+    "rels": {
+     "account_number": [
+      "Purchasing_Vendor.AccountNumber"
+     ],
+     "credit_rating": [
+      "Purchasing_Vendor.CreditRating"
+     ],
+     "name": [
+      "Purchasing_Vendor.Name"
+     ],
+     "nr": [
+      "Purchasing_Vendor.BusinessEntityID"
+     ]
+    }
+   },
+   "VendorProduct": {
+    "all": [
+     "Purchasing_ProductVendor.BusinessEntityID",
+     "Purchasing_ProductVendor.ProductID",
+     "Purchasing_ProductVendor.AverageLeadTime",
+     "Purchasing_ProductVendor.StandardPrice",
+     "Purchasing_ProductVendor.MinOrderQty",
+     "Purchasing_ProductVendor.LastReceiptCost",
+     "Purchasing_ProductVendor.MaxOrderQty"
+    ],
+    "identity": [
+     "Purchasing_ProductVendor.BusinessEntityID",
+     "Purchasing_ProductVendor.ProductID"
+    ],
+    "rels": {
+     "average_lead_time": [
+      "Purchasing_ProductVendor.AverageLeadTime"
+     ],
+     "last_receipt_cost": [
+      "Purchasing_ProductVendor.LastReceiptCost"
+     ],
+     "maximum_order_quantity": [
+      "Purchasing_ProductVendor.MaxOrderQty"
+     ],
+     "min_order_quantity": [
+      "Purchasing_ProductVendor.MinOrderQty"
+     ],
+     "product": [
+      "Purchasing_ProductVendor.ProductID"
+     ],
+     "standard_price": [
+      "Purchasing_ProductVendor.StandardPrice"
+     ],
+     "vendor": [
+      "Purchasing_ProductVendor.BusinessEntityID"
+     ]
+    }
+   },
+   "WorkCentre": {
+    "all": [
+     "Production_Location.LocationID",
+     "Production_Location.Name"
+    ],
+    "identity": [
+     "Production_Location.LocationID"
+    ],
+    "rels": {
+     "name": [
+      "Production_Location.Name"
+     ],
+     "nr": [
+      "Production_Location.LocationID"
+     ]
+    }
+   },
+   "WorkOrder": {
+    "all": [
+     "Production_WorkOrder.WorkOrderID",
+     "Production_WorkOrder.ProductID",
+     "Production_WorkOrder.OrderQty",
+     "Production_WorkOrder.ScrappedQty",
+     "Production_WorkOrder.StartDate",
+     "Production_WorkOrder.EndDate",
+     "Production_WorkOrder.StockedQty",
+     "Production_WorkOrder.DueDate",
+     "Production_WorkOrder.ScrapReasonID"
+    ],
+    "identity": [
+     "Production_WorkOrder.WorkOrderID"
+    ],
+    "rels": {
+     "builds": [
+      "Production_WorkOrder.ProductID"
+     ],
+     "due_date": [
+      "Production_WorkOrder.DueDate"
+     ],
+     "end_date": [
+      "Production_WorkOrder.EndDate"
+     ],
+     "nr": [
+      "Production_WorkOrder.WorkOrderID"
+     ],
+     "requested_quantity": [
+      "Production_WorkOrder.OrderQty"
+     ],
+     "scrap_reason": [
+      "Production_WorkOrder.ScrapReasonID"
+     ],
+     "scrapped_quantity": [
+      "Production_WorkOrder.ScrappedQty"
+     ],
+     "start_date": [
+      "Production_WorkOrder.StartDate"
+     ],
+     "stocked_quantity": [
+      "Production_WorkOrder.StockedQty"
+     ]
+    }
+   },
+   "WorkOrderStep": {
+    "all": [
+     "Production_WorkOrderRouting.WorkOrderID",
+     "Production_WorkOrderRouting.ProductID",
+     "Production_WorkOrderRouting.OperationSequence",
+     "Production_WorkOrderRouting.LocationID",
+     "Production_WorkOrderRouting.ScheduledStartDate",
+     "Production_WorkOrderRouting.ScheduledEndDate",
+     "Production_WorkOrderRouting.ActualStartDate",
+     "Production_WorkOrderRouting.ActualEndDate",
+     "Production_WorkOrderRouting.ActualResourceHrs",
+     "Production_WorkOrderRouting.PlannedCost",
+     "Production_WorkOrderRouting.ActualCost"
+    ],
+    "identity": [
+     "Production_WorkOrderRouting.WorkOrderID",
+     "Production_WorkOrderRouting.ProductID",
+     "Production_WorkOrderRouting.OperationSequence"
+    ],
+    "rels": {
+     "actual_cost": [
+      "Production_WorkOrderRouting.ActualCost"
+     ],
+     "actual_end_date": [
+      "Production_WorkOrderRouting.ActualEndDate"
+     ],
+     "actual_hours": [
+      "Production_WorkOrderRouting.ActualResourceHrs"
+     ],
+     "actual_start_date": [
+      "Production_WorkOrderRouting.ActualStartDate"
+     ],
+     "planned_cost": [
+      "Production_WorkOrderRouting.PlannedCost"
+     ],
+     "product": [
+      "Production_WorkOrderRouting.ProductID"
+     ],
+     "scheduled_end_date": [
+      "Production_WorkOrderRouting.ScheduledEndDate"
+     ],
+     "scheduled_start_date": [
+      "Production_WorkOrderRouting.ScheduledStartDate"
+     ],
+     "sequence": [
+      "Production_WorkOrderRouting.OperationSequence"
+     ],
+     "work_centre": [
+      "Production_WorkOrderRouting.LocationID"
+     ],
+     "work_order": [
+      "Production_WorkOrderRouting.WorkOrderID"
+     ]
+    }
+   }
+  },
+  "entities": {
+   "Contract": {
+    "identify_by": [
+     "document"
+    ],
+    "rels": {
+     "amends": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Contract"
+     },
+     "contract_number": {
+      "derived_by": [],
+      "description": "Printed contract number. Optional.",
+      "multiplicity": "OneToOne",
+      "target": "ContractNumber"
+     },
+     "covers_order": {
+      "derived_by": [],
+      "description": "The sales order the contract documents. Stated through the customer PO reference.",
+      "multiplicity": "ManyToOne",
+      "target": "SalesOrder"
+     },
+     "document": {
+      "derived_by": [],
+      "description": "The library document that holds the contract. Every contract has one.",
+      "multiplicity": "OneToOne",
+      "target": "DocumentId"
+     },
+     "effective_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "inspection_period": {
+      "derived_by": [],
+      "description": "Days the buyer has to inspect received goods (检验期限).",
+      "multiplicity": "ManyToOne",
+      "target": "DayCount"
+     },
+     "payment_term": {
+      "derived_by": [],
+      "description": "Days within which payment is due (付款期限).",
+      "multiplicity": "ManyToOne",
+      "target": "DayCount"
+     },
+     "signing_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "total_amount": {
+      "derived_by": [],
+      "description": "The total the contract states (合同总额, 合计金额). A stated value, not a sum computed by us.",
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "warranty_period": {
+      "derived_by": [],
+      "description": "Months of quality guarantee (质量保证期, 质量负责期限). Applies to every line of the contract.",
+      "multiplicity": "ManyToOne",
+      "target": "MonthCount"
+     },
+     "with_customer": {
+      "derived_by": [],
+      "description": "The customer who buys from the company (买受人, 甲方（买方）, 定作人).",
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "with_vendor": {
+      "derived_by": [],
+      "description": "The vendor who supplies the company (乙方（供应方）).",
+      "multiplicity": "ManyToOne",
+      "target": "Vendor"
+     }
+    }
+   },
+   "ContractLine": {
+    "identify_by": [
+     "in_contract",
+     "line_nr"
+    ],
+    "rels": {
+     "delivery_deadline": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "in_contract": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Contract"
+     },
+     "lead_time": {
+      "derived_by": [],
+      "description": "Lead time the vendor promises for the line's product (标准交货周期). A promise, not the recorded average.",
+      "multiplicity": "ManyToOne",
+      "target": "DayCount"
+     },
+     "line_amount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "line_nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "LineNr"
+     },
+     "minimum_annual_quantity": {
+      "derived_by": [],
+      "description": "Minimum quantity the customer commits to order in a calendar year (年度最低采购量).",
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "of_product": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "unit_price": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     }
+    }
+   },
+   "Customer": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "account_number": {
+      "derived_by": [],
+      "description": "Alternate key. Contracts state it as 客户编号.",
+      "multiplicity": "OneToOne",
+      "target": "AccountNumber"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "CustomerNr"
+     },
+     "via_store": {
+      "derived_by": [],
+      "description": "Only reseller accounts have a store. Individual accounts have none.",
+      "multiplicity": "ManyToOne",
+      "target": "ResellerStore"
+     }
+    }
+   },
+   "LateSalesOrder": {
+    "identify_by": [],
+    "rels": {
+     "account_number": {
+      "derived_by": [],
+      "description": "The customer account number as recorded on the order.",
+      "multiplicity": "ManyToOne",
+      "target": "AccountNumber"
+     },
+     "customer_po_reference": {
+      "derived_by": [],
+      "description": "The customer's own purchase order number. Unique where present. Contracts state it as 采购单号.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "due_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "freight": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "in_year": {
+      "derived_by": [],
+      "description": "Calendar year of the order date. Period questions about sales use it.",
+      "multiplicity": "ManyToOne",
+      "target": "Year"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "SalesOrderNr"
+     },
+     "number": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "SalesOrderNumber"
+     },
+     "order_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "placed_by": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "ship_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "ship_method": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ShipMethod"
+     },
+     "subtotal": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "tax": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "through": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SalesChannel"
+     },
+     "total_due": {
+      "derived_by": [
+       "Amount == SalesOrder.subtotal + SalesOrder.tax + SalesOrder.freight"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     }
+    }
+   },
+   "Product": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "color": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Color"
+     },
+     "days_to_manufacture": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DayCount"
+     },
+     "in_category": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Category"
+     },
+     "list_price": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     },
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "ProductNr"
+     },
+     "number": {
+      "derived_by": [],
+      "description": "Alternate key. Contracts identify products by it (规格型号).",
+      "multiplicity": "OneToOne",
+      "target": "ProductNumber"
+     },
+     "of_model": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ProductModel"
+     },
+     "standard_cost": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     }
+    }
+   },
+   "ProductModel": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "ProductModelNr"
+     }
+    }
+   },
+   "PurchaseOrder": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "document_number": {
+      "derived_by": [],
+      "description": "The purchase order number written with a prefix and the id. Not stored in a column.",
+      "multiplicity": "ManyToOne",
+      "target": "PurchaseOrderNumber"
+     },
+     "freight": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "from_vendor": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Vendor"
+     },
+     "in_year": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Year"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "PurchaseOrderNr"
+     },
+     "order_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "ship_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "ship_method": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ShipMethod"
+     },
+     "subtotal": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "tax": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "total_due": {
+      "derived_by": [
+       "Amount == PurchaseOrder.subtotal + PurchaseOrder.tax + PurchaseOrder.freight"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     }
+    }
+   },
+   "PurchaseOrderLine": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "due_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "in_order": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "PurchaseOrder"
+     },
+     "line_total": {
+      "derived_by": [
+       "Amount == PurchaseOrderLine.quantity * PurchaseOrderLine.unit_price"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "OrderLineNr"
+     },
+     "of_product": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "received_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "rejected_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "stocked_quantity": {
+      "derived_by": [
+       "Quantity == PurchaseOrderLine.received_quantity - PurchaseOrderLine.rejected_quantity"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "unit_price": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     }
+    }
+   },
+   "ResellerStore": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "name": {
+      "derived_by": [],
+      "description": "Not unique. Two names occur twice in the data.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "BusinessEntityNr"
+     }
+    }
+   },
+   "SalesOrder": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "account_number": {
+      "derived_by": [],
+      "description": "The customer account number as recorded on the order.",
+      "multiplicity": "ManyToOne",
+      "target": "AccountNumber"
+     },
+     "customer_po_reference": {
+      "derived_by": [],
+      "description": "The customer's own purchase order number. Unique where present. Contracts state it as 采购单号.",
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "due_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "freight": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "in_year": {
+      "derived_by": [],
+      "description": "Calendar year of the order date. Period questions about sales use it.",
+      "multiplicity": "ManyToOne",
+      "target": "Year"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "SalesOrderNr"
+     },
+     "number": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "SalesOrderNumber"
+     },
+     "order_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "placed_by": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Customer"
+     },
+     "ship_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "ship_method": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "ShipMethod"
+     },
+     "subtotal": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "tax": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "through": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SalesChannel"
+     },
+     "total_due": {
+      "derived_by": [
+       "Amount == SalesOrder.subtotal + SalesOrder.tax + SalesOrder.freight"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     }
+    }
+   },
+   "SalesOrderLine": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "discount": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "DiscountRate"
+     },
+     "in_order": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "SalesOrder"
+     },
+     "line_total": {
+      "derived_by": [
+       "Amount == SalesOrderLine.unit_price * (1 - SalesOrderLine.discount) * SalesOrderLine.quantity"
+      ],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "OrderLineNr"
+     },
+     "of_product": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "unit_price": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     }
+    }
+   },
+   "ScrapReason": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "ScrapReasonNr"
+     }
+    }
+   },
+   "ShipMethod": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "ShipMethodNr"
+     }
+    }
+   },
+   "Vendor": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "account_number": {
+      "derived_by": [],
+      "description": "Alternate key. Contracts state it as 供应商编号.",
+      "multiplicity": "OneToOne",
+      "target": "AccountNumber"
+     },
+     "credit_rating": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "CreditRating"
+     },
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "BusinessEntityNr"
+     }
+    }
+   },
+   "VendorProduct": {
+    "identify_by": [
+     "vendor",
+     "product"
+    ],
+    "rels": {
+     "average_lead_time": {
+      "derived_by": [],
+      "description": "Recorded average days from order placement to receipt. Not a promise.",
+      "multiplicity": "ManyToOne",
+      "target": "DayCount"
+     },
+     "last_receipt_cost": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     },
+     "maximum_order_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "min_order_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "product": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "standard_price": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Price"
+     },
+     "vendor": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Vendor"
+     }
+    }
+   },
+   "WorkCentre": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "name": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "String"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "WorkCentreNr"
+     }
+    }
+   },
+   "WorkOrder": {
+    "identify_by": [
+     "nr"
+    ],
+    "rels": {
+     "builds": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "due_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "end_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "nr": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "OneToOne",
+      "target": "WorkOrderNr"
+     },
+     "requested_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "scrap_reason": {
+      "derived_by": [],
+      "description": "Reason for the scrapped units. Empty when nothing was scrapped.",
+      "multiplicity": "ManyToOne",
+      "target": "ScrapReason"
+     },
+     "scrapped_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     },
+     "start_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "stocked_quantity": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Quantity"
+     }
+    }
+   },
+   "WorkOrderStep": {
+    "identify_by": [
+     "work_order",
+     "product",
+     "sequence"
+    ],
+    "rels": {
+     "actual_cost": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "actual_end_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "actual_hours": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "HourCount"
+     },
+     "actual_start_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "planned_cost": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Amount"
+     },
+     "product": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "Product"
+     },
+     "scheduled_end_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "scheduled_start_date": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "BusinessDate"
+     },
+     "sequence": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "OperationSequenceNr"
+     },
+     "work_centre": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "WorkCentre"
+     },
+     "work_order": {
+      "derived_by": [],
+      "description": null,
+      "multiplicity": "ManyToOne",
+      "target": "WorkOrder"
+     }
+    }
+   }
+  },
+  "offered": {
+   "Customer": [
+    "Sales_Customer.CustomerID",
+    "Sales_Customer.AccountNumber",
+    "Sales_Customer.StoreID",
+    "Sales_Store.BusinessEntityID",
+    "Sales_Store.Name",
+    "Sales_SalesOrderHeader.SalesOrderID",
+    "Sales_SalesOrderHeader.SalesOrderNumber",
+    "Sales_SalesOrderHeader.CustomerID",
+    "Sales_SalesOrderHeader.OrderDate",
+    "Sales_SalesOrderHeader.DueDate",
+    "Sales_SalesOrderHeader.ShipDate",
+    "Sales_SalesOrderHeader.SubTotal",
+    "Sales_SalesOrderHeader.TotalDue",
+    "Sales_SalesOrderHeader.PurchaseOrderNumber",
+    "Sales_SalesOrderHeader.SalesChannel",
+    "Sales_SalesOrderHeader.TaxAmt",
+    "Sales_SalesOrderHeader.Freight",
+    "Sales_SalesOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.AccountNumber",
+    "Purchasing_ShipMethod.ShipMethodID",
+    "Purchasing_ShipMethod.Name"
+   ],
+   "Product": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_ProductModel.ProductModelID",
+    "Production_ProductModel.Name",
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+    "Purchasing_PurchaseOrderHeader.VendorID",
+    "Purchasing_PurchaseOrderHeader.OrderDate",
+    "Purchasing_PurchaseOrderHeader.TotalDue",
+    "Purchasing_PurchaseOrderHeader.SubTotal",
+    "Purchasing_PurchaseOrderHeader.TaxAmt",
+    "Purchasing_PurchaseOrderHeader.Freight",
+    "Purchasing_PurchaseOrderHeader.ShipDate",
+    "Purchasing_PurchaseOrderHeader.ShipMethodID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderID",
+    "Purchasing_PurchaseOrderDetail.ProductID",
+    "Purchasing_PurchaseOrderDetail.OrderQty",
+    "Purchasing_PurchaseOrderDetail.UnitPrice",
+    "Purchasing_PurchaseOrderDetail.LineTotal",
+    "Purchasing_PurchaseOrderDetail.DueDate",
+    "Purchasing_PurchaseOrderDetail.ReceivedQty",
+    "Purchasing_PurchaseOrderDetail.RejectedQty",
+    "Purchasing_PurchaseOrderDetail.StockedQty",
+    "Sales_SalesOrderHeader.SalesOrderID",
+    "Sales_SalesOrderHeader.SalesOrderNumber",
+    "Sales_SalesOrderHeader.CustomerID",
+    "Sales_SalesOrderHeader.OrderDate",
+    "Sales_SalesOrderHeader.DueDate",
+    "Sales_SalesOrderHeader.ShipDate",
+    "Sales_SalesOrderHeader.SubTotal",
+    "Sales_SalesOrderHeader.TotalDue",
+    "Sales_SalesOrderHeader.PurchaseOrderNumber",
+    "Sales_SalesOrderHeader.SalesChannel",
+    "Sales_SalesOrderHeader.TaxAmt",
+    "Sales_SalesOrderHeader.Freight",
+    "Sales_SalesOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.AccountNumber",
+    "Sales_SalesOrderDetail.SalesOrderDetailID",
+    "Sales_SalesOrderDetail.SalesOrderID",
+    "Sales_SalesOrderDetail.ProductID",
+    "Sales_SalesOrderDetail.OrderQty",
+    "Sales_SalesOrderDetail.UnitPrice",
+    "Sales_SalesOrderDetail.UnitPriceDiscount",
+    "Sales_SalesOrderDetail.LineTotal",
+    "Production_ScrapReason.ScrapReasonID",
+    "Production_ScrapReason.Name",
+    "Purchasing_Vendor.BusinessEntityID",
+    "Purchasing_Vendor.AccountNumber",
+    "Purchasing_Vendor.Name",
+    "Purchasing_Vendor.CreditRating",
+    "Purchasing_ProductVendor.BusinessEntityID",
+    "Purchasing_ProductVendor.ProductID",
+    "Purchasing_ProductVendor.AverageLeadTime",
+    "Purchasing_ProductVendor.StandardPrice",
+    "Purchasing_ProductVendor.MinOrderQty",
+    "Purchasing_ProductVendor.LastReceiptCost",
+    "Purchasing_ProductVendor.MaxOrderQty",
+    "Production_Location.LocationID",
+    "Production_Location.Name",
+    "Production_WorkOrder.WorkOrderID",
+    "Production_WorkOrder.ProductID",
+    "Production_WorkOrder.OrderQty",
+    "Production_WorkOrder.ScrappedQty",
+    "Production_WorkOrder.StartDate",
+    "Production_WorkOrder.EndDate",
+    "Production_WorkOrder.StockedQty",
+    "Production_WorkOrder.DueDate",
+    "Production_WorkOrder.ScrapReasonID",
+    "Production_WorkOrderRouting.WorkOrderID",
+    "Production_WorkOrderRouting.ProductID",
+    "Production_WorkOrderRouting.OperationSequence",
+    "Production_WorkOrderRouting.LocationID",
+    "Production_WorkOrderRouting.ScheduledStartDate",
+    "Production_WorkOrderRouting.ScheduledEndDate",
+    "Production_WorkOrderRouting.ActualStartDate",
+    "Production_WorkOrderRouting.ActualEndDate",
+    "Production_WorkOrderRouting.ActualResourceHrs",
+    "Production_WorkOrderRouting.PlannedCost",
+    "Production_WorkOrderRouting.ActualCost"
+   ],
+   "ProductModel": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_ProductModel.ProductModelID",
+    "Production_ProductModel.Name"
+   ],
+   "PurchaseOrder": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+    "Purchasing_PurchaseOrderHeader.VendorID",
+    "Purchasing_PurchaseOrderHeader.OrderDate",
+    "Purchasing_PurchaseOrderHeader.TotalDue",
+    "Purchasing_PurchaseOrderHeader.SubTotal",
+    "Purchasing_PurchaseOrderHeader.TaxAmt",
+    "Purchasing_PurchaseOrderHeader.Freight",
+    "Purchasing_PurchaseOrderHeader.ShipDate",
+    "Purchasing_PurchaseOrderHeader.ShipMethodID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderID",
+    "Purchasing_PurchaseOrderDetail.ProductID",
+    "Purchasing_PurchaseOrderDetail.OrderQty",
+    "Purchasing_PurchaseOrderDetail.UnitPrice",
+    "Purchasing_PurchaseOrderDetail.LineTotal",
+    "Purchasing_PurchaseOrderDetail.DueDate",
+    "Purchasing_PurchaseOrderDetail.ReceivedQty",
+    "Purchasing_PurchaseOrderDetail.RejectedQty",
+    "Purchasing_PurchaseOrderDetail.StockedQty",
+    "Purchasing_ShipMethod.ShipMethodID",
+    "Purchasing_ShipMethod.Name",
+    "Purchasing_Vendor.BusinessEntityID",
+    "Purchasing_Vendor.AccountNumber",
+    "Purchasing_Vendor.Name",
+    "Purchasing_Vendor.CreditRating"
+   ],
+   "PurchaseOrderLine": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+    "Purchasing_PurchaseOrderHeader.VendorID",
+    "Purchasing_PurchaseOrderHeader.OrderDate",
+    "Purchasing_PurchaseOrderHeader.TotalDue",
+    "Purchasing_PurchaseOrderHeader.SubTotal",
+    "Purchasing_PurchaseOrderHeader.TaxAmt",
+    "Purchasing_PurchaseOrderHeader.Freight",
+    "Purchasing_PurchaseOrderHeader.ShipDate",
+    "Purchasing_PurchaseOrderHeader.ShipMethodID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderDetailID",
+    "Purchasing_PurchaseOrderDetail.PurchaseOrderID",
+    "Purchasing_PurchaseOrderDetail.ProductID",
+    "Purchasing_PurchaseOrderDetail.OrderQty",
+    "Purchasing_PurchaseOrderDetail.UnitPrice",
+    "Purchasing_PurchaseOrderDetail.LineTotal",
+    "Purchasing_PurchaseOrderDetail.DueDate",
+    "Purchasing_PurchaseOrderDetail.ReceivedQty",
+    "Purchasing_PurchaseOrderDetail.RejectedQty",
+    "Purchasing_PurchaseOrderDetail.StockedQty"
+   ],
+   "ResellerStore": [
+    "Sales_Customer.CustomerID",
+    "Sales_Customer.AccountNumber",
+    "Sales_Customer.StoreID",
+    "Sales_Store.BusinessEntityID",
+    "Sales_Store.Name"
+   ],
+   "SalesOrder": [
+    "Sales_Customer.CustomerID",
+    "Sales_Customer.AccountNumber",
+    "Sales_Customer.StoreID",
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Sales_SalesOrderHeader.SalesOrderID",
+    "Sales_SalesOrderHeader.SalesOrderNumber",
+    "Sales_SalesOrderHeader.CustomerID",
+    "Sales_SalesOrderHeader.OrderDate",
+    "Sales_SalesOrderHeader.DueDate",
+    "Sales_SalesOrderHeader.ShipDate",
+    "Sales_SalesOrderHeader.SubTotal",
+    "Sales_SalesOrderHeader.TotalDue",
+    "Sales_SalesOrderHeader.PurchaseOrderNumber",
+    "Sales_SalesOrderHeader.SalesChannel",
+    "Sales_SalesOrderHeader.TaxAmt",
+    "Sales_SalesOrderHeader.Freight",
+    "Sales_SalesOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.AccountNumber",
+    "Sales_SalesOrderDetail.SalesOrderDetailID",
+    "Sales_SalesOrderDetail.SalesOrderID",
+    "Sales_SalesOrderDetail.ProductID",
+    "Sales_SalesOrderDetail.OrderQty",
+    "Sales_SalesOrderDetail.UnitPrice",
+    "Sales_SalesOrderDetail.UnitPriceDiscount",
+    "Sales_SalesOrderDetail.LineTotal",
+    "Purchasing_ShipMethod.ShipMethodID",
+    "Purchasing_ShipMethod.Name"
+   ],
+   "SalesOrderLine": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Sales_SalesOrderHeader.SalesOrderID",
+    "Sales_SalesOrderHeader.SalesOrderNumber",
+    "Sales_SalesOrderHeader.CustomerID",
+    "Sales_SalesOrderHeader.OrderDate",
+    "Sales_SalesOrderHeader.DueDate",
+    "Sales_SalesOrderHeader.ShipDate",
+    "Sales_SalesOrderHeader.SubTotal",
+    "Sales_SalesOrderHeader.TotalDue",
+    "Sales_SalesOrderHeader.PurchaseOrderNumber",
+    "Sales_SalesOrderHeader.SalesChannel",
+    "Sales_SalesOrderHeader.TaxAmt",
+    "Sales_SalesOrderHeader.Freight",
+    "Sales_SalesOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.AccountNumber",
+    "Sales_SalesOrderDetail.SalesOrderDetailID",
+    "Sales_SalesOrderDetail.SalesOrderID",
+    "Sales_SalesOrderDetail.ProductID",
+    "Sales_SalesOrderDetail.OrderQty",
+    "Sales_SalesOrderDetail.UnitPrice",
+    "Sales_SalesOrderDetail.UnitPriceDiscount",
+    "Sales_SalesOrderDetail.LineTotal"
+   ],
+   "ScrapReason": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_ScrapReason.ScrapReasonID",
+    "Production_ScrapReason.Name",
+    "Production_WorkOrder.WorkOrderID",
+    "Production_WorkOrder.ProductID",
+    "Production_WorkOrder.OrderQty",
+    "Production_WorkOrder.ScrappedQty",
+    "Production_WorkOrder.StartDate",
+    "Production_WorkOrder.EndDate",
+    "Production_WorkOrder.StockedQty",
+    "Production_WorkOrder.DueDate",
+    "Production_WorkOrder.ScrapReasonID"
+   ],
+   "ShipMethod": [
+    "Sales_Customer.CustomerID",
+    "Sales_Customer.AccountNumber",
+    "Sales_Customer.StoreID",
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+    "Purchasing_PurchaseOrderHeader.VendorID",
+    "Purchasing_PurchaseOrderHeader.OrderDate",
+    "Purchasing_PurchaseOrderHeader.TotalDue",
+    "Purchasing_PurchaseOrderHeader.SubTotal",
+    "Purchasing_PurchaseOrderHeader.TaxAmt",
+    "Purchasing_PurchaseOrderHeader.Freight",
+    "Purchasing_PurchaseOrderHeader.ShipDate",
+    "Purchasing_PurchaseOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.SalesOrderID",
+    "Sales_SalesOrderHeader.SalesOrderNumber",
+    "Sales_SalesOrderHeader.CustomerID",
+    "Sales_SalesOrderHeader.OrderDate",
+    "Sales_SalesOrderHeader.DueDate",
+    "Sales_SalesOrderHeader.ShipDate",
+    "Sales_SalesOrderHeader.SubTotal",
+    "Sales_SalesOrderHeader.TotalDue",
+    "Sales_SalesOrderHeader.PurchaseOrderNumber",
+    "Sales_SalesOrderHeader.SalesChannel",
+    "Sales_SalesOrderHeader.TaxAmt",
+    "Sales_SalesOrderHeader.Freight",
+    "Sales_SalesOrderHeader.ShipMethodID",
+    "Sales_SalesOrderHeader.AccountNumber",
+    "Purchasing_ShipMethod.ShipMethodID",
+    "Purchasing_ShipMethod.Name",
+    "Purchasing_Vendor.BusinessEntityID",
+    "Purchasing_Vendor.AccountNumber",
+    "Purchasing_Vendor.Name",
+    "Purchasing_Vendor.CreditRating"
+   ],
+   "Vendor": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID",
+    "Purchasing_PurchaseOrderHeader.VendorID",
+    "Purchasing_PurchaseOrderHeader.OrderDate",
+    "Purchasing_PurchaseOrderHeader.TotalDue",
+    "Purchasing_PurchaseOrderHeader.SubTotal",
+    "Purchasing_PurchaseOrderHeader.TaxAmt",
+    "Purchasing_PurchaseOrderHeader.Freight",
+    "Purchasing_PurchaseOrderHeader.ShipDate",
+    "Purchasing_PurchaseOrderHeader.ShipMethodID",
+    "Purchasing_ShipMethod.ShipMethodID",
+    "Purchasing_ShipMethod.Name",
+    "Purchasing_Vendor.BusinessEntityID",
+    "Purchasing_Vendor.AccountNumber",
+    "Purchasing_Vendor.Name",
+    "Purchasing_Vendor.CreditRating",
+    "Purchasing_ProductVendor.BusinessEntityID",
+    "Purchasing_ProductVendor.ProductID",
+    "Purchasing_ProductVendor.AverageLeadTime",
+    "Purchasing_ProductVendor.StandardPrice",
+    "Purchasing_ProductVendor.MinOrderQty",
+    "Purchasing_ProductVendor.LastReceiptCost",
+    "Purchasing_ProductVendor.MaxOrderQty"
+   ],
+   "VendorProduct": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Purchasing_Vendor.BusinessEntityID",
+    "Purchasing_Vendor.AccountNumber",
+    "Purchasing_Vendor.Name",
+    "Purchasing_Vendor.CreditRating",
+    "Purchasing_ProductVendor.BusinessEntityID",
+    "Purchasing_ProductVendor.ProductID",
+    "Purchasing_ProductVendor.AverageLeadTime",
+    "Purchasing_ProductVendor.StandardPrice",
+    "Purchasing_ProductVendor.MinOrderQty",
+    "Purchasing_ProductVendor.LastReceiptCost",
+    "Purchasing_ProductVendor.MaxOrderQty"
+   ],
+   "WorkCentre": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_Location.LocationID",
+    "Production_Location.Name",
+    "Production_WorkOrder.WorkOrderID",
+    "Production_WorkOrder.ProductID",
+    "Production_WorkOrder.OrderQty",
+    "Production_WorkOrder.ScrappedQty",
+    "Production_WorkOrder.StartDate",
+    "Production_WorkOrder.EndDate",
+    "Production_WorkOrder.StockedQty",
+    "Production_WorkOrder.DueDate",
+    "Production_WorkOrder.ScrapReasonID",
+    "Production_WorkOrderRouting.WorkOrderID",
+    "Production_WorkOrderRouting.ProductID",
+    "Production_WorkOrderRouting.OperationSequence",
+    "Production_WorkOrderRouting.LocationID",
+    "Production_WorkOrderRouting.ScheduledStartDate",
+    "Production_WorkOrderRouting.ScheduledEndDate",
+    "Production_WorkOrderRouting.ActualStartDate",
+    "Production_WorkOrderRouting.ActualEndDate",
+    "Production_WorkOrderRouting.ActualResourceHrs",
+    "Production_WorkOrderRouting.PlannedCost",
+    "Production_WorkOrderRouting.ActualCost"
+   ],
+   "WorkOrder": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_ScrapReason.ScrapReasonID",
+    "Production_ScrapReason.Name",
+    "Production_Location.LocationID",
+    "Production_Location.Name",
+    "Production_WorkOrder.WorkOrderID",
+    "Production_WorkOrder.ProductID",
+    "Production_WorkOrder.OrderQty",
+    "Production_WorkOrder.ScrappedQty",
+    "Production_WorkOrder.StartDate",
+    "Production_WorkOrder.EndDate",
+    "Production_WorkOrder.StockedQty",
+    "Production_WorkOrder.DueDate",
+    "Production_WorkOrder.ScrapReasonID",
+    "Production_WorkOrderRouting.WorkOrderID",
+    "Production_WorkOrderRouting.ProductID",
+    "Production_WorkOrderRouting.OperationSequence",
+    "Production_WorkOrderRouting.LocationID",
+    "Production_WorkOrderRouting.ScheduledStartDate",
+    "Production_WorkOrderRouting.ScheduledEndDate",
+    "Production_WorkOrderRouting.ActualStartDate",
+    "Production_WorkOrderRouting.ActualEndDate",
+    "Production_WorkOrderRouting.ActualResourceHrs",
+    "Production_WorkOrderRouting.PlannedCost",
+    "Production_WorkOrderRouting.ActualCost"
+   ],
+   "WorkOrderStep": [
+    "Production_Product.ProductID",
+    "Production_Product.ProductNumber",
+    "Production_Product.Name",
+    "Production_Product.Color",
+    "Production_Product.ListPrice",
+    "Production_Product.StandardCost",
+    "Production_Product.DaysToManufacture",
+    "Production_Product.ProductModelID",
+    "Production_ProductCategory.Name",
+    "Production_Location.LocationID",
+    "Production_Location.Name",
+    "Production_WorkOrder.WorkOrderID",
+    "Production_WorkOrder.ProductID",
+    "Production_WorkOrder.OrderQty",
+    "Production_WorkOrder.ScrappedQty",
+    "Production_WorkOrder.StartDate",
+    "Production_WorkOrder.EndDate",
+    "Production_WorkOrder.StockedQty",
+    "Production_WorkOrder.DueDate",
+    "Production_WorkOrder.ScrapReasonID",
+    "Production_WorkOrderRouting.WorkOrderID",
+    "Production_WorkOrderRouting.ProductID",
+    "Production_WorkOrderRouting.OperationSequence",
+    "Production_WorkOrderRouting.LocationID",
+    "Production_WorkOrderRouting.ScheduledStartDate",
+    "Production_WorkOrderRouting.ScheduledEndDate",
+    "Production_WorkOrderRouting.ActualStartDate",
+    "Production_WorkOrderRouting.ActualEndDate",
+    "Production_WorkOrderRouting.ActualResourceHrs",
+    "Production_WorkOrderRouting.PlannedCost",
+    "Production_WorkOrderRouting.ActualCost"
+   ]
+  }
+ }
+}

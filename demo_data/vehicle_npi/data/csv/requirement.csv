@@ -1,0 +1,31 @@
+req_id,program_id,category,text,target_value,unit,priority,status
+REQ-ATLAS-range,PACK-ATLAS-01@atlas-v2,range,Atlas Battery Pack range requirement,450.0,km,P1,APPROVED
+REQ-ATLAS-energy_density,PACK-ATLAS-01@atlas-v2,energy_density,Atlas Battery Pack energy density requirement,180.0,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal,PACK-ATLAS-01@atlas-v2,thermal,Thermal headroom above the declared cooling design limit,10.0,degC,P0,APPROVED
+REQ-ATLAS-safety,PACK-ATLAS-01@atlas-v2,safety,Atlas Battery Pack safety requirement,500.0,score,P0,APPROVED
+REQ-ATLAS-cost,PACK-ATLAS-01@atlas-v2,cost,Atlas Battery Pack cost requirement,120.0,USD/kWh,P1,APPROVED
+REQ-ATLAS-range-02,PACK-ATLAS-01@atlas-v2,range,"Urban driving range, validation condition 1",450,km,P1,APPROVED
+REQ-ATLAS-energy_density-02,PACK-ATLAS-01@atlas-v2,energy_density,"Usable energy density, validation condition 1",180,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal-02,PACK-ATLAS-01@atlas-v2,thermal,"Coolant temperature rise, validation condition 1",12,degC,P0,APPROVED
+REQ-ATLAS-safety-02,PACK-ATLAS-01@atlas-v2,safety,"Insulation resistance, validation condition 1",500,Mohm,P0,APPROVED
+REQ-ATLAS-cost-02,PACK-ATLAS-01@atlas-v2,cost,"Assembly cost, validation condition 1",120,USD/kWh,P1,APPROVED
+REQ-ATLAS-range-03,PACK-ATLAS-01@atlas-v2,range,"Urban driving range, validation condition 2",450,km,P1,APPROVED
+REQ-ATLAS-energy_density-03,PACK-ATLAS-01@atlas-v2,energy_density,"Usable energy density, validation condition 2",180,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal-03,PACK-ATLAS-01@atlas-v2,thermal,"Coolant temperature rise, validation condition 2",12,degC,P0,APPROVED
+REQ-ATLAS-safety-03,PACK-ATLAS-01@atlas-v2,safety,"Insulation resistance, validation condition 2",500,Mohm,P0,APPROVED
+REQ-ATLAS-cost-03,PACK-ATLAS-01@atlas-v2,cost,"Assembly cost, validation condition 2",120,USD/kWh,P1,APPROVED
+REQ-ATLAS-range-04,PACK-ATLAS-01@atlas-v2,range,"Urban driving range, validation condition 3",450,km,P1,APPROVED
+REQ-ATLAS-energy_density-04,PACK-ATLAS-01@atlas-v2,energy_density,"Usable energy density, validation condition 3",180,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal-04,PACK-ATLAS-01@atlas-v2,thermal,"Coolant temperature rise, validation condition 3",12,degC,P0,APPROVED
+REQ-ATLAS-safety-04,PACK-ATLAS-01@atlas-v2,safety,"Insulation resistance, validation condition 3",500,Mohm,P0,APPROVED
+REQ-ATLAS-cost-04,PACK-ATLAS-01@atlas-v2,cost,"Assembly cost, validation condition 3",120,USD/kWh,P1,APPROVED
+REQ-ATLAS-range-05,PACK-ATLAS-01@atlas-v2,range,"Urban driving range, validation condition 4",450,km,P1,APPROVED
+REQ-ATLAS-energy_density-05,PACK-ATLAS-01@atlas-v2,energy_density,"Usable energy density, validation condition 4",180,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal-05,PACK-ATLAS-01@atlas-v2,thermal,"Coolant temperature rise, validation condition 4",12,degC,P0,APPROVED
+REQ-ATLAS-safety-05,PACK-ATLAS-01@atlas-v2,safety,"Insulation resistance, validation condition 4",500,Mohm,P0,APPROVED
+REQ-ATLAS-cost-05,PACK-ATLAS-01@atlas-v2,cost,"Assembly cost, validation condition 4",120,USD/kWh,P1,APPROVED
+REQ-ATLAS-range-06,PACK-ATLAS-01@atlas-v2,range,"Urban driving range, validation condition 5",450,km,P1,APPROVED
+REQ-ATLAS-energy_density-06,PACK-ATLAS-01@atlas-v2,energy_density,"Usable energy density, validation condition 5",180,Wh/kg,P1,APPROVED
+REQ-ATLAS-thermal-06,PACK-ATLAS-01@atlas-v2,thermal,"Coolant temperature rise, validation condition 5",12,degC,P0,APPROVED
+REQ-ATLAS-safety-06,PACK-ATLAS-01@atlas-v2,safety,"Insulation resistance, validation condition 5",500,Mohm,P0,APPROVED
+REQ-ATLAS-cost-06,PACK-ATLAS-01@atlas-v2,cost,"Assembly cost, validation condition 5",120,USD/kWh,P1,APPROVED

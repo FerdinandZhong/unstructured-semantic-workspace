@@ -36,16 +36,18 @@ REPEATED = ("already returned: this call repeats an earlier one, whose result is
             "result, call another tool, or return Answer, Clarify or Refuse.")
 # stop rules (stage 3): an exploration call after a fact that covers every condition, a search tool past its cap, and any
 # call past the question's budget is answered with what to do instead, never run
-EXPLORE = ("find_concepts", "values_of", "search_passages", "query", "lookup")
+EXPLORE = ("find_concepts", "values_of", "search_passages", "query", "lookup", "list_choices", "compare_stated_to_record")
 CAPS = "find_concepts=5,search_passages=5,values_of=6"
 ANSWER_NOW = ("Every condition of the question is covered by {fid}. Return Answer from the facts and passages you have "
               "(value_from {fid}), or Clarify when the measure needs a choice the user did not make. No more searching.")
 CAPPED = ("The limit of {cap} {tool} calls for this question is reached. Use what the tools returned: return Answer, "
           "Clarify or Refuse.")
+RECORD_UNREADABLE = "The record could not be read for this comparison."
 STEPS = "The limit of {n} steps for this question is reached. Return Answer, Clarify or Refuse now."
 # the progress panel's stage of each tool (plan 2026-11-28-v2-ask-progress-steps)
 STAGE = {"find_concepts": "plan", "values_of": "plan", "query": "query", "lookup": "query", "compare": "query",
-         "search_passages": "read", "read_passage": "read", "read_form": "read"}
+         "search_passages": "read", "read_passage": "read", "read_form": "read",
+         "compare_stated_to_record": "query", "list_choices": "plan", "lookup_entity": "plan"}
 SPENT = "The tool budget for this question is spent. Return Answer, Clarify or Refuse now."
 # stage 5: calls in a row that bring no new candidate (no new concept, value, passage, fact or comparison) end the search
 STALLED = ("{n} calls in a row found nothing new. Stop searching: return Answer from what the tools returned, or Refuse "
@@ -161,6 +163,9 @@ def _candidates(tool, out):
     found |= {("lookup", f"{x['entity']}.{p}") for x in out.get("lookups") or () for p in x.get("paths") or ()}
     found |= {("fact", f["id"]) for f in out.get("facts") or ()} | ({("fact", out["id"])} if out.get("id") else set())
     found |= {("fact", out["comparison"]["id"])} if out.get("comparison") else set()
+    found |= {("choice", str(c.get("value"))) for c in out.get("choices") or ()}      # list_choices (V2_ASK_LOOP)
+    found |= {("fact", c["id"]) for c in out.get("comparisons") or () if c.get("id")} | (
+        {("lookup", f"{out['entity']}.{p}") for p in out.get("paths") or ()} if out.get("entity") else set())
     if out.get("needs"):    # a measure that needs a date: the date to offer is what it brings
         found.add(("needs", str(out.get("latest"))))
     return found
@@ -275,6 +280,36 @@ def _split(name):
     return re.sub(r"(?<=[a-z])(?=[A-Z])", " ", re.sub(r"[_/.:-]", " ", str(name)))
 
 
+class _Withheld(Exception):
+    """A query reached a withheld source: its message names tables and the workbook, so it is dropped."""
+
+
+class _Quiet:
+    """The runner of `evaluate` that turns the compiler's SourceWithheld into _Withheld (like `doc_db_route._timed`)."""
+
+    def __init__(self, runner):
+        self.runner = runner
+        for name in ("needs_period", "exists"):
+            if hasattr(runner, name):
+                setattr(self, name, self._guarded(getattr(runner, name)))
+
+    @staticmethod
+    def _guarded(call):
+        """The call with a withheld source ended (_Withheld) and any other compiler or database error replaced by a fixed
+        text: a compiler message names tables and joins, and `evaluate` would carry it into the reason and the trace."""
+        def run(*args, **kwargs):
+            try:
+                return call(*args, **kwargs)
+            except SourceWithheld:
+                raise _Withheld from None
+            except (ValueError, RuntimeError, KeyError, TypeError, ArithmeticError, LookupError):
+                raise ValueError(RECORD_UNREADABLE) from None
+        return run
+
+    def __call__(self, *args, **kwargs):
+        return self._guarded(self.runner)(*args, **kwargs)
+
+
 class Session:
     def __init__(self, question, workspace, principal, *, database=None, chunks=None, links=None, entity_keys=None,
                  embedder=None, catalog=None, history=(), descriptors=None, ontology=None, foundation=None, masked=None):
@@ -318,16 +353,26 @@ class Session:
         self.ontology = ontology      # the ontology released with the catalog this session reads (V2_ONTOLOGY), or None
         self.foundation = foundation  # the given foundation with released additions (V2_ASK_ONTOLOGY): lookup reads it, or None
         self._paths = {}              # entity type -> ontology_paths.paths
+        self.alone = False            # the run has the one loop's checks (V2_ASK_LOOP or a rescue); set by `loop.run` in the main thread
+        self.searched = set()         # source ids a search named with `document` (V2_ASK_LOOP's named-document check)
+        self._alias = None            # the name the trace shows for the call that runs (`call(_as=)`)
+        self.stated_terms = None      # tests: the stored terms compare_stated_to_record reads (None: read the store)
+        self.runner = None            # tests: the database runner it uses (None: the guarded compiler, `doc_db_summary.sql_runner`)
         self.clarified = None         # (reason, hints) of a clarification code built (N1 S3): the run ends with it
         self.masked = masked          # the reader's masking of identifiers (`WorkspaceRequest.masked`), or None: none
         self._lock = threading.RLock()  # one tool call at a time: ids and counters are assigned in call order (N1 S4)
 
     # ------------------------------------------------------------ bookkeeping
 
-    def call(self, tool, **args):
-        """One tool call of the gate or the loop. Never raises. Calls run one at a time (`_lock`)."""
+    def call(self, tool, _as=None, **args):
+        """One tool call of the gate or the loop. Never raises. Calls run one at a time (`_lock`). `_as`: the name the
+        trace shows (the one loop's tool names, V2_ASK_LOOP); the tool that runs, its cache and its caps are `tool`'s."""
         with self._lock:
-            return self._call(tool, **args)
+            before, self._alias = self._alias, _as          # a tool that calls tools restores its own name afterwards
+            try:
+                return self._call(tool, **args)
+            finally:
+                self._alias = before
 
     def _call(self, tool, **args):
         args = _whole(args)         # A11: one place for every tool, so 4004.0 is checked and written as 4004
@@ -450,7 +495,7 @@ class Session:
     def _log(self, tool, args, result):
         text = json.dumps(result, ensure_ascii=False, default=str)
         self.outputs.append(text)
-        self.trace.append({"tool": tool, "args": args, "result": text[:800]})
+        self.trace.append({"tool": self._alias or tool, "args": args, "result": text[:800]})
         return result
 
     def stated(self, value):
@@ -586,6 +631,20 @@ class Session:
         if entity not in self._paths:
             self._paths[entity] = op.paths(self.foundation, self.ctx.defs, entity)
         return self._paths[entity]
+
+    def lookup_entity(self, entity):
+        """The lookup paths of one entity type for this reader (V2_ASK_LOOP `search_model(entity=)`): the same entities and
+        paths `find_concepts` offers (`_lookup_items`), never one of a withheld table or a path that touches one."""
+        args = {"entity": entity}
+        got = self.lookup_paths(entity)
+        if not got or not got["table"] or not ap._readable(self.ctx, got["table"]):
+            return self._log("lookup_entity", args, {"error": f"No lookup paths are offered for {entity!r}."})
+        paths = [p for p, a in got["attributes"].items() if all(ap._readable(self.ctx, t) for t in self._tables_of(got, a))]
+        if not paths:
+            return self._log("lookup_entity", args, {"error": f"No lookup paths are offered for {entity!r}."})
+        self._ran = True
+        return self._log("lookup_entity", args, {"entity": entity, "identify_by": self.foundation.entities[entity]["identify_by"],
+                                                 "paths": paths})
 
     def identity(self, fact):
         """True for a lookup fact that reads the identity of an entity type: the start record's own key, or the key of
@@ -1130,6 +1189,7 @@ class Session:
                 return self._log("search_passages", args, {"error": f"No readable document is named {document!r}.",
                                                            "documents": titles[:30]})
         self._ran = True                # the passages are searched from here (a document name nobody reads is refused above)
+        self.searched |= set(scope or ())
         picked = []                     # (source id, chunk id, matched clause texts)
         if concept:
             c = next((c for c in (ctx.catalog or {}).get("concepts") or () if _flat(c.get("label")) == _flat(concept)
@@ -1424,6 +1484,99 @@ class Session:
         return ap._norm(got).casefold() in ap._norm(text).casefold()
 
     # ------------------------------------------------------------ compare
+
+    # ------------------------------------------------------------ V2_ASK_LOOP: compare and choices
+
+    def compare_stated_to_record(self, definition, record=None, period=None):
+        """What visible documents state for a field, set against the recorded value (V2_ASK_LOOP). It reuses the document and
+        database evaluation of `doc_db_summary` (record keys, periods, amendments, conflicts, conditions, currency, the
+        guarded compiler); Decimal arithmetic stays in that module. A currency mismatch is refused, never converted."""
+        from .. import doc_db_summary as ds
+        from .. import stated_terms as st
+        args = {"definition": definition, "record": record, "period": period}
+
+        def error(text):
+            return self._log("compare_stated_to_record", args, {"error": text})
+        d = self.ctx.by_short.get(ap._canonical_id(self.ctx, definition))
+        if (d or {}).get("kind") != "field":
+            return error(f"{definition!r} is not a field id; use an id search_model returned.")
+        table, column = d["source_id"].split("/")[-2:]
+        if not ap._readable(self.ctx, table):
+            return error(WITHHELD_DATA)
+        norm = f"{table}.{column}"
+        links = [k for k in (self.ctx.links() if self.ctx.links else []) if self.visible(k.get("source_id"))]
+        terms = self.stated_terms
+        if terms is None:
+            try:
+                terms = st.terms_for(self.ctx.db, self.ctx.dataset, self.visible, sources={s["id"] for s in self.ws["sources"]}) \
+                    if self.ctx.db is not None else []
+            except Exception:       # noqa: BLE001 - no stored terms is no terms; the links still answer
+                terms = []
+        terms = [x for x in terms if self.visible(x.get("source_id"))]
+        plan = {"document_definitions": [norm], "measures": {}, "period": period}
+        rows = ds.document_facts(links, terms, plan)[0]
+        if record:
+            rows = [r for r in rows if any(_flat(record) == _flat(k) for k in r["entity_keys"])]
+        if not rows:
+            return error(f"No readable document states a value of {norm}" + (f" for the record {record!r}" if record else "") + ".")
+        if any(not ap._readable(self.ctx, ds._split_key(k)[0]) for r in rows for k in r["entity_keys"]):
+            return error(WITHHELD_DATA)     # a record key of a withheld table: no name of it, and no sign whether the record exists
+        self._ran = True
+        runner = _Quiet(self.runner or ds.sql_runner(self.ws, self.ctx.db, self.ctx.ek))
+        try:
+            done = ds.evaluate(rows, plan, runner, entity_keys=self.ctx.ek)["rows"]
+        except _Withheld:                   # the compiler's message names tables and the workbook: never returned or traced
+            return error(WITHHELD_DATA)
+        quotes = {(("link" if "link_id" in k else "term"), k.get("link_id", k.get("term_id"))): ds._passage(k) for k in links}
+        shown = []
+        for r in done:
+            cites = [{"document": self._title(c["source_id"]), "passage": self._pid(c["source_id"], c["chunk_id"]), "kind": c["kind"]}
+                     for c in r["citations"] if c.get("source_id") and self.visible(c["source_id"])]
+            effective = [m for c in r["citations"] for m in re.findall(
+                r"effective(?:\s+(?:from|on|as of))?\s+(\d{4}-\d{2}-\d{2}|[A-Z][a-z]+ \d{1,2}, \d{4})", quotes.get((c["kind"], c["id"]), ""))]
+            out = {"record": r["entity_keys"], "period": ds._period_text(r["queried_period"] or r["period"]), "stated": r["stated"],
+                   "unit": r["unit"], "currency": ds._currency(r["unit"], r["stated"])[0], "recorded": r["recorded"], "result": r["result"],
+                   "status": r["status"], "gap": r["gap"], "gap_unit": r["gap_unit"], "gap_direction": r["gap_direction"],
+                   "reason": r["reason"] or r["assumption"], "note": r["note"], "amended_from": r["amended_from"],
+                   "condition": r["condition"], "citations": cites, "effective": effective,
+                   "passage": cites[0]["passage"] if cites else None, **({"conflicting": r["conflicting"]} if r.get("conflicting") else {})}
+            if r["result"] in ds._COUNTED:      # only a verdict is a comparison the answer may take its value from (K1)
+                kid = f"K{len(self.comparisons) + 1}"
+                self.comparisons[kid] = {"op": "==", "left": {"from": None, "value": r["stated"]},
+                                         "right": {"from": None, "value": r["recorded"]}, "value": r["result"],
+                                         "passages": [c["passage"] for c in cites]}     # the answer cites one of them
+                out["id"] = kid
+            shown.append(out)
+        return self._log("compare_stated_to_record", args, {"definition": norm, "comparisons": shown})
+
+    def list_choices(self, kind, words=None, field=None):
+        """Real choices for a question back (V2_ASK_LOOP), built by code from the model (kind measure), the values of a
+        field (value) or the readable documents that match the words (document), and only those this reader's masking
+        leaves unchanged. Fewer than two real choices: none, with the note."""
+        args = {"kind": kind, "words": words, "field": field}
+        question, items = self.heard[0], []
+        if kind == "measure":
+            got = self.call("find_concepts", words=words or question)
+            for h in got.get("concepts") or ():
+                d = self.ctx.by_short.get(h["id"]) if h["kind"] in ("metric", "field") else None
+                if d is not None:
+                    items.append({"label": ap._name(self.ctx, d), "value": h["id"], "reply": f"{ap._what(self.ctx, d)}?"})
+        elif kind == "value":
+            got = self.call("values_of", field=field or "")
+            items = [{"label": str(v), "value": str(v), "reply": f"{question} ({v})"} for v in got.get("values") or ()]
+        elif kind == "document":
+            got = self.call("search_passages", words=words or question)
+            items = [{"label": t, "value": t, "reply": f"{question} (in {t})"}
+                     for t in dict.fromkeys(p["title"] for p in got.get("passages") or ())]
+        else:
+            return self._log("list_choices", args, {"error": "kind is measure, value or document.", "choices": []})
+        self._ran = True
+        real = [c for c in items if self.unmasked(list(c.values())) == list(c.values())][:6]
+        if len(real) < 2:
+            why = got.get("error") if isinstance(got, dict) and not items else None     # a cap or a refusal of an inner call
+            return self._log("list_choices", args, {"choices": [], "note": why or "fewer than two real choices this reader can see: "
+                                                    "answer, refuse, or ask without choices from another source."})
+        return self._log("list_choices", args, {"choices": real})
 
     def compare(self, a, b, op):
         args = {"a": a, "b": b, "op": op}

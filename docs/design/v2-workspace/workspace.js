@@ -87,7 +87,7 @@ function parseRoute(fragment) {
   const [first, second, third, fourth] = fragment.split('/');
   const alias = legacy[first];
   const id = alias?.[0] || (first === 'finance' ? 'financial-services' : first);
-  if (!['financial-services', 'manufacturing'].includes(id)) return {stage:'datasets'};
+  if (!prepared.has(id)) return {stage:'datasets'};
   if (!permittedDataset(id)) return {stage:'denied'};
   const stage = alias?.[1] || (steps.some(([key]) => key === second) ? second : 'ingest');
   if (readOnly() && stage === 'review') return {dataset:id, stage:'denied'};

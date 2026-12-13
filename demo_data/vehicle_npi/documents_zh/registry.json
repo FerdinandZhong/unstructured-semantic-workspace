@@ -1,0 +1,38 @@
+[
+ {
+  "key": "ATLAS-ZH-01",
+  "path": "ATLAS-ZH-01.pdf",
+  "sha256": "e500bf1ada0ff6dd8e785227e1c2ac9f4797b6197fd5ac83abf5f1705961e414",
+  "kind": "synthetic-document",
+  "title": "工业品买卖合同",
+  "description": "Purchase contract for BOM-ATLAS-04-01 at 44.60 USD, price valid 2026-01-01 to 2026-03-31.",
+  "label": "Synthetic",
+  "effective_from": "2026-01-05",
+  "supersedes": null
+ },
+ {
+  "key": "ATLAS-ZH-02",
+  "path": "ATLAS-ZH-02.pdf",
+  "sha256": "b96fdc197c1ad1d2d41dcec4e82ce6d196e67dbd348486c8b3f2fc942729c5c3",
+  "kind": "synthetic-document",
+  "title": "报价单",
+  "description": "Older quotation Q-SUP05-2511-07; price 44.60 USD, later superseded.",
+  "label": "Synthetic",
+  "effective_from": "2025-11-15",
+  "supersedes": null
+ },
+ {
+  "key": "ATLAS-ZH-03",
+  "path": "ATLAS-ZH-03.pdf",
+  "sha256": "8d8c5452b053e6d34af45209624b66beff6484d36b622cebc88bb5c11180a4e6",
+  "kind": "synthetic-document",
+  "title": "价格补充协议",
+  "description": "Price amendment: 47.35 USD from 2026-04-01; supersedes the price clause of ATLAS-ZH-01.",
+  "label": "Synthetic",
+  "effective_from": "2026-04-01",
+  "supersedes": {
+   "document": "ATLAS-ZH-01",
+   "clause": "第二条 价格条款"
+  }
+ }
+]

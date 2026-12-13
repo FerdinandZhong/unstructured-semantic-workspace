@@ -107,6 +107,24 @@ class Trace:
             return [{**s, "detail": {}} if live else dict(s) for s in self.steps]
 
 
+def add_step(key, title):
+    """A stage this request's trace did not start with (the summary route's, only while it runs)."""
+    trace = _CURRENT.get()
+    if trace is not None:
+        with trace.lock:
+            if all(s["key"] != key for s in trace.steps):
+                trace.steps.append({"key": key, "title": title, "state": "waiting", "startMs": None, "ms": None, "detail": {}})
+
+
+def drop_step(key):
+    trace = _CURRENT.get()
+    if trace is not None:
+        with trace.lock:
+            trace.steps = [s for s in trace.steps if s["key"] != key]
+            if trace.running == key:
+                trace.running = None
+
+
 def mark(stage):
     trace = _CURRENT.get()
     if trace is not None:

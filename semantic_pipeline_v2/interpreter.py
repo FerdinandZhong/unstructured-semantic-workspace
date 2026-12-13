@@ -283,8 +283,9 @@ class MistralChat:
                            timeout=max(self.timeout, 180))
 
     @telemetry.traced("provider.chat", "LLM")
-    def complete(self, system, user, sample=0):
-        """`sample` is the seed: a repeat of the same prompt (V2_AGREE_K) is a new draw, 0 is the ordinary call."""
+    def complete(self, system, user, sample=0, timeout=None):
+        """`sample` is the seed: a repeat of the same prompt (V2_AGREE_K) is a new draw, 0 is the ordinary call.
+        `timeout` (seconds) replaces the client's own for this call."""
         request = Request(providers.url("chat"), headers={
             "Content-Type": "application/json", "Authorization": "Bearer " + self._key,
         }, data=json.dumps({
@@ -293,7 +294,7 @@ class MistralChat:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
         }).encode())
         try:
-            with self._opener.open(request, timeout=self.timeout) as response:
+            with self._opener.open(request, timeout=timeout or self.timeout) as response:
                 body = response.read(MAX_RESPONSE + 1)
             if len(body) > MAX_RESPONSE:
                 raise ValueError
@@ -328,13 +329,13 @@ class CachedChat:
         """The same cache and live client for another model; replies are keyed by model, so they never mix."""
         return CachedChat(self.cache, self.live.with_model(model) if self.live is not None else None, model=model)
 
-    def complete(self, system, user, sample=0):
+    def complete(self, system, user, sample=0, timeout=None):
         key = prompt_key(self.model, system, user) + (f":{sample}" if sample else "")
         reply = self.cache.get(key)
         if reply is None:
             if self.live is None:
                 raise ChatMiss(f"prompt never recorded for model {self.model} and {PROMPT_VERSION}: {key[:12]}")
-            reply = self.live.complete(system, user, **({"sample": sample} if sample else {}))
+            reply = self.live.complete(system, user, **({"sample": sample} if sample else {}), **({"timeout": timeout} if timeout else {}))
             with self._lock:
                 self.calls += 1
                 self.cache.put(key, reply)

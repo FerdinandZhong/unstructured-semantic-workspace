@@ -1,0 +1,22 @@
+{
+ "producer": "authored demo model (Vehicle NPI blueprint 3bdc733)",
+ "label": "Synthetic: authored demonstration data. Not real engineering, supplier or contract data.",
+ "revision": "atlas-v2",
+ "snapshot_id": "snap-9a19c5496139b24c",
+ "model_sha256": "bb788fc37c658a0827f486221c09eb9d850895921a74857c3ddd119c305fd06d",
+ "base_model_sha256": "61d5c518d6a6e32d1cb128333fad9c49390fc2a79a5dba602f166dbf8173b596",
+ "overlay_sha256": "2134ed594a0fe9f3cbb38726ec46458c79b037c99e733cd2ab72ba4a02cf53c0",
+ "snapshot_sha256": "c9cd65cfb46c04a92d13d80b2b4f67e7c6e94dbaeb33604ddfb1638237f9ccf9",
+ "inputs": {
+  "npi.ossie.yaml": "61d5c518d6a6e32d1cb128333fad9c49390fc2a79a5dba602f166dbf8173b596",
+  "npi_ontology.yaml": "891b4d38f94f87389caa0533a97ae81211ec4dd4c157ed76dcb23d87a7ebd7e2",
+  "npi_model.mapping.yaml": "b7af8fa36aa87aabb0ab9cdf21108a4f82c1ae699d93c13b1e7c9ced4ee722e2",
+  "atlas-v2.json": "c9cd65cfb46c04a92d13d80b2b4f67e7c6e94dbaeb33604ddfb1638237f9ccf9",
+  "experiments.csv": "7e82f2d8804d1c3883cc91b47dce2f07f1d95cce034e981dde4b3be6c9fdcf6f",
+  "reference manifest.json": "699a1a28daea5217d01f45069f7c0d1cb262fefe90cbf184a0b7b5aefe46f162"
+ },
+ "human_approval": "not_recorded",
+ "helios_generation": "not_run",
+ "embeddings": "not_run",
+ "publication": "not_run"
+}

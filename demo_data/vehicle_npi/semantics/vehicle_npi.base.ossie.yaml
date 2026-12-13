@@ -1,0 +1,1115 @@
+# Vehicle NPI semantic model in the Apache Ossie 0.2.0.dev0 subset used by unstructured-data-ai-ready-v2.
+# Authored demonstration model over synthetic data plus one bundled published study. Not Helios
+# AI-generated, not human-certified, not run by an Ossie engine. Concepts: npi_ontology.yaml.
+# Check: python 02_backend/knowledge/check_semantic.py
+version: 0.2.0.dev0
+name: vehicle_npi
+description: 'Semantic model of the synthetic battery-pack new product introduction (NPI) demo: programs, requirements,
+  design specifications, BOM items, suppliers, test plans and bench results, ML design-risk scores and bundled published
+  reference experiments.'
+ai_context:
+  instructions: Code computes engineering facts; AI explains them. Join only on the declared keys within one program_id.
+    A published reference experiment is never an Atlas test result and never changes a verdict. Preserve each source
+    unit; never convert implicitly. A design-risk score is a seeded ML demo signal, not a measured failure probability.
+    Gate decisions belong to the engineer in the application, never to the model. 回答中文問題時，先用 ai_context 中登記的中文說法；「熱餘量」指
+    bench margin，「判定」指 test_result.verdict。
+  synonyms:
+  - NPI
+  - new product introduction
+  - battery pack program
+  - 新產品導入
+  - 新产品导入
+  - 電池包專案
+  examples:
+  - Why does Atlas thermal risk need attention?
+  - Which requirements have a MARGINAL or FAIL test result?
+datasets:
+- name: program
+  source: csv.programs
+  primary_key:
+  - program_id
+  description: A synthetic battery-pack development program. One row per program.
+  ai_context:
+    synonyms:
+    - project
+    - 專案
+    - 项目
+  fields:
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program ID
+    description: Unique key of one program, such as PACK-ATLAS-01.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: name
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: name
+    label: Program name
+    description: Display name of the program.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: vehicle_platform
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: vehicle_platform
+    label: Vehicle platform
+    description: Vehicle platform the pack is designed for.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: stage
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: stage
+    label: Stage
+    description: Current development stage such as GATE_REVIEW.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: gate_status
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: gate_status
+    label: Gate status
+    description: Recorded gate status. Only an engineer changes it.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+- name: requirement
+  source: csv.requirements
+  primary_key:
+  - req_id
+  description: An engineering requirement with a target value and unit. One row per requirement.
+  ai_context:
+    synonyms:
+    - 需求
+    - 要求
+  fields:
+  - name: req_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: req_id
+    label: Requirement ID
+    description: Unique key of one requirement, such as REQ-ATLAS-thermal.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "requirement", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program the requirement belongs to.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: category
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: category
+    label: Category
+    description: Requirement category such as thermal, range or mass.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: text
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: text
+    label: Requirement text
+    description: Requirement statement as written.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: target_value
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: target_value
+    label: Target value
+    description: Target the design must meet, in the requirement unit.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "requirement unit", "review_state": "authored_demo_candidate"}'
+  - name: unit
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: unit
+    label: Unit
+    description: Unit of the target value. Preserve it; never convert implicitly.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: priority
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: priority
+    label: Priority
+    description: Priority such as P1.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: status
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: status
+    label: Status
+    description: Approval status of the requirement.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+- name: design_spec
+  source: csv.design_specs
+  primary_key:
+  - spec_id
+  description: A design specification value linked to one requirement. One row per specification version.
+  ai_context:
+    synonyms:
+    - design
+    - 設計規格
+    - 设计规格
+  fields:
+  - name: spec_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: spec_id
+    label: Specification ID
+    description: Unique key of one design specification.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "design_spec", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program of the specification.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: req_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: req_id
+    label: Requirement
+    description: Requirement the specification answers.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "requirement", "review_state": "authored_demo_candidate"}'
+  - name: parameter
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: parameter
+    label: Parameter
+    description: Design parameter such as max_cell_temp_margin.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: value
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: value
+    label: Design value
+    description: Specified design value in the specification unit.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "specification unit", "review_state": "authored_demo_candidate"}'
+  - name: unit
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: unit
+    label: Unit
+    description: Unit of the design value.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: cell_chemistry
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: cell_chemistry
+    label: Cell chemistry
+    description: Cell chemistry such as NMC811.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: version
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: version
+    label: Version
+    description: Specification version.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+- name: bom_item
+  source: csv.bom_items
+  primary_key:
+  - part_id
+  description: One synthetic program BOM item. It is unrelated to photographed source components.
+  ai_context:
+    synonyms:
+    - part
+    - BOM
+    - 零件
+    - 物料
+  fields:
+  - name: part_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: part_id
+    label: Part ID
+    description: Unique key of one BOM item.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "part", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program the item belongs to.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: spec_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: spec_id
+    label: Specification
+    description: Design specification the item realises.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "design_spec", "review_state": "authored_demo_candidate"}'
+  - name: name
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: name
+    label: Part name
+    description: Display name of the part.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: supplier_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: supplier_id
+    label: Supplier
+    description: Supplier of the part.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "supplier", "review_state": "authored_demo_candidate"}'
+  - name: qty
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: qty
+    label: Quantity
+    description: Quantity per pack.
+    datatype: Integer
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "each", "review_state": "authored_demo_candidate"}'
+  - name: unit_cost
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: unit_cost
+    label: Unit cost
+    description: Cost of one unit.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "currency", "review_state": "authored_demo_candidate"}'
+  - name: mass_kg
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: mass_kg
+    label: Mass
+    description: Mass of one unit in kilograms.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "kg", "review_state": "authored_demo_candidate"}'
+- name: supplier
+  source: csv.suppliers
+  primary_key:
+  - supplier_id
+  description: A part supplier. One row per supplier.
+  ai_context:
+    synonyms:
+    - vendor
+    - 供應商
+    - 供应商
+  fields:
+  - name: supplier_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: supplier_id
+    label: Supplier ID
+    description: Unique key of one supplier.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "supplier", "review_state": "authored_demo_candidate"}'
+  - name: name
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: name
+    label: Supplier name
+    description: Display name of the supplier.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: region
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: region
+    label: Region
+    description: Supplier region.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: quality_rating
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: quality_rating
+    label: Quality rating
+    description: Supplier quality rating on a 1 to 5 scale.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "rating 1-5", "review_state": "authored_demo_candidate"}'
+- name: test_plan
+  source: csv.test_plans
+  primary_key:
+  - test_id
+  description: A planned verification test for one requirement. One row per test.
+  ai_context:
+    synonyms:
+    - DVP&R
+    - 測試計畫
+    - 测试计划
+  fields:
+  - name: test_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: test_id
+    label: Test ID
+    description: Unique key of one planned test.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "test_plan", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program of the test.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: req_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: req_id
+    label: Requirement
+    description: Requirement the test verifies.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "requirement", "review_state": "authored_demo_candidate"}'
+  - name: method
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: method
+    label: Method
+    description: Test method such as thermal_bench_test.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: standard
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: standard
+    label: Standard
+    description: Standard the method follows.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: pass_criteria
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: pass_criteria
+    label: Pass criteria
+    description: Rule the result must satisfy, such as margin >= 0.10.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: target_value
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: target_value
+    label: Target value
+    description: Target value of the test, in the test unit.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "test unit", "review_state": "authored_demo_candidate"}'
+  - name: unit
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: unit
+    label: Unit
+    description: Unit of the target and the measured value.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+- name: test_result
+  source: sqlite.test_results
+  primary_key:
+  - result_id
+  description: A deterministic synthetic bench result for one planned test. Zero or one row per test.
+  ai_context:
+    synonyms:
+    - bench result
+    - 測試結果
+    - 测试结果
+  fields:
+  - name: result_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: result_id
+    label: Result ID
+    description: Unique key of one bench result.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "test_result", "review_state": "authored_demo_candidate"}'
+  - name: test_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: test_id
+    label: Test
+    description: Planned test the result belongs to.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "test_plan", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program of the result.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: measured_value
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: measured_value
+    label: Measured value
+    description: Measured value in the test unit.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "test unit", "review_state": "authored_demo_candidate"}'
+  - name: verdict
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: verdict
+    label: Verdict
+    description: PASS, MARGINAL or FAIL, computed by the test bench rule. The model never changes it.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+    ai_context:
+      synonyms:
+      - 判定
+      - 結論
+  - name: run_at
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: run_at
+    label: Run at
+    description: When the bench run was recorded.
+    datatype: DateTime
+    dimension:
+      is_time: true
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "time", "review_state": "authored_demo_candidate"}'
+- name: design_risk_score
+  source: sqlite.design_risk_scores
+  primary_key:
+  - id
+  description: A seeded ML design-risk score for one requirement or design specification. A demo signal, not a measured
+    failure probability.
+  ai_context:
+    synonyms:
+    - design risk
+    - 設計風險
+  fields:
+  - name: id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: id
+    label: Score ID
+    description: Surrogate key of one score row.
+    datatype: Integer
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "risk_score", "review_state": "authored_demo_candidate"}'
+  - name: program_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: program_id
+    label: Program
+    description: Program of the score.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "foreign_key", "concept": "program", "review_state": "authored_demo_candidate"}'
+  - name: entity_type
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: entity_type
+    label: Scored entity type
+    description: requirement or design_spec.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: entity_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: entity_id
+    label: Scored entity
+    description: req_id or spec_id of the scored entity, depending on entity_type.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "polymorphic_reference", "review_state": "authored_demo_candidate"}'
+  - name: risk_prob
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: risk_prob
+    label: Risk score
+    description: Model score between 0 and 1. A ranking signal, not a probability of failure.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "concept": "risk_score", "unit": "score 0-1", "review_state": "authored_demo_candidate"}'
+    ai_context:
+      synonyms:
+      - risk
+      - 風險分數
+  - name: risk_band
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: risk_band
+    label: Risk band
+    description: LOW, MEDIUM or HIGH.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: model_version
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: model_version
+    label: Model version
+    description: Version of the scoring model.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"polymorphic_reference": {"field": "entity_id", "type_field": "entity_type", "targets": {"requirement":
+      "requirement.req_id", "design_spec": "design_spec.spec_id"}, "note": "Not an Ossie relationship: the target
+      table depends on entity_type."}, "review_state": "authored_demo_candidate"}'
+- name: reference_experiment
+  source: csv.reference_data.experiments
+  primary_key:
+  - source_id
+  - experiment_id
+  description: A published, source-verified experiment row from the bundled study. Real external reference data;
+    never an Atlas test result.
+  ai_context:
+    synonyms:
+    - published experiment
+    - 參考量測
+    - 参考测量
+  fields:
+  - name: source_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: source_id
+    label: Source
+    description: Identifier of the published source.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "concept": "reference_measurement", "review_state": "authored_demo_candidate"}'
+  - name: experiment_id
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: experiment_id
+    label: Experiment
+    description: Experiment number within the source table.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "identifier", "review_state": "authored_demo_candidate"}'
+  - name: method
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: method
+    label: Method
+    description: Experimental method such as Heat ramp.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: chemistry
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: chemistry
+    label: Chemistry
+    description: Cell chemistry of the experiment.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+  - name: peak_cell_temperature_c
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: peak_cell_temperature_c
+    label: Peak cell temperature
+    description: Published absolute peak cell temperature in degrees Celsius.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "degC", "review_state": "authored_demo_candidate"}'
+  - name: total_gas_mol
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: total_gas_mol
+    label: Total gas
+    description: Published total vented gas in moles.
+    datatype: Decimal
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "measure", "unit": "mol", "review_state": "authored_demo_candidate"}'
+  - name: locator
+    expression:
+      dialects:
+      - dialect: ANSI_SQL
+        expression: locator
+    label: Locator
+    description: Table and row of the source the value was transcribed from.
+    datatype: String
+    dimension:
+      is_time: false
+    custom_extensions:
+    - vendor_name: HELIOS
+      data: '{"role": "attribute", "review_state": "authored_demo_candidate"}'
+relationships:
+- name: requirement_to_program
+  from: requirement
+  to: program
+  from_columns:
+  - program_id
+  to_columns:
+  - program_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A requirement belongs to one program.", "is_default": true, "source": "declared_source_key"}'
+- name: design_spec_to_requirement
+  from: design_spec
+  to: requirement
+  from_columns:
+  - req_id
+  to_columns:
+  - req_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A design specification answers one requirement.", "is_default": true, "source": "declared_source_key"}'
+- name: test_plan_to_requirement
+  from: test_plan
+  to: requirement
+  from_columns:
+  - req_id
+  to_columns:
+  - req_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A planned test verifies one requirement.", "is_default": true, "source": "declared_source_key"}'
+- name: test_result_to_test_plan
+  from: test_result
+  to: test_plan
+  from_columns:
+  - test_id
+  to_columns:
+  - test_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A bench result belongs to one planned test.", "is_default": true, "source": "declared_source_key"}'
+- name: bom_item_to_design_spec
+  from: bom_item
+  to: design_spec
+  from_columns:
+  - spec_id
+  to_columns:
+  - spec_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A BOM item realises one design specification.", "is_default": true, "source": "declared_source_key"}'
+- name: bom_item_to_supplier
+  from: bom_item
+  to: supplier
+  from_columns:
+  - supplier_id
+  to_columns:
+  - supplier_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A BOM item is supplied by one supplier.", "is_default": true, "source": "declared_source_key"}'
+- name: bom_item_to_program
+  from: bom_item
+  to: program
+  from_columns:
+  - program_id
+  to_columns:
+  - program_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A BOM item belongs to one program.", "is_default": false, "source": "declared_source_key"}'
+- name: design_risk_score_to_program
+  from: design_risk_score
+  to: program
+  from_columns:
+  - program_id
+  to_columns:
+  - program_id
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"description": "A risk score belongs to one program.", "is_default": true, "source": "declared_source_key"}'
+metrics:
+- name: requirement_count
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT requirement.req_id)
+  description: Number of requirements of the selected program.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "requirement", "grain": "program", "concept": "requirement", "review_state": "authored_demo_candidate"}'
+- name: test_measured_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(test_result.measured_value)
+  description: Measured value of the selected test result. Sum over exactly one result row.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "test_result", "grain": "one test result", "unit": "test unit", "required_filters": {"test_result.test_id":
+      "selected test"}, "concept": "test_result", "review_state": "authored_demo_candidate"}'
+- name: test_target_value
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: SUM(test_plan.target_value)
+  description: Target value of the selected planned test. Sum over exactly one plan row.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "test_plan", "grain": "one test plan", "unit": "test unit", "required_filters": {"test_plan.test_id":
+      "selected test"}, "concept": "test_plan", "review_state": "authored_demo_candidate"}'
+- name: bench_measured_to_target
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: test_measured_value / test_target_value
+  description: Measured value divided by target value for one test. The synthetic bench margin is this ratio minus
+    1. Compare only within the same test and unit.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"grain": "one test result", "unit": "ratio", "concept": "test_result", "review_state": "authored_demo_candidate"}'
+  ai_context:
+    synonyms:
+    - bench margin
+    - thermal margin
+    - 熱餘量
+    - 热余量
+- name: marginal_or_failed_tests
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: COUNT(DISTINCT CASE WHEN test_result.verdict IN ('MARGINAL', 'FAIL') THEN test_result.result_id
+        END)
+  description: Number of bench results whose verdict is MARGINAL or FAIL.
+  datatype: Integer
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "test_result", "grain": "program", "concept": "test_result", "review_state": "authored_demo_candidate"}'
+  ai_context:
+    synonyms:
+    - flagged tests
+    - 臨界或不通過
+- name: max_design_risk
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: MAX(design_risk_score.risk_prob)
+  description: Highest seeded design-risk score of the selected program. A demo ranking signal, not a failure probability.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "design_risk_score", "grain": "program", "unit": "score 0-1", "concept": "risk_score", "review_state":
+      "authored_demo_candidate"}'
+  ai_context:
+    synonyms:
+    - risk score
+    - 風險分數
+- name: published_peak_temperature
+  expression:
+    dialects:
+    - dialect: ANSI_SQL
+      expression: MAX(reference_experiment.peak_cell_temperature_c)
+  description: Published absolute peak cell temperature of the selected experiment. Not a thermal safety margin
+    or pack acceptance threshold.
+  datatype: Decimal
+  custom_extensions:
+  - vendor_name: HELIOS
+    data: '{"dataset": "reference_experiment", "grain": "one external experiment", "unit": "degC", "required_filters":
+      {"reference_experiment.source_id": "selected source", "reference_experiment.experiment_id": "selected experiment"},
+      "concept": "reference_measurement", "review_state": "authored_demo_candidate"}'
+custom_extensions:
+- vendor_name: HELIOS
+  data: '{"competency_questions": [{"question": "Why does Atlas thermal risk need attention?", "definitions": ["max_design_risk",
+    "bench_measured_to_target", "test_result.verdict", "requirement.target_value"], "joins": ["design_spec_to_requirement",
+    "test_plan_to_requirement", "test_result_to_test_plan"]}, {"question": "Which requirements have a MARGINAL or
+    FAIL test result?", "definitions": ["marginal_or_failed_tests", "requirement.req_id"], "joins": ["test_plan_to_requirement",
+    "test_result_to_test_plan"]}, {"question": "What do published tests show about thermal response and venting?",
+    "definitions": ["published_peak_temperature", "reference_experiment.total_gas_mol"], "joins": []}]}'

@@ -4,6 +4,9 @@ Licensed under the Apache License, Version 2.0 (LICENSE), except the third-party
 Third-party material shipped in this repository
 - Microsoft AdventureWorks sample data (demo_data/manufacturing): MIT licence, Copyright (c) Microsoft Corporation.
   Licence text: demo_data/manufacturing/LICENSE-MICROSOFT.txt. Source pin: demo_data/manufacturing/SOURCES.md.
+- Published study rows (demo_data/vehicle_npi/data/csv/reference_experiment.csv): Golubkov et al. (2018), Thermal
+  runaway of large automotive Li-ion batteries, RSC Advances, DOI 10.1039/C8RA06458J. CC BY 3.0
+  (https://creativecommons.org/licenses/by/3.0/). A table extraction; the rest of demo_data/vehicle_npi is synthetic.
 - UI bundle docs/design/v2-workspace/pipeline.js and pipeline.css: bundled npm packages and their licences
   are listed in docs/design/v2-workspace/pipeline.NOTICE.txt.
 - Apache Ossie converter files (semantic_pipeline_v2/vendor/ossie_nvidia_auto_ontology): Apache License 2.0,

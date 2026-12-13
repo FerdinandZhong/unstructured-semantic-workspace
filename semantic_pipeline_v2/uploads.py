@@ -143,6 +143,8 @@ def _purge(server, row):
         DELETE FROM v2_catalog_correction WHERE dataset = {d} AND kind = 'evidence_link' AND key::jsonb->>0 = ANY({named});
         DELETE FROM v2_catalog_concept WHERE dataset = {d} AND catalog_version IN (
             SELECT catalog_version FROM v2_catalog_concept WHERE dataset = {d} AND record->'evidence'->'chunks' ?| {named});
+        DO $st$ BEGIN IF to_regclass('v2_stated_terms') IS NOT NULL THEN
+            DELETE FROM v2_stated_terms WHERE dataset = {d} AND source_id = {s}; END IF; END $st$;
         DELETE FROM v2_uploaded_source WHERE source_id = {s};
         COMMIT;""")
     server.catalog_previews.pop(dataset, None)

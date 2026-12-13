@@ -17,7 +17,7 @@ ANSWERS = {
 def check_workspace(page):
     for dataset, qualifier in ANSWERS.items():
         page.goto(ENTRY)
-        expect(page.locator(".workspace-card")).to_have_count(2)
+        expect(page.locator(".workspace-card")).to_have_count(3)
         page.locator(f'[data-dataset="{dataset}"] .open-workspace').click()
         expect(page).to_have_url(f"{ENTRY}#{dataset}/ingest")
         expect(page.locator("main h1")).to_have_text("Sources")
@@ -42,6 +42,19 @@ def check_workspace(page):
         expect(page.locator("main h1")).to_have_text("Knowledge")
 
 
+def check_vehicle_npi(page):
+    """Vehicle NPI is model and tables only: the route opens, and the shared pages render without an error."""
+    page.goto(ENTRY)
+    expect(page.locator(".workspace-card")).to_have_count(3)
+    page.locator('[data-dataset="vehicle-npi"] .open-workspace').click()
+    expect(page).to_have_url(f"{ENTRY}#vehicle-npi/ingest")
+    expect(page.locator("main h1")).to_have_text("Sources")
+    for title in STAGES[1:-1]:
+        page.locator('nav[aria-label="Workflow"] a').filter(has_text=title).click()
+        expect(page.locator("main h1")).to_have_text(title)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
 if __name__ == "__main__":
     with sync_playwright() as playwright:
         with playwright.chromium.launch() as browser:
@@ -49,7 +62,8 @@ if __name__ == "__main__":
                 page = browser.new_page(viewport={"width": width, "height": 900})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
+                check_vehicle_npi(page)
                 check_workspace(page)
                 assert not errors, errors
                 page.close()
-                print(f"Both datasets passed at {width}px.")
+                print(f"All three datasets passed at {width}px.")

@@ -1,0 +1,789 @@
+{
+ "note": "Answer key: values stated in ATLAS-ZH-04 to 07 and their Vehicle NPI table counterparts (tables named by CSV file stem). table=null means no table counterpart. All data synthetic.",
+ "links": [
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "合同首部",
+   "label_zh": "合同编号",
+   "value_as_written": "ATLAS-PC-2026-004",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "合同首部",
+   "label_zh": "签订日期",
+   "value_as_written": "2026-04-10",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "合同首部",
+   "label_zh": "卖方供应商代码",
+   "value_as_written": "SUP-01",
+   "table": "suppliers",
+   "column": "supplier_id",
+   "key": {
+    "supplier_id": "SUP-01"
+   },
+   "aggregate": null,
+   "table_value": "SUP-01",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "合同首部",
+   "label_zh": "卖方",
+   "value_as_written": "Northstar Cells",
+   "table": "suppliers",
+   "column": "name",
+   "key": {
+    "supplier_id": "SUP-01"
+   },
+   "aggregate": null,
+   "table_value": "Northstar Cells",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "零件号",
+   "value_as_written": "BOM-ATLAS-00-02",
+   "table": "bom_items",
+   "column": "part_id",
+   "key": {
+    "part_id": "BOM-ATLAS-00-02"
+   },
+   "aggregate": null,
+   "table_value": "BOM-ATLAS-00-02",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "名称",
+   "value_as_written": "driving_range component 2",
+   "table": "bom_items",
+   "column": "name",
+   "key": {
+    "part_id": "BOM-ATLAS-00-02"
+   },
+   "aggregate": null,
+   "table_value": "driving_range component 2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "适用项目",
+   "value_as_written": "PACK-ATLAS-01",
+   "table": "programs",
+   "column": "program_id",
+   "key": {
+    "program_id": "PACK-ATLAS-01@atlas-v2"
+   },
+   "aggregate": null,
+   "table_value": "PACK-ATLAS-01@atlas-v2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条",
+   "label_zh": "规格编号",
+   "value_as_written": "DS-ATLAS-range",
+   "table": "design_specs",
+   "column": "spec_id",
+   "key": {
+    "spec_id": "DS-ATLAS-range"
+   },
+   "aggregate": null,
+   "table_value": "DS-ATLAS-range",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "数量（每套）",
+   "value_as_written": "2",
+   "table": "bom_items",
+   "column": "qty",
+   "key": {
+    "part_id": "BOM-ATLAS-00-02"
+   },
+   "aggregate": null,
+   "table_value": "2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "单价（美元）",
+   "value_as_written": "43.00",
+   "table": "bom_items",
+   "column": "unit_cost",
+   "key": {
+    "part_id": "BOM-ATLAS-00-02"
+   },
+   "aggregate": null,
+   "table_value": "43.0",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "交货期",
+   "value_as_written": "收到订单后 45 日内",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第二条",
+   "label_zh": "质保期",
+   "value_as_written": "自验收合格之日起 18 个月",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第二条",
+   "label_zh": "延迟交货违约金",
+   "value_as_written": "按该批零件货款的 0.3% 支付违约金，累计不超过 10%",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第二条",
+   "label_zh": "价格有效期",
+   "value_as_written": "90 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-04",
+   "clause": "第二条",
+   "label_zh": "生效日期",
+   "value_as_written": "2026 年 5 月 1 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "合同首部",
+   "label_zh": "合同编号",
+   "value_as_written": "ATLAS-FA-2026-005",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "合同首部",
+   "label_zh": "签订日期",
+   "value_as_written": "2026-05-18",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "合同首部",
+   "label_zh": "卖方供应商代码",
+   "value_as_written": "SUP-02",
+   "table": "suppliers",
+   "column": "supplier_id",
+   "key": {
+    "supplier_id": "SUP-02"
+   },
+   "aggregate": null,
+   "table_value": "SUP-02",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "合同首部",
+   "label_zh": "卖方",
+   "value_as_written": "Ridgeline Materials",
+   "table": "suppliers",
+   "column": "name",
+   "key": {
+    "supplier_id": "SUP-02"
+   },
+   "aggregate": null,
+   "table_value": "Ridgeline Materials",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "零件号",
+   "value_as_written": "BOM-ATLAS-01-01",
+   "table": "bom_items",
+   "column": "part_id",
+   "key": {
+    "part_id": "BOM-ATLAS-01-01"
+   },
+   "aggregate": null,
+   "table_value": "BOM-ATLAS-01-01",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "名称",
+   "value_as_written": "pack_energy_density component 1",
+   "table": "bom_items",
+   "column": "name",
+   "key": {
+    "part_id": "BOM-ATLAS-01-01"
+   },
+   "aggregate": null,
+   "table_value": "pack_energy_density component 1",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "适用项目",
+   "value_as_written": "PACK-ATLAS-01",
+   "table": "programs",
+   "column": "program_id",
+   "key": {
+    "program_id": "PACK-ATLAS-01@atlas-v2"
+   },
+   "aggregate": null,
+   "table_value": "PACK-ATLAS-01@atlas-v2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条",
+   "label_zh": "规格编号",
+   "value_as_written": "DS-ATLAS-energy_density",
+   "table": "design_specs",
+   "column": "spec_id",
+   "key": {
+    "spec_id": "DS-ATLAS-energy_density"
+   },
+   "aggregate": null,
+   "table_value": "DS-ATLAS-energy_density",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "数量（每套）",
+   "value_as_written": "1",
+   "table": "bom_items",
+   "column": "qty",
+   "key": {
+    "part_id": "BOM-ATLAS-01-01"
+   },
+   "aggregate": null,
+   "table_value": "1",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "单价（美元）",
+   "value_as_written": "37.40",
+   "table": "bom_items",
+   "column": "unit_cost",
+   "key": {
+    "part_id": "BOM-ATLAS-01-01"
+   },
+   "aggregate": null,
+   "table_value": "37.4",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "交货期",
+   "value_as_written": "每批订单确认后 30 日内",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第二条",
+   "label_zh": "质保期",
+   "value_as_written": "36 个月",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第二条",
+   "label_zh": "延迟交货违约金",
+   "value_as_written": "0.2% 支付延迟交货违约金，最高不超过 8%",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第二条",
+   "label_zh": "价格有效期",
+   "value_as_written": "120 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-05",
+   "clause": "第二条",
+   "label_zh": "生效日期",
+   "value_as_written": "2026 年 6 月 15 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "合同首部",
+   "label_zh": "合同编号",
+   "value_as_written": "ATLAS-PC-2026-006",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "合同首部",
+   "label_zh": "签订日期",
+   "value_as_written": "2026-07-06",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "合同首部",
+   "label_zh": "卖方供应商代码",
+   "value_as_written": "SUP-03",
+   "table": "suppliers",
+   "column": "supplier_id",
+   "key": {
+    "supplier_id": "SUP-03"
+   },
+   "aggregate": null,
+   "table_value": "SUP-03",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "合同首部",
+   "label_zh": "卖方",
+   "value_as_written": "Voltaic Components",
+   "table": "suppliers",
+   "column": "name",
+   "key": {
+    "supplier_id": "SUP-03"
+   },
+   "aggregate": null,
+   "table_value": "Voltaic Components",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "零件号",
+   "value_as_written": "BOM-ATLAS-02-02",
+   "table": "bom_items",
+   "column": "part_id",
+   "key": {
+    "part_id": "BOM-ATLAS-02-02"
+   },
+   "aggregate": null,
+   "table_value": "BOM-ATLAS-02-02",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "名称",
+   "value_as_written": "thermal_headroom component 2",
+   "table": "bom_items",
+   "column": "name",
+   "key": {
+    "part_id": "BOM-ATLAS-02-02"
+   },
+   "aggregate": null,
+   "table_value": "thermal_headroom component 2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "适用项目",
+   "value_as_written": "PACK-ATLAS-01",
+   "table": "programs",
+   "column": "program_id",
+   "key": {
+    "program_id": "PACK-ATLAS-01@atlas-v2"
+   },
+   "aggregate": null,
+   "table_value": "PACK-ATLAS-01@atlas-v2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条",
+   "label_zh": "规格编号",
+   "value_as_written": "DS-ATLAS-thermal",
+   "table": "design_specs",
+   "column": "spec_id",
+   "key": {
+    "spec_id": "DS-ATLAS-thermal"
+   },
+   "aggregate": null,
+   "table_value": "DS-ATLAS-thermal",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "数量（每套）",
+   "value_as_written": "2",
+   "table": "bom_items",
+   "column": "qty",
+   "key": {
+    "part_id": "BOM-ATLAS-02-02"
+   },
+   "aggregate": null,
+   "table_value": "2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "单价（美元）",
+   "value_as_written": "47.80",
+   "table": "bom_items",
+   "column": "unit_cost",
+   "key": {
+    "part_id": "BOM-ATLAS-02-02"
+   },
+   "aggregate": null,
+   "table_value": "47.8",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "交货期",
+   "value_as_written": "收到订单后 21 日内",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第二条",
+   "label_zh": "质保期",
+   "value_as_written": "12 个月",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第二条",
+   "label_zh": "延迟交货违约金",
+   "value_as_written": "0.5% 的违约金，违约金总额以 15% 为上限",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第二条",
+   "label_zh": "价格有效期",
+   "value_as_written": "60 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-06",
+   "clause": "第二条",
+   "label_zh": "生效日期",
+   "value_as_written": "2026 年 8 月 1 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "合同首部",
+   "label_zh": "合同编号",
+   "value_as_written": "ATLAS-FA-2026-007",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "合同首部",
+   "label_zh": "签订日期",
+   "value_as_written": "2026-09-14",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "合同首部",
+   "label_zh": "卖方供应商代码",
+   "value_as_written": "SUP-04",
+   "table": "suppliers",
+   "column": "supplier_id",
+   "key": {
+    "supplier_id": "SUP-04"
+   },
+   "aggregate": null,
+   "table_value": "SUP-04",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "合同首部",
+   "label_zh": "卖方",
+   "value_as_written": "Cascade Electronics",
+   "table": "suppliers",
+   "column": "name",
+   "key": {
+    "supplier_id": "SUP-04"
+   },
+   "aggregate": null,
+   "table_value": "Cascade Electronics",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "零件号",
+   "value_as_written": "BOM-ATLAS-03-01",
+   "table": "bom_items",
+   "column": "part_id",
+   "key": {
+    "part_id": "BOM-ATLAS-03-01"
+   },
+   "aggregate": null,
+   "table_value": "BOM-ATLAS-03-01",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "名称",
+   "value_as_written": "safety_index component 1",
+   "table": "bom_items",
+   "column": "name",
+   "key": {
+    "part_id": "BOM-ATLAS-03-01"
+   },
+   "aggregate": null,
+   "table_value": "safety_index component 1",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "适用项目",
+   "value_as_written": "PACK-ATLAS-01",
+   "table": "programs",
+   "column": "program_id",
+   "key": {
+    "program_id": "PACK-ATLAS-01@atlas-v2"
+   },
+   "aggregate": null,
+   "table_value": "PACK-ATLAS-01@atlas-v2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条",
+   "label_zh": "规格编号",
+   "value_as_written": "DS-ATLAS-safety",
+   "table": "design_specs",
+   "column": "spec_id",
+   "key": {
+    "spec_id": "DS-ATLAS-safety"
+   },
+   "aggregate": null,
+   "table_value": "DS-ATLAS-safety",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "数量（每套）",
+   "value_as_written": "1",
+   "table": "bom_items",
+   "column": "qty",
+   "key": {
+    "part_id": "BOM-ATLAS-03-01"
+   },
+   "aggregate": null,
+   "table_value": "1",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "单价（美元）",
+   "value_as_written": "42.20",
+   "table": "bom_items",
+   "column": "unit_cost",
+   "key": {
+    "part_id": "BOM-ATLAS-03-01"
+   },
+   "aggregate": null,
+   "table_value": "42.2",
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第一条 货物清单 第1项",
+   "label_zh": "交货期",
+   "value_as_written": "接到采购订单后 28 日内",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第二条",
+   "label_zh": "质保期",
+   "value_as_written": "30 个月",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第二条",
+   "label_zh": "延迟交货违约金",
+   "value_as_written": "0.1% 的违约金，累计上限为 5%",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第二条",
+   "label_zh": "报价有效期",
+   "value_as_written": "180 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  },
+  {
+   "document": "ATLAS-ZH-07",
+   "clause": "第二条",
+   "label_zh": "生效日期",
+   "value_as_written": "2026 年 10 月 12 日",
+   "table": null,
+   "column": null,
+   "key": null,
+   "aggregate": null,
+   "table_value": null,
+   "differs": false
+  }
+ ]
+}

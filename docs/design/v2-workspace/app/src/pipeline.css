@@ -413,6 +413,7 @@ code { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: 12px; 
 .pf-ist-ribbon i.done { background: #7cc5ad; } .pf-ist-ribbon i.failed { background: #d0545b; } .pf-ist-ribbon i.running { background: var(--accent); }
 .pf-ist-summary { color: #4a5568; font-variant-numeric: tabular-nums; }
 .pf-isteps-head .pf-linkish { font-size: 12.5px; font-weight: 500; }
+.pf-isteps-route { margin: 0; padding: 2px 0 2px 10px; border-left: 2px solid var(--accent); font-size: 12.5px; line-height: 1.45; color: var(--ink); overflow-wrap: anywhere; }
 .pf-isteps.open { padding-bottom: 4px; border-bottom: 1px dashed var(--line); }
 .pf-isteps-live { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .pf-isteps-live li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }

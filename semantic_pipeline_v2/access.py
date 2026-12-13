@@ -14,11 +14,12 @@ from .workspace import scoped
 COOKIE = "v2_demo_session"
 SESSION_SECONDS = 8 * 3600
 ACCOUNTS = (
-    ("admin", "Admin", "admin", ("financial-services", "manufacturing")),
+    ("admin", "Admin", "admin", ("financial-services", "manufacturing", "vehicle-npi")),
     ("finance_reader", "Financial Services reader", "reader", ("financial-services",)),
     ("finance_restricted", "Financial Services restricted reader", "restricted", ("financial-services",)),
     ("manufacturing_reader", "Manufacturing reader", "reader", ("manufacturing",)),
     ("manufacturing_restricted", "Manufacturing restricted reader", "restricted", ("manufacturing",)),
+    ("vehicle_npi_reader", "Vehicle NPI reader", "reader", ("vehicle-npi",)),
 )
 RESTRICTIONS = {
     "finance_restricted": ("financial-services", ("jade-adverse-media", "cleaned_audio", "jade_call", "cleaned_pdf_3", "cleaned_pdf_4", "cleaned_pdf_5")),
@@ -42,6 +43,7 @@ def initialize_access(database):
             user_id text REFERENCES v2_demo_users(id), source_id text,
             PRIMARY KEY (user_id, source_id)
         );
+        CREATE TABLE IF NOT EXISTS v2_demo_migrations (name text PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS v2_demo_sessions (
             token_hash text PRIMARY KEY, user_id text NOT NULL REFERENCES v2_demo_users(id),
             expires_at timestamptz NOT NULL
@@ -76,6 +78,15 @@ def initialize_access(database):
             SELECT :'user_id', source_id FROM jsonb_array_elements_text(:'denied'::jsonb) AS source_id
             ON CONFLICT DO NOTHING;
         """, user_id=user_id, denied=json.dumps(denied))
+    # One-time grant for a database made before the dataset existed. The record is written on every start, so a
+    # grant that an operator deletes later stays deleted.
+    database.sql("""
+        WITH applied AS (
+            INSERT INTO v2_demo_migrations VALUES ('grant-admin-vehicle-npi') ON CONFLICT DO NOTHING RETURNING name
+        )
+        INSERT INTO v2_demo_grants SELECT 'admin', 'vehicle-npi' FROM applied
+        WHERE EXISTS (SELECT 1 FROM v2_demo_users WHERE id = 'admin') ON CONFLICT DO NOTHING;
+    """)
 
 
 _USERS = """

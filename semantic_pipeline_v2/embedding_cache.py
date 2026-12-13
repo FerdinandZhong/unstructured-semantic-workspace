@@ -26,6 +26,7 @@ from .core import EmbeddingSpace
 
 DEFAULT_SPACE = EmbeddingSpace(EMBED_MODEL, "provider-alias", EMBED_DIMENSION, "chunk-retrieval")
 DEFAULT_DIR = Path(__file__).resolve().parents[1] / "tests_v2" / "fixtures" / "embeddings"
+DEFINITION_DATASETS = ("financial-services", "manufacturing", "vehicle-npi")   # live models; vehicle-npi definitions are not recorded yet (recording is a live call)
 
 
 class EmbeddingMiss(KeyError):
@@ -114,7 +115,7 @@ def main(argv=None):
     embedder = CachedEmbedder(cache, MistralEmbedder(key))
     try:
         if args.definitions:
-            for name in ("financial-services", "manufacturing"):
+            for name in DEFINITION_DATASETS:
                 cards = load_cards(load_workspace(name))
                 for variant in ("definition_only", "context"):
                     embedder.embed([c[variant] for c in cards.values()])

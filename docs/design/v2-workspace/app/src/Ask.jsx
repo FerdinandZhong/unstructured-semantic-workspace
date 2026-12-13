@@ -409,7 +409,7 @@ function AnswerCard({ctx, model, text, answer, trace, onAsk, icebergReady, onOpe
     <Understood english={answer.questionStandalone || answer.questionEnglish} />
     {trimmed && <Trimmed />}
     <div className="pf-reply">
-      <InlineSteps model={model} steps={trace} onOpenPanel={() => onOpenSteps(text, trace)} />
+      <InlineSteps model={model} steps={trace} usage={answer.agent?.usage} onOpenPanel={() => onOpenSteps(text, trace)} />
       <header><Tag tone={tone}>{label}</Tag>
         <Seg value={tab} onChange={setTab} options={[['answer', t('Answer')], ['table', t('Table & chart')], ['path', t('Path')]]} label={t('Answer view')} /></header>
       <GuardChips guard={guard} traceId={traceId} uiUrl={uiUrl} />

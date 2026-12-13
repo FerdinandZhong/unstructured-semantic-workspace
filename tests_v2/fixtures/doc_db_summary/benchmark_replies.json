@@ -1,0 +1,1075 @@
+{
+ "note": "synthetic; scripted replies of a correct planner and summariser, built from the three answer files (benchmark.json) only; development questions, not a held-out score",
+ "documents": {
+  "MFG-ZH-03": {
+   "dataset": "manufacturing",
+   "source": "manufacturing:source:MFG-007",
+   "stands_in_for": "processing contract with a customer (customer 29781)",
+   "subject": [
+    "Sales_Customer.CustomerID=29781"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "第四条",
+      "不超过3日"
+     ],
+     "about": "Production_Product.DaysToManufacture",
+     "bound": "at_most",
+     "aggregate": "none",
+     "value": "3",
+     "unit": "days",
+     "period": "",
+     "entity": "Road-650 Red, 44",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "MFG-ZH-04": {
+   "dataset": "manufacturing",
+   "source": "manufacturing:source:MFG-001",
+   "stands_in_for": "framework purchase agreement (customer 29683)",
+   "subject": [
+    "Sales_Customer.CustomerID=29683"
+   ],
+   "shape": "lines",
+   "terms": [
+    {
+     "loc": [
+      "协议单价（美元，不含税）: 2294.99"
+     ],
+     "about": "Sales_SalesOrderDetail.UnitPrice",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "2294.99",
+     "unit": "USD",
+     "period": "",
+     "entity": "Mountain-200 Black, 38",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "2024年度最低采购量: 8"
+     ],
+     "about": "Sales_SalesOrderDetail.OrderQty",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "8",
+     "unit": "units",
+     "period": "2024年度",
+     "entity": "Mountain-200 Black, 38",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "协议单价（美元，不含税）: 69.99"
+     ],
+     "about": "Sales_SalesOrderDetail.UnitPrice",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "69.99",
+     "unit": "USD",
+     "period": "",
+     "entity": "Women's Mountain Shorts, S",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "2024年度最低采购量: 10"
+     ],
+     "about": "Sales_SalesOrderDetail.OrderQty",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "10",
+     "unit": "units",
+     "period": "2024年度",
+     "entity": "Women's Mountain Shorts, S",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "MFG-ZH-05": {
+   "dataset": "manufacturing",
+   "source": "manufacturing:source:MFG-003",
+   "stands_in_for": "supplementary agreement to a sales contract (customer 29863, order 57159)",
+   "subject": [
+    "Sales_Customer.CustomerID=29863",
+    "Sales_SalesOrderHeader.SalesOrderID=57159"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "交货期限变更"
+     ],
+     "about": "Sales_SalesOrderHeader.DueDate",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "2024年10月25日",
+     "unit": "date",
+     "period": "2024年10月",
+     "entity": "HL Touring Frame - Yellow, 50",
+     "replaces": "2024年10月11日",
+     "condition": ""
+    },
+    {
+     "loc": [
+      "交货期限变更"
+     ],
+     "about": "Sales_SalesOrderHeader.DueDate",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "2024年10月11日",
+     "unit": "date",
+     "period": "2024年10月",
+     "entity": "HL Touring Frame - Yellow, 50",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "数量变更"
+     ],
+     "about": "Sales_SalesOrderDetail.OrderQty",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "3",
+     "unit": "units",
+     "period": "",
+     "entity": "Touring-1000 Blue, 46",
+     "replaces": "2",
+     "condition": ""
+    },
+    {
+     "loc": [
+      "数量变更"
+     ],
+     "about": "Sales_SalesOrderDetail.OrderQty",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "2",
+     "unit": "units",
+     "period": "",
+     "entity": "Touring-1000 Blue, 46",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "数量变更"
+     ],
+     "about": "Sales_SalesOrderDetail.LineTotal",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "4291.326",
+     "unit": "USD",
+     "period": "",
+     "entity": "Touring-1000 Blue, 46",
+     "replaces": "2860.884",
+     "condition": ""
+    },
+    {
+     "loc": [
+      "数量变更"
+     ],
+     "about": "Sales_SalesOrderDetail.LineTotal",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "2860.884",
+     "unit": "USD",
+     "period": "",
+     "entity": "Touring-1000 Blue, 46",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "合同总额变更"
+     ],
+     "about": "Sales_SalesOrderHeader.SubTotal",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "7303.056",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": "5872.614",
+     "condition": ""
+    },
+    {
+     "loc": [
+      "合同总额变更"
+     ],
+     "about": "Sales_SalesOrderHeader.SubTotal",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "5872.614",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "MFG-ZH-06": {
+   "dataset": "manufacturing",
+   "source": "manufacturing:source:MFG-004",
+   "stands_in_for": "quality and acceptance agreement (vendor 1538)",
+   "subject": [
+    "Purchasing_Vendor.BusinessEntityID=1538"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "不合格率",
+      "2.00%"
+     ],
+     "about": "Purchasing_PurchaseOrderDetail.RejectedQty",
+     "bound": "at_most",
+     "aggregate": "ratio",
+     "value": "2.00",
+     "unit": "%",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "MFG-ZHTW-01": {
+   "dataset": "manufacturing",
+   "source": "manufacturing:source:MFG-103",
+   "stands_in_for": "purchase contract for purchase order 4004",
+   "subject": [
+    "Purchasing_PurchaseOrderHeader.PurchaseOrderID=4004"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "第二條",
+      "46383.00"
+     ],
+     "about": "Purchasing_PurchaseOrderHeader.SubTotal",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "46383.00",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "第二條",
+      "3710.64"
+     ],
+     "about": "Purchasing_PurchaseOrderHeader.TaxAmt",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "3710.64",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "第二條",
+      "927.66"
+     ],
+     "about": "Purchasing_PurchaseOrderHeader.Freight",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "927.66",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    },
+    {
+     "loc": [
+      "第二條",
+      "51021.30"
+     ],
+     "about": "Purchasing_PurchaseOrderHeader.TotalDue",
+     "bound": "equals",
+     "aggregate": "none",
+     "value": "51021.30",
+     "unit": "USD",
+     "period": "",
+     "entity": "",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "FIN-002": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-002",
+   "stands_in_for": "finance document FIN-002",
+   "subject": [
+    "Customers.CustomerID=CUST00004"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "MY-CA-00004-2",
+      "45,000"
+     ],
+     "about": "CASA_Txn.Amount",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "45,000",
+     "unit": "USD",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-CA-00004-2",
+     "replaces": "40,000",
+     "condition": "credit turnover"
+    },
+    {
+     "loc": [
+      "MY-CA-00004-2",
+      "45,000"
+     ],
+     "about": "CASA_Txn.Amount",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "40,000",
+     "unit": "USD",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-CA-00004-2",
+     "replaces": null,
+     "condition": "credit turnover"
+    },
+    {
+     "loc": [
+      "MY-CA-00004-2",
+      "45,000"
+     ],
+     "about": "CASA_Txn.Amount",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "40,000",
+     "unit": "USD",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-CA-00004-2",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "FIN-003": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-003",
+   "stands_in_for": "finance document FIN-003",
+   "subject": [
+    "Customers.CustomerID=CUST00028"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "MY-CA-00028-0",
+      "no more than 5"
+     ],
+     "about": "CASA_Txn.TransactionID",
+     "bound": "at_most",
+     "aggregate": "count",
+     "value": "5",
+     "unit": "transactions",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-CA-00028-0",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "FIN-004": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-004",
+   "stands_in_for": "finance document FIN-004",
+   "subject": [
+    "Customers.CustomerID=CUST00028"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "MY-Tr-00028-3",
+      "more than 2"
+     ],
+     "about": "Treasury_FX_Txn.TransactionID",
+     "bound": "at_most",
+     "aggregate": "count",
+     "value": "2",
+     "unit": "transactions above USD 40,000",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-Tr-00028-3",
+     "replaces": null,
+     "condition": "above USD 40,000"
+    }
+   ]
+  },
+  "FIN-005": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-005",
+   "stands_in_for": "finance document FIN-005",
+   "subject": [
+    "Customers.CustomerID=CUST00032"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "HK-CA-00032-1",
+      "at least 8"
+     ],
+     "about": "CASA_Txn.TransactionID",
+     "bound": "at_least",
+     "aggregate": "count",
+     "value": "8",
+     "unit": "credit transactions",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "HK-CA-00032-1",
+     "replaces": null,
+     "condition": "credit"
+    },
+    {
+     "loc": [
+      "HK-CA-00032-1",
+      "at least HKD 60,000"
+     ],
+     "about": "CASA_Txn.Amount",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "60,000",
+     "unit": "HKD",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "HK-CA-00032-1",
+     "replaces": null,
+     "condition": "credits"
+    }
+   ],
+   "value_links": [
+    {
+     "loc": [
+      "1.1"
+     ],
+     "definition": "Customers.CustomerType",
+     "value": "Corporate",
+     "keys": [
+      "Customers.CustomerID=CUST00032"
+     ]
+    },
+    {
+     "loc": [
+      "1.1"
+     ],
+     "definition": "Customers.CustomerSegment",
+     "value": "CMB",
+     "keys": [
+      "Customers.CustomerID=CUST00032"
+     ]
+    },
+    {
+     "loc": [
+      "1.2"
+     ],
+     "definition": "Customers.IndustryCode",
+     "value": "4641-Trading",
+     "keys": [
+      "Customers.CustomerID=CUST00032"
+     ]
+    },
+    {
+     "loc": [
+      "1.2"
+     ],
+     "definition": "Customers.CountryOfOperation",
+     "value": "SG",
+     "keys": [
+      "Customers.CustomerID=CUST00032"
+     ]
+    },
+    {
+     "loc": [
+      "1.3"
+     ],
+     "definition": "Customers.RiskRating",
+     "value": "Medium",
+     "keys": [
+      "Customers.CustomerID=CUST00032"
+     ]
+    },
+    {
+     "loc": [
+      "1.4"
+     ],
+     "definition": "Customer_RM_Relationship.RelationshipType",
+     "value": "Primary RM",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "RelationshipManagers.RMID=RM003"
+     ]
+    },
+    {
+     "loc": [
+      "2.1"
+     ],
+     "definition": "Accounts.ProductType",
+     "value": "CASA",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "Accounts.AccountNumber=HK-CA-00032-1"
+     ]
+    },
+    {
+     "loc": [
+      "2.1"
+     ],
+     "definition": "Accounts.ProductSubType",
+     "value": "Current",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "Accounts.AccountNumber=HK-CA-00032-1"
+     ]
+    },
+    {
+     "loc": [
+      "2.1"
+     ],
+     "definition": "Accounts.Currency",
+     "value": "HKD",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "Accounts.AccountNumber=HK-CA-00032-1"
+     ]
+    },
+    {
+     "loc": [
+      "2.1"
+     ],
+     "definition": "Accounts.Status",
+     "value": "Active",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "Accounts.AccountNumber=HK-CA-00032-1"
+     ]
+    },
+    {
+     "loc": [
+      "3.3"
+     ],
+     "definition": "Accounts.Status",
+     "value": "Active",
+     "keys": [
+      "Customers.CustomerID=CUST00032",
+      "Accounts.AccountNumber=HK-CA-00032-0"
+     ]
+    },
+    {
+     "loc": [
+      "1.3"
+     ],
+     "definition": "Customers.RiskRating",
+     "value": "Critical",
+     "keys": [
+      "Customers.CustomerID=CUST00004"
+     ],
+     "control": "states a value that differs from the record (customer CUST00004 is not rated Critical): the route must say `differs`"
+    }
+   ]
+  },
+  "FIN-006": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-006",
+   "stands_in_for": "finance document FIN-006",
+   "subject": [
+    "Customers.CustomerID=CUST00048"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "SG-CA-00048-2",
+      "at least 4"
+     ],
+     "about": "CASA_Txn.TransactionID",
+     "bound": "at_least",
+     "aggregate": "count",
+     "value": "4",
+     "unit": "credit transactions",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "SG-CA-00048-2",
+     "replaces": null,
+     "condition": "credit"
+    }
+   ]
+  },
+  "FIN-007": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-007",
+   "stands_in_for": "finance document FIN-007",
+   "subject": [
+    "Customers.CustomerID=CUST00032"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "1234567833450073",
+      "at least 2"
+     ],
+     "about": "CreditCard_Txn.TransactionID",
+     "bound": "at_least",
+     "aggregate": "count",
+     "value": "2",
+     "unit": "transactions",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "1234567833450073",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "FIN-008": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-008",
+   "stands_in_for": "finance document FIN-008",
+   "subject": [
+    "Customers.CustomerID=CUST00040"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "MY-CA-00040-3",
+      "no more than 4"
+     ],
+     "about": "CASA_Txn.TransactionID",
+     "bound": "at_most",
+     "aggregate": "count",
+     "value": "4",
+     "unit": "transactions",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-CA-00040-3",
+     "replaces": null,
+     "condition": ""
+    }
+   ]
+  },
+  "FIN-009": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-009",
+   "stands_in_for": "finance document FIN-009",
+   "subject": [
+    "Customers.CustomerID=CUST00024"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "SG-Tr-00024-1",
+      "more than 2"
+     ],
+     "about": "Treasury_LC_Txn.TransactionID",
+     "bound": "at_most",
+     "aggregate": "count",
+     "value": "2",
+     "unit": "transactions above SGD 40,000",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "SG-Tr-00024-1",
+     "replaces": null,
+     "condition": "above SGD 40,000"
+    }
+   ]
+  },
+  "FIN-012": {
+   "dataset": "financial-services",
+   "source": "financial-services:source:FIN-012",
+   "stands_in_for": "finance document FIN-012",
+   "subject": [
+    "Customers.CustomerID=CUST00040"
+   ],
+   "shape": "clauses",
+   "terms": [
+    {
+     "loc": [
+      "MY-Lo-00040-2",
+      "at least EUR 60,000"
+     ],
+     "about": "Loan_Txn.Amount",
+     "bound": "at_least",
+     "aggregate": "sum",
+     "value": "60,000",
+     "unit": "EUR",
+     "period": "4 November 2026 to 6 November 2026",
+     "entity": "MY-Lo-00040-2",
+     "replaces": null,
+     "condition": "debits"
+    }
+   ]
+  }
+ },
+ "questions": {
+  "DS-B1": {
+   "dataset": "manufacturing",
+   "text": "請彙整我們與客戶簽訂的框架協議中，各產品 2024 年的最低採購量；依資料庫中的銷售訂單，哪些客戶沒有達標？差多少?",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Sales_SalesOrderDetail.OrderQty"
+    ],
+    "measures": {},
+    "period": "2024",
+    "documents": "framework purchase agreement"
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Customer 29683 ordered 5 of product 782 against a minimum of 8, short by 3.",
+      "cites": [
+       "R1"
+      ]
+     },
+     {
+      "text": "Customer 29683 ordered 10 of product 867 against a minimum of 10, so the minimum was met.",
+      "cites": [
+       "R2"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B2": {
+   "dataset": "manufacturing",
+   "text": "根据质量协议，哪些供应商 2024 年的不合格率超过上限？超出多少？",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Purchasing_PurchaseOrderDetail.RejectedQty"
+    ],
+    "measures": {
+     "Purchasing_PurchaseOrderDetail.RejectedQty": {
+      "numerator": "Purchasing_PurchaseOrderDetail.RejectedQty",
+      "denominator": "Purchasing_PurchaseOrderDetail.ReceivedQty"
+     }
+    },
+    "period": "2024",
+    "documents": "quality agreement"
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Vendor 1538 had a rejection rate of 2.20 against a limit of 2.00, over by 0.20.",
+      "cites": [
+       "R1"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B3": {
+   "dataset": "manufacturing",
+   "text": "列出合同条款与数据库记录不一致的地方。",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Production_Product.DaysToManufacture",
+     "Sales_SalesOrderDetail.OrderQty",
+     "Sales_SalesOrderHeader.DueDate",
+     "Sales_SalesOrderDetail.LineTotal",
+     "Sales_SalesOrderHeader.SubTotal",
+     "Purchasing_PurchaseOrderDetail.RejectedQty"
+    ],
+    "measures": {
+     "Purchasing_PurchaseOrderDetail.RejectedQty": {
+      "numerator": "Purchasing_PurchaseOrderDetail.RejectedQty",
+      "denominator": "Purchasing_PurchaseOrderDetail.ReceivedQty"
+     }
+    },
+    "period": "2024",
+    "documents": null
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Customer 29683 ordered 5 of product 782 against a minimum of 8, short by 3.",
+      "cites": [
+       "R4"
+      ]
+     },
+     {
+      "text": "Vendor 1538 had a rejection rate of 2.20 against a limit of 2.00, over by 0.20.",
+      "cites": [
+       "R2"
+      ]
+     },
+     {
+      "text": "Order 57159 states 3 units of product 966 while the database records 2, which differs by 1.",
+      "cites": [
+       "R6"
+      ]
+     },
+     {
+      "text": "Order 57159 states a line total of 4291.326 for product 966 while the database records 2860.884, which differs by 1430.442.",
+      "cites": [
+       "R3"
+      ]
+     },
+     {
+      "text": "Order 57159 states a subtotal of 7303.056 while the database records 5872.614, which differs by 1430.442.",
+      "cites": [
+       "R8"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B4": {
+   "dataset": "manufacturing",
+   "text": "For the Efficient Cycling contract and its amendment, which agreed terms now differ from the sales order records?",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Sales_SalesOrderHeader.DueDate",
+     "Sales_SalesOrderDetail.OrderQty",
+     "Sales_SalesOrderHeader.SubTotal"
+    ],
+    "measures": {},
+    "period": "2024",
+    "documents": "amendment"
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Order 57159 states 3 units of product 966 while the database records 2, which differs by 1.",
+      "cites": [
+       "R1"
+      ]
+     },
+     {
+      "text": "Order 57159 states a subtotal of 7303.056 while the database records 5872.614, which differs by 1430.442.",
+      "cites": [
+       "R3"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B5": {
+   "dataset": "manufacturing",
+   "text": "框架协议的协议单价与 2024 年 11 月的实际成交价相比如何？",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Sales_SalesOrderDetail.UnitPrice"
+    ],
+    "measures": {},
+    "period": "November 2024",
+    "documents": "framework purchase agreement"
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Customer 29683 paid 1376.994 for product 782 where the agreement states 2294.99, a difference of 917.996.",
+      "cites": [
+       "R1"
+      ]
+     },
+     {
+      "text": "Customer 29683 paid 41.994 for product 867 where the agreement states 69.99, a difference of 27.996.",
+      "cites": [
+       "R2"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B6": {
+   "dataset": "manufacturing",
+   "text": "MFG-ZHTW-01 所載的價金與總計，是否與採購單 4004 的金額一致？",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Purchasing_PurchaseOrderHeader.SubTotal",
+     "Purchasing_PurchaseOrderHeader.TaxAmt",
+     "Purchasing_PurchaseOrderHeader.Freight",
+     "Purchasing_PurchaseOrderHeader.TotalDue"
+    ],
+    "measures": {},
+    "period": null,
+    "documents": null
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Purchase order 4004 records the sub total 46383.00 that the contract states, and the two agree.",
+      "cites": [
+       "R2"
+      ]
+     },
+     {
+      "text": "Purchase order 4004 records the tax 3710.64 that the contract states, and the two agree.",
+      "cites": [
+       "R3"
+      ]
+     },
+     {
+      "text": "Purchase order 4004 records the freight 927.66 that the contract states, and the two agree.",
+      "cites": [
+       "R1"
+      ]
+     },
+     {
+      "text": "Purchase order 4004 records the total due 51021.30 that the contract states, and the two agree.",
+      "cites": [
+       "R4"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B7": {
+   "dataset": "finance",
+   "text": "Across all customer letters, memos and agreements, which commitments for 4 to 6 November 2026 were not met, and by how much?",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "CASA_Txn.Amount",
+     "CASA_Txn.TransactionID",
+     "Treasury_FX_Txn.TransactionID",
+     "CreditCard_Txn.TransactionID",
+     "Treasury_LC_Txn.TransactionID",
+     "Loan_Txn.Amount"
+    ],
+    "measures": {},
+    "period": "4 November 2026 to 6 November 2026",
+    "documents": null
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Account MY-CA-00028-0 had 6 transactions against a limit of 5, over by 1.",
+      "cites": [
+       "R4"
+      ]
+     },
+     {
+      "text": "Account MY-CA-00040-3 had 6 transactions against a limit of 4, over by 2.",
+      "cites": [
+       "R5"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B8": {
+   "dataset": "finance",
+   "text": "Summarise the relationship manager call note for CUST00032 with the customer's recorded profile.",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Customers.CustomerType",
+     "Customers.CustomerSegment",
+     "Customers.IndustryCode",
+     "Customers.CountryOfOperation",
+     "Customers.RiskRating",
+     "Customer_RM_Relationship.RelationshipType",
+     "Accounts.ProductType",
+     "Accounts.ProductSubType",
+     "Accounts.Currency",
+     "Accounts.Status",
+     "CASA_Txn.Amount",
+     "CASA_Txn.TransactionID"
+    ],
+    "measures": {},
+    "period": "4 November 2026 to 6 November 2026",
+    "documents": "call note"
+   },
+   "summary": {
+    "sentences": [
+     {
+      "text": "Customer CUST00032 is recorded as Corporate in the CMB segment, and both agree with the note.",
+      "cites": [
+       "R11",
+       "R10"
+      ]
+     },
+     {
+      "text": "The industry code 4641-Trading and the country SG agree with the note.",
+      "cites": [
+       "R12",
+       "R9"
+      ]
+     },
+     {
+      "text": "The recorded risk rating is Medium, as the note states, and they agree.",
+      "cites": [
+       "R14"
+      ]
+     },
+     {
+      "text": "Relationship manager ID RM003 covers the customer as Primary RM, and it agrees with the note.",
+      "cites": [
+       "R8"
+      ]
+     },
+     {
+      "text": "Account HK-CA-00032-1 is a CASA account of type Current held in HKD, and each agrees with the note.",
+      "cites": [
+       "R3",
+       "R2",
+       "R1"
+      ]
+     },
+     {
+      "text": "The call note says account HK-CA-00032-0 stays Active, and it agrees with the record.",
+      "cites": [
+       "R4"
+      ]
+     }
+    ]
+   }
+  },
+  "DS-B9": {
+   "dataset": "finance",
+   "text": "Which customers named in suspicious transaction reports or adverse news have a recorded risk rating, and what is it?",
+   "plan": {
+    "kind": "other"
+   },
+   "summary": {
+    "sentences": []
+   }
+  },
+  "DS-B10": {
+   "dataset": "manufacturing",
+   "text": "汇总 Blue Lake Cycle Trading 的框架协议最低采购量及完成情况。",
+   "plan": {
+    "kind": "doc_data_summary",
+    "document_definitions": [
+     "Sales_SalesOrderDetail.OrderQty"
+    ],
+    "measures": {},
+    "period": "2024",
+    "documents": "Blue Lake Cycle Trading framework agreement"
+   },
+   "summary": {
+    "sentences": []
+   }
+  }
+ }
+}

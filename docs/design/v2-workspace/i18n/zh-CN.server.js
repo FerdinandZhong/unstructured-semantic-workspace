@@ -435,5 +435,6 @@ window.V2I18n?.register('zh-CN', {
   "The key does not identify one record: the data holds more than one row for it. Ask the user which record they mean.": "此键不能确定唯一的一条记录：数据中有多行与之对应。请询问用户指的是哪条记录。",
   "The data needed for this is withheld for this account.": "所需的数据对本账户不可见（withheld）。",
   "The data holds no record of {entity} with this key on {day}, the latest business date.": "数据中没有键为此值的 {entity} 在 {day}（最新的业务日期）的记录。",
-  "The data holds no record of {entity} with this key on {day}.": "数据中没有键为此值的 {entity} 在 {day} 的记录。"
+  "The data holds no record of {entity} with this key on {day}.": "数据中没有键为此值的 {entity} 在 {day} 的记录。",
+  "No answer was produced for this question. Ask it again, or name the measure, the condition or the document.": "这个问题没有生成答案。请重新提问，或指明度量、条件或文件。"
 });

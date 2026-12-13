@@ -89,7 +89,8 @@ EXPECTED_KEYS = {
     "V2_AMENDMENTS", "V2_ASK_AGENT", "V2_ASK_ONTOLOGY", "V2_ASK_VERIFY", "V2_CONCEPT_GATES", "V2_DOC_CONCEPTS", "V2_FORM_FIELDS",
     "V2_FOUNDATION", "V2_LINK_VERIFY", "V2_ONTOLOGY", "V2_PROSE_PASS", "V2_RECORD_KEYS", "V2_TURN_PASSAGES",
     "V2_ZH_LINKING", "V2_ZH_SOURCES", "V2_DECISION_MODEL", "V2_SHORTLIST_MODEL",
-    "V2_LINK_FIXES", "V2_LINK_P2"}    # the two rounds of linking improvements: in the profile since 7 December 2026
+    "V2_LINK_FIXES", "V2_LINK_P2",    # the two rounds of linking improvements: in the profile since 7 December 2026
+    "V2_ASK_ROUTE", "V2_GATE3_EXAMPLE_UNIT"}    # the measured Ask champion and gate 3 by example unit: since 13 December 2026
 
 
 def _run_script(monkeypatch, tmp_path, name, environ):
@@ -115,6 +116,7 @@ def test_profile_has_the_demo_switches():
     assert set(launch.V2_PROFILE) == EXPECTED_KEYS
     assert launch.V2_PROFILE["V2_LINK_VERIFY"] == "flag"
     assert launch.V2_PROFILE["V2_LINK_FIXES"] == launch.V2_PROFILE["V2_LINK_P2"] == "1"
+    assert launch.V2_PROFILE["V2_ASK_ROUTE"] == "one" and launch.V2_PROFILE["V2_GATE3_EXAMPLE_UNIT"] == "1"
     assert launch.V2_PROFILE["V2_DECISION_MODEL"] == launch.V2_PROFILE["V2_SHORTLIST_MODEL"] == "mistral-medium-2604"
 
 

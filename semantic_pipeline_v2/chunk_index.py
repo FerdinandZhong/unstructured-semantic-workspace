@@ -44,6 +44,8 @@ CJK_TEXT = "text_cjk"
 # Concept search L2 (c), plan 2026-11-26-v2-5-concept-search: the names (both languages) of the approved concepts and
 # definitions a passage is labelled with, under its own full-text index. Filled by `set_labels`; never returned.
 LABEL_TEXT = "label_text"
+# Stage 2B (plan 2026-12-08): a row is an evidence unit. Null on every row written before; a null modality reads as text.
+EVIDENCE = ("modality", "region", "media_id")
 _TABLE_LINE = re.compile(r"^\s*\|.*\|\s*$")
 
 
@@ -715,6 +717,7 @@ def _schema(dimension):
         ("embedding_space", s), ("vector", pa.list_(pa.float32(), dimension)),
         ("embed_status", s), ("embed_reason", s), ("created_at", pa.timestamp("us", tz="UTC")),
         (CJK_TEXT, s), (LABEL_TEXT, s),
+        ("modality", s), ("region", pa.list_(pa.float64())), ("media_id", s),   # add_columns appends at the end too
     ])
 
 
@@ -740,13 +743,28 @@ class ChunkIndex:
         except ValueError:   # no table yet
             self.table = self.db.create_table(TABLE, schema=schema)
         # a table written before CJK_TEXT or LABEL_TEXT existed opens unchanged; `build_indexes` adds the columns
+        missing = self._check(schema, space)
+        if missing & set(EVIDENCE):   # after every check, so a mismatch writes nothing
+            try:
+                self.table.add_columns([schema.field(n) for n in EVIDENCE if n in missing])
+            except (RuntimeError, ValueError):   # the other opener added them first: open again, check once more
+                self.table = self.db.open_table(TABLE)
+                if self._check(schema, space) & set(EVIDENCE):
+                    raise
+        from .media_store import MediaStore
+        self.media = MediaStore(self.db)
+        atomic_json(manifest, self._space_dict())
+        (self.root / "artifacts").mkdir(exist_ok=True)
+
+    def _check(self, schema, space):
+        """The names the table lacks; raises on a mismatch. Only the optional columns may be missing."""
         have, want = ({(f.name, str(f.type)) for f in x} for x in (self.table.schema, schema))
-        if not have <= want or {name for name, _ in want - have} - {CJK_TEXT, LABEL_TEXT}:
+        missing = {name for name, _ in want - have}
+        if not have <= want or missing - {CJK_TEXT, LABEL_TEXT, *EVIDENCE}:
             raise ValueError("persisted chunk schema mismatch")
         if self.table.count_rows(f"embedding_space IS NOT NULL AND embedding_space != {_q(space.identity)}"):
             raise ValueError("persisted row embedding space mismatch")
-        atomic_json(manifest, self._space_dict())
-        (self.root / "artifacts").mkdir(exist_ok=True)
+        return missing
 
     def _space_dict(self):
         from dataclasses import asdict
@@ -764,7 +782,7 @@ class ChunkIndex:
         return {**self.write(source_id, revision, text, rows), "embedding": status}
 
     def rows(self, *, scope, source_id, revision, units, kind, config=None, embedder=None,
-             labels=(), name=None):
+             labels=(), name=None, modality=None, media_id=None):
         """(assembled text, rows, embedding status) of one source. Nothing is written."""
         if not scope or not source_id or not re.fullmatch("[a-f0-9]{64}", revision):
             raise ValueError("scope, source id and a sha256 revision are required")
@@ -791,7 +809,10 @@ class ChunkIndex:
                 "embedding_space": self.space.identity if vector else None, "vector": vector,
                 "embed_status": "embedded" if vector else "not embedded",
                 "embed_reason": None if vector else status["reason"], "created_at": None, CJK_TEXT: chunk["text"],
-                LABEL_TEXT: None,
+                LABEL_TEXT: None, "modality": ((modality or "text") if chunk["start_seconds"] is not None
+                                           or chunk["element_kind"] == "transcript" else "text") if media_id else None,
+                "region": None,
+                "media_id": media_id,
             })
         return text, rows, status
 
@@ -819,6 +840,7 @@ class ChunkIndex:
     def remove(self, source_id):
         """Delete the rows, the text and the tags of one source.
         ponytail: older Lance versions keep the bytes on disk until compaction; nothing reads them."""
+        self.media.remove(source_id)
         rows = self.table.search().where(f"source_id = {_q(source_id)}").select(["content_hash"]).limit(100000).to_list()
         self.table.delete(f"source_id = {_q(source_id)}")
         for content in {r["content_hash"] for r in rows}:
@@ -902,7 +924,8 @@ class ChunkIndex:
     @staticmethod
     def _clean(rows):
         return [{k: v.isoformat() if isinstance(v, datetime) else v for k, v in row.items()
-                 if k not in ("vector", CJK_TEXT, LABEL_TEXT) and not k.startswith("_")} for row in rows]
+                 if k not in ("vector", CJK_TEXT, LABEL_TEXT) and not k.startswith("_")
+                 and not (k in EVIDENCE and v is None)} for row in rows]
 
     def read(self, scope, source_id):
         where = f"scope = {_q(scope)} AND source_id = {_q(source_id)}"
@@ -1039,3 +1062,15 @@ def visible(workspace, principal, source_id):
     """Same rule as `MappedEvidence._visible_key`: dataset, source and model source must be visible."""
     return (workspace["id"] in principal["datasets"] and source_id not in principal["withheld"]
             and workspace["knowledge"]["structured"]["modelSource"] not in principal["withheld"])
+
+
+def modality_of(row):
+    return row.get("modality") or "text"
+
+
+def locator(row):
+    """Where a unit sits in its stored original, or None for a row without one (every row written before 2B)."""
+    if not row.get("media_id"):
+        return None
+    found = {k: row.get(k) for k in ("media_id", "page", "start_seconds", "end_seconds", "region")}
+    return {k: list(v) if k == "region" else v for k, v in found.items() if v is not None}

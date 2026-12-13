@@ -26,7 +26,7 @@ def test_shared_stages_and_exact_evidence(dataset):
     assert record["catalog"]["fieldCount"] == len(model["fields"])
     assert record["catalog"]["tableCount"] == len(model["datasets"])
     assert workspace.stage_view(record, "source", model["modelSource"]) in ingest["sources"]
-    assert workspace.stage_view(record, "review")
+    assert workspace.stage_view(record, "review") or dataset == "vehicle-npi"   # vehicle-npi: model only, documents are uploaded
     for observation in workspace.stage_view(record, "knowledge")["observations"]:
         citation = observation["citation"]
         if citation.get("kind") == "transcript":
@@ -39,6 +39,8 @@ def test_shared_stages_and_exact_evidence(dataset):
         lines = evidence.decode().splitlines()
         assert "\n".join(lines[citation["startLine"] - 1:citation["endLine"]]) == observation["quote"]
 
+    if dataset == "vehicle-npi":
+        return
     answer = workspace.stage_view(record, "entity")[0]["answer"]
     assert answer["status"] == "evidence_only"
     assert answer["observationIds"]

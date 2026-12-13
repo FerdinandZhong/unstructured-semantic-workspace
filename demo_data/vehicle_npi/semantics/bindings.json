@@ -1,0 +1,490 @@
+[
+ {
+  "definition_id": "program.program_id",
+  "dataset": "program",
+  "field": "program_id",
+  "source_table": "csv.programs",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "program.name",
+  "dataset": "program",
+  "field": "name",
+  "source_table": "csv.programs",
+  "source_column": "name",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "program.vehicle_platform",
+  "dataset": "program",
+  "field": "vehicle_platform",
+  "source_table": "csv.programs",
+  "source_column": "vehicle_platform",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "program.stage",
+  "dataset": "program",
+  "field": "stage",
+  "source_table": "csv.programs",
+  "source_column": "stage",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "program.gate_status",
+  "dataset": "program",
+  "field": "gate_status",
+  "source_table": "csv.programs",
+  "source_column": "gate_status",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.req_id",
+  "dataset": "requirement",
+  "field": "req_id",
+  "source_table": "csv.requirements",
+  "source_column": "req_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.program_id",
+  "dataset": "requirement",
+  "field": "program_id",
+  "source_table": "csv.requirements",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.category",
+  "dataset": "requirement",
+  "field": "category",
+  "source_table": "csv.requirements",
+  "source_column": "category",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.text",
+  "dataset": "requirement",
+  "field": "text",
+  "source_table": "csv.requirements",
+  "source_column": "text",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.target_value",
+  "dataset": "requirement",
+  "field": "target_value",
+  "source_table": "csv.requirements",
+  "source_column": "target_value",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.unit",
+  "dataset": "requirement",
+  "field": "unit",
+  "source_table": "csv.requirements",
+  "source_column": "unit",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.priority",
+  "dataset": "requirement",
+  "field": "priority",
+  "source_table": "csv.requirements",
+  "source_column": "priority",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "requirement.status",
+  "dataset": "requirement",
+  "field": "status",
+  "source_table": "csv.requirements",
+  "source_column": "status",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.spec_id",
+  "dataset": "design_spec",
+  "field": "spec_id",
+  "source_table": "csv.design_specs",
+  "source_column": "spec_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.program_id",
+  "dataset": "design_spec",
+  "field": "program_id",
+  "source_table": "csv.design_specs",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.req_id",
+  "dataset": "design_spec",
+  "field": "req_id",
+  "source_table": "csv.design_specs",
+  "source_column": "req_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.parameter",
+  "dataset": "design_spec",
+  "field": "parameter",
+  "source_table": "csv.design_specs",
+  "source_column": "parameter",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.value",
+  "dataset": "design_spec",
+  "field": "value",
+  "source_table": "csv.design_specs",
+  "source_column": "value",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.unit",
+  "dataset": "design_spec",
+  "field": "unit",
+  "source_table": "csv.design_specs",
+  "source_column": "unit",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.cell_chemistry",
+  "dataset": "design_spec",
+  "field": "cell_chemistry",
+  "source_table": "csv.design_specs",
+  "source_column": "cell_chemistry",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_spec.version",
+  "dataset": "design_spec",
+  "field": "version",
+  "source_table": "csv.design_specs",
+  "source_column": "version",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.part_id",
+  "dataset": "bom_item",
+  "field": "part_id",
+  "source_table": "csv.bom_items",
+  "source_column": "part_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.program_id",
+  "dataset": "bom_item",
+  "field": "program_id",
+  "source_table": "csv.bom_items",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.spec_id",
+  "dataset": "bom_item",
+  "field": "spec_id",
+  "source_table": "csv.bom_items",
+  "source_column": "spec_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.name",
+  "dataset": "bom_item",
+  "field": "name",
+  "source_table": "csv.bom_items",
+  "source_column": "name",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.supplier_id",
+  "dataset": "bom_item",
+  "field": "supplier_id",
+  "source_table": "csv.bom_items",
+  "source_column": "supplier_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.qty",
+  "dataset": "bom_item",
+  "field": "qty",
+  "source_table": "csv.bom_items",
+  "source_column": "qty",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.unit_cost",
+  "dataset": "bom_item",
+  "field": "unit_cost",
+  "source_table": "csv.bom_items",
+  "source_column": "unit_cost",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "bom_item.mass_kg",
+  "dataset": "bom_item",
+  "field": "mass_kg",
+  "source_table": "csv.bom_items",
+  "source_column": "mass_kg",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "supplier.supplier_id",
+  "dataset": "supplier",
+  "field": "supplier_id",
+  "source_table": "csv.suppliers",
+  "source_column": "supplier_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "supplier.name",
+  "dataset": "supplier",
+  "field": "name",
+  "source_table": "csv.suppliers",
+  "source_column": "name",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "supplier.region",
+  "dataset": "supplier",
+  "field": "region",
+  "source_table": "csv.suppliers",
+  "source_column": "region",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "supplier.quality_rating",
+  "dataset": "supplier",
+  "field": "quality_rating",
+  "source_table": "csv.suppliers",
+  "source_column": "quality_rating",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.test_id",
+  "dataset": "test_plan",
+  "field": "test_id",
+  "source_table": "csv.test_plans",
+  "source_column": "test_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.program_id",
+  "dataset": "test_plan",
+  "field": "program_id",
+  "source_table": "csv.test_plans",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.req_id",
+  "dataset": "test_plan",
+  "field": "req_id",
+  "source_table": "csv.test_plans",
+  "source_column": "req_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.method",
+  "dataset": "test_plan",
+  "field": "method",
+  "source_table": "csv.test_plans",
+  "source_column": "method",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.standard",
+  "dataset": "test_plan",
+  "field": "standard",
+  "source_table": "csv.test_plans",
+  "source_column": "standard",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.pass_criteria",
+  "dataset": "test_plan",
+  "field": "pass_criteria",
+  "source_table": "csv.test_plans",
+  "source_column": "pass_criteria",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.target_value",
+  "dataset": "test_plan",
+  "field": "target_value",
+  "source_table": "csv.test_plans",
+  "source_column": "target_value",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_plan.unit",
+  "dataset": "test_plan",
+  "field": "unit",
+  "source_table": "csv.test_plans",
+  "source_column": "unit",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.result_id",
+  "dataset": "test_result",
+  "field": "result_id",
+  "source_table": "sqlite.test_results",
+  "source_column": "result_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.test_id",
+  "dataset": "test_result",
+  "field": "test_id",
+  "source_table": "sqlite.test_results",
+  "source_column": "test_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.program_id",
+  "dataset": "test_result",
+  "field": "program_id",
+  "source_table": "sqlite.test_results",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.measured_value",
+  "dataset": "test_result",
+  "field": "measured_value",
+  "source_table": "sqlite.test_results",
+  "source_column": "measured_value",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.verdict",
+  "dataset": "test_result",
+  "field": "verdict",
+  "source_table": "sqlite.test_results",
+  "source_column": "verdict",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "test_result.run_at",
+  "dataset": "test_result",
+  "field": "run_at",
+  "source_table": "sqlite.test_results",
+  "source_column": "run_at",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.id",
+  "dataset": "design_risk_score",
+  "field": "id",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.program_id",
+  "dataset": "design_risk_score",
+  "field": "program_id",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "program_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.entity_type",
+  "dataset": "design_risk_score",
+  "field": "entity_type",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "entity_type",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.entity_id",
+  "dataset": "design_risk_score",
+  "field": "entity_id",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "entity_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.risk_prob",
+  "dataset": "design_risk_score",
+  "field": "risk_prob",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "risk_prob",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.risk_band",
+  "dataset": "design_risk_score",
+  "field": "risk_band",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "risk_band",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "design_risk_score.model_version",
+  "dataset": "design_risk_score",
+  "field": "model_version",
+  "source_table": "sqlite.design_risk_scores",
+  "source_column": "model_version",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.source_id",
+  "dataset": "reference_experiment",
+  "field": "source_id",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "source_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.experiment_id",
+  "dataset": "reference_experiment",
+  "field": "experiment_id",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "experiment_id",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.method",
+  "dataset": "reference_experiment",
+  "field": "method",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "method",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.chemistry",
+  "dataset": "reference_experiment",
+  "field": "chemistry",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "chemistry",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.peak_cell_temperature_c",
+  "dataset": "reference_experiment",
+  "field": "peak_cell_temperature_c",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "peak_cell_temperature_c",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.total_gas_mol",
+  "dataset": "reference_experiment",
+  "field": "total_gas_mol",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "total_gas_mol",
+  "state": "authored_demo_candidate"
+ },
+ {
+  "definition_id": "reference_experiment.locator",
+  "dataset": "reference_experiment",
+  "field": "locator",
+  "source_table": "csv.reference_data.experiments",
+  "source_column": "locator",
+  "state": "authored_demo_candidate"
+ }
+]

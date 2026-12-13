@@ -6,13 +6,15 @@ from playwright.sync_api import expect, sync_playwright
 
 FINANCE = "financial-services"
 FACTORY = "manufacturing"
+VEHICLE = "vehicle-npi"
 WIDTHS = (1440, 980, 390)
 ROLES = {
-    "admin": (FINANCE, FACTORY),
+    "admin": (FINANCE, FACTORY, VEHICLE),
     "finance_reader": (FINANCE,),
     "finance_restricted": (FINANCE,),
     "manufacturing_reader": (FACTORY,),
     "manufacturing_restricted": (FACTORY,),
+    "vehicle_npi_reader": (VEHICLE,),
 }
 PROTECTED = {
     FINANCE: ("jade", "jade-adverse-media", "reported-payment-concern", "(UEN 202386951H) has been named in"),
@@ -27,7 +29,7 @@ def switch(page, user):
     expect(page.locator("#dataset-catalog")).to_be_visible()
     page.locator('[data-action="account"]').click()
     chooser = page.locator("#demo-account")
-    expect(chooser.locator("option")).to_have_count(5)
+    expect(chooser.locator("option")).to_have_count(6)
     chooser.select_option(user)
     with page.expect_navigation():
         page.get_by_role("button", name="Switch account").click()
@@ -162,9 +164,9 @@ def exercise(base):
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     page.goto(base)
-                    expect(page.locator(".workspace-card")).to_have_count(2)
+                    expect(page.locator(".workspace-card")).to_have_count(3)
                     assert session(page)["id"] == "admin"
-                    for dataset in ROLES["admin"]:
+                    for dataset in (FINANCE, FACTORY):
                         page.goto(base + f"#{dataset}/ingest")
                         expect(page.locator("#workspace-file")).to_have_count(1)
                         page.goto(base + f"#{dataset}/review")
@@ -175,12 +177,13 @@ def exercise(base):
                         switch(page, user)
                         expect(page.locator(".workspace-card")).to_have_count(1)
                         expect(page.locator(".workspace-card")).to_have_attribute("data-dataset", allowed[0])
-                        check_reader(page, base, user, allowed[0])
+                        if allowed[0] in PROTECTED:     # Vehicle NPI holds no protected source
+                            check_reader(page, base, user, allowed[0])
                     switch(page, "admin")
-                    expect(page.locator(".workspace-card")).to_have_count(2)
+                    expect(page.locator(".workspace-card")).to_have_count(3)
                     check_tab_reload(context, page, base)
                     assert not errors, errors
-                    print(f"Five demo accounts verified at {width}px.")
+                    print(f"Six demo accounts verified at {width}px.")
 
 
 if __name__ == "__main__":

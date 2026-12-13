@@ -37,9 +37,10 @@ import sqlglot.expressions as sge
 
 from . import ask_verify, answer_detail, ask_trace, ask_agent
 from ._pilot_postgres import PilotDatabaseError
+from . import ask_router
 from .ask_router import _LAKE, _NOT_A_TABLE, _ONE_TABLE, WHY, _document, _named, clarification, route, routed
 from .ask_trace import Progress, Trace
-from . import guard_cards, guardrails, telemetry, ui_lang
+from . import doc_db_summary, guard_cards, guardrails, telemetry, ui_lang
 from .chunk_index import visible as chunk_visible
 from .connections import ICEBERG, LABELS, POSTGRES, Connections, run_test
 from .trino_target import LABEL as TRINO_LABEL, from_env as trino_from_env
@@ -1231,20 +1232,26 @@ def _ask_checked(req, principal, writer, store, body):
     routing = {"lastAnswer": context.get("lastAnswer"), "lastForm": context.get("lastForm"), "forms": forms}
     chat, history = getattr(req.server.interpreter, "chat", None), _history(body.get("history"))
     english = standalone = note = None
+    rewrite_failed = False
     accepted = _all_of_these(req, principal, raw, body["text"], history, forms)
     cited = None if accepted else _that_file(body["text"], history, forms, routing)
     accepted = accepted or cited
+    alone = ask_agent.whole_loop()    # V2_ASK_LOOP: the loop reads the typed text and the turns itself: no rewrite, no model route
     try:        # Z7: a Chinese text in Chinese mode is routed and answered in its checked English form
         # a clicked clarification hint is a standalone question built by code: read as sent, never rewritten
-        if accepted is None and body.get("hint") is not True and ui_lang.follows(body["text"], history):
+        if alone:
+            pass
+        elif accepted is None and body.get("hint") is not True and ui_lang.follows(body["text"], history):
             english, standalone, note = _follow_up(chat, body["text"], history, routing)
-        if english is None and accepted is None:
+        if english is None and accepted is None and not alone:
             english = ui_lang.english(chat, body["text"])
     except ui_lang.NotUnderstood:
-        trace = start_trace(req, principal, dataset, ask_trace.ANSWER, body.get("requestId"), "answer", WHY["answer"])
-        result = ui_lang.refusal(body["text"], dataset)
-        req.send_json(200, {"tool": "answer", "result": result, "trace": mask_extracted(ask_trace.answer_steps(trace, result))})
-        return
+        if not _rescue_ok(body):
+            trace = start_trace(req, principal, dataset, ask_trace.ANSWER, body.get("requestId"), "answer", WHY["answer"])
+            result = ui_lang.refusal(body["text"], dataset)
+            req.send_json(200, {"tool": "answer", "result": result, "trace": mask_extracted(ask_trace.answer_steps(trace, result))})
+            return
+        rewrite_failed = True       # T2: a process give-up: the rescue loop reads the question as typed, else this refusal stands
     shown = {"question": body["text"], "questionEnglish": english} if english else {}
     if body.get("hint") is True and ui_lang.chinese_ui():
         # a clicked choice shows its Chinese label as the question; the English it sent is what was asked
@@ -1258,8 +1265,12 @@ def _ask_checked(req, principal, writer, store, body):
             routing["tables"] = [t["name"] for t in declared(raw)]
         except (KeyError, StopIteration, OSError):
             routing["tables"] = []
-    chosen, how = (accepted, "cited" if cited else "clarified") if accepted else routed(chat, standalone or english or body["text"], routing,
+    chosen, how = (accepted, "cited" if cited else "clarified") if accepted else routed(None if alone else chat, standalone or english or body["text"], routing,
                                                                      lambda like: _one_table(raw, like))
+    if rewrite_failed:       # T2: the untranslated text is answered by the rescue loop, never routed to a tool by rules
+        chosen, how = {"tool": "answer", "args": {"question": body["text"]}}, "rules"
+    if alone and chosen["tool"] == "semantic":      # the regex term lookup is no route under the loop: the loop answers it
+        chosen = {"tool": "answer", "args": {"question": body["text"]}}
     tool, args = chosen["tool"], chosen["args"]
     # an account without the write right gets the writer's refusal at once: never a clarification or hints to write
     denied = (tool == "write" or "clarify" in args) and not may_write(principal)
@@ -1277,11 +1288,11 @@ def _ask_checked(req, principal, writer, store, body):
             listing = store.listing(True) if store else {"targets": []}
         trace_steps = ask_trace.finish(trace, connections={"targets": len(listing["targets"]),
                                                            "configured": sum(bool(t.get("configured")) for t in listing["targets"])})
-        req.send_json(200, {"tool": tool, "result": listing, "trace": trace_steps, **shown})
+        req.send_json(200, {"tool": tool, "result": _with_status(listing, "connections"), "trace": trace_steps, **shown})
     elif tool == "semantic":
         with ask_trace.active(trace):
             ask_trace.mark("lookup")
-            result = mask_extracted(semantic(req, principal, raw, args["term"]))
+            result = _with_status(mask_extracted(semantic(req, principal, raw, args["term"])), "term")
         trace_steps = ask_trace.finish(trace, lookup={"term": result["term"], "concepts": len(result["concepts"]),
                                                       "definitions": len(result["definitions"]), "passages": len(result["passages"])})
         req.send_json(200, {"tool": tool, "result": result, "trace": mask_extracted(trace_steps), **shown})
@@ -1303,13 +1314,15 @@ def _ask_checked(req, principal, writer, store, body):
             found = _candidates(req, principal, raw, args["question"], forms) if "clarify" in args else None
             asked = clarification(found) if found else args.get("clarify")
             result = _engines(req, principal, writer, dataset, body, history, args["question"], chosen_definition,
-                              _verify_args(body["text"], standalone, history), started) if "clarify" not in args \
+                              _verify_args(body["text"], standalone, history), started, rewrite_failed) if "clarify" not in args \
                 else {"status": "clarify", "reason": asked, "summary": asked, "question": args["question"],
                       "dataset": dataset, "definitions": [], "facts": [], "citations": [], "conclusion": None,
                       "entities": [], "notes": [],         # the answer path's clarification shape: an action to name
                       **({"candidates": mask_extracted({k: found[k] for k in ("concepts", "files", "tables")})} if found else {}),
                       "semantics": _clarify_semantics(req, raw, principal, found),
                       **_clarify_hints(req, principal, raw, found, forms, args["question"])}
+            if "status" not in result:      # every Ask reply carries a status: one that has none is a refusal that says so
+                result = {**result, "status": "refused", "reason": NO_STATUS, "summary": NO_STATUS, "refusalReason": "no status"}
             if result.get("status") == "clarify":
                 result = _shown_hints(req, result)
         trace_steps = mask_extracted(ask_trace.answer_steps(trace, result))
@@ -1349,7 +1362,23 @@ def _routed(result, **usage):
     return result
 
 
-def _engines(req, principal, writer, dataset, body, history, question, definition, verify, started):
+def _rescue_ok(body):
+    """V2_ASK_RESCUE acts on a typed question only: not on a conversation reply, nor on a clicked choice that fixes a definition."""
+    return ask_agent.rescue_enabled() and not body.get("conversation") and not (body.get("hint") is True and body.get("definition"))
+
+
+def _loop_alone(req, principal, writer, dataset, body, history, started):
+    """V2_ASK_LOOP=1 (L1): the one loop is the only engine. No single-plan path, no router (V2_ASK_ROUTE is not read), no
+    summary route (V2_DOC_DB_SUMMARY is not read), no older-path fallback; the loop's own limits (steps, seconds) apply."""
+    left = max(1.0, float(os.environ.get("V2_ASK_AGENT_MAX_SECONDS", "180")) - (_clock() - started))     # L7: the request's own 180 s
+    token = ask_agent.LIMITS.set({"seconds": left})
+    try:
+        return _routed(ask_agent.answer(req, principal, writer, dataset, body["text"], history, body.get("conversation")), first="loop")
+    finally:
+        ask_agent.LIMITS.reset(token)
+
+
+def _engines(req, principal, writer, dataset, body, history, question, definition, verify, started, rewrite_failed=False):
     """The answer branch. Agent off: the older path. V2_ASK_FIRST=agent: the loop, as before. Else (planner):
     - the reply to the loop's own clarification (a `conversation`) resumes the loop, with no plan step;
     - else the older path runs exactly as with the agent off (the live view's phase is `direct`; `stepwise` once the
@@ -1367,8 +1396,19 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
     Both run in the request's one trace: when the loop takes over, its steps start again from waiting and the route
     step records the fallback. usage: first, fallback when the loop ran, and the question's model calls: plannerCalls,
     loopCalls (the loop's own count) and their sum modelCalls (the loop alone: its own counts, as before)."""
+    if ask_agent.whole_loop():
+        return _loop_alone(req, principal, writer, dataset, body, history, started)
+    if ask_router.one():
+        return _one_path(req, principal, writer, dataset, body, history, question, definition, verify, started, rewrite_failed)
+    route_calls = 0
+    if doc_db_summary.enabled() and not definition and not body.get("conversation"):
+        from . import doc_db_route      # V2_DOC_DB_SUMMARY: before the single-plan path; a decline leaves today's path a clean trace
+        summary, route_calls = doc_db_route.route(req, principal, writer, dataset, body, question, _clock)
+        if summary is not None:
+            return summary
     if not ask_agent.enabled():
-        return _answer(req, principal, writer, dataset, question, definition, verify=verify, history=history)
+        older = _answer(req, principal, writer, dataset, question, definition, verify=verify, history=history)
+        return _routed(older, summaryRouteCalls=route_calls) if route_calls else older
     first, plan = _first(), os.environ.get("V2_ASK_PLAN", "").strip() == "1"
 
     def run_loop(**limits):
@@ -1401,11 +1441,13 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
     # holds the question's true total: modelCalls = plannerCalls (+ loopCalls, the loop's own modelCalls, when it ran).
     planner = ask_trace.total("modelCalls")
 
+    summary_calls = {"summaryRouteCalls": route_calls} if route_calls else {}      # the declined summary route's own calls
+
     def calls(loop_usage=None):
         if loop_usage is None:       # the loop did not run, or raised: no loop call is counted (none is guessed)
-            return {"plannerCalls": planner, "modelCalls": planner}
+            return {"plannerCalls": planner, **summary_calls, "modelCalls": planner + route_calls}
         loop_calls = loop_usage.get("modelCalls") or 0
-        return {"plannerCalls": planner, "loopCalls": loop_calls, "modelCalls": planner + loop_calls}
+        return {"plannerCalls": planner, "loopCalls": loop_calls, **summary_calls, "modelCalls": planner + loop_calls + route_calls}
     from .ask_agent.loop import budget
     left = budget()[1] - (_clock() - started)
     if error is not None and (definition or left < LOOP_MIN_SECONDS):
@@ -1437,6 +1479,195 @@ def _engines(req, principal, writer, dataset, body, history, question, definitio
         return _routed(older, **{**loop_usage, "first": "planner", "fallback": why, "returned": "planner",
                                  **calls(loop_usage)})
     return _routed(out, first="planner", fallback=why, **calls(loop_usage))
+
+
+def _one_path(req, principal, writer, dataset, body, history, question, definition, verify, started, rewrite_failed=False):
+    """V2_ASK_ROUTE=one: decide once which path answers (`direct`, `loop` or `summary`) and run only that path. Fixed by code
+    first: a `conversation` goes to the loop and a `definition` to the older path (no router call); else one small-model call
+    (`ask_router.choose_path`, also with the agent off). With the agent off the loop never runs: a `loop` choice or a
+    `conversation` becomes `direct` (why `agent_off`). No fallback between paths, with two exceptions: an internal error (500)
+    of the older path runs the loop once (agent on, time left), and a summary route that declines runs the older path. On
+    `direct` with the agent on, an answer with an unmet required part, and a clarification that
+    keeps fewer than two choices for this reader (built by code or by the model) runs the loop once when time is left (D6), else
+    is a refusal that asks to name the measure, condition or document (D1).
+    All paths get the checked standalone question; the loop keeps `history`, and the text as typed for a `conversation`.
+    usage: route {path, why (a code)}, first, and routerCalls, plannerCalls, summaryRouteCalls, loopCalls where they apply;
+    modelCalls is their sum."""
+    from .ask_agent.loop import budget
+    agent = ask_agent.enabled()
+    rescue_on = _rescue_ok(body) and not definition        # V2_ASK_RESCUE (T1)
+    rewrite_failed = rewrite_failed and rescue_on          # T2: only where the rescue may act
+    if body.get("conversation"):
+        choice, asked = ({"path": "loop", "why": "conversation"} if agent else {"path": "direct", "why": "agent_off"}), 0
+    elif rewrite_failed:
+        choice, asked = {"path": "direct", "why": "rewrite_failed"}, 0
+    elif definition:
+        choice, asked = {"path": "direct", "why": "definition"}, 0
+    else:
+        chat = getattr(req.server.interpreter, "chat", None)
+        choice, asked = ask_router.choose_path(chat, question, history, doc_db_summary.enabled()), int(chat is not None)
+        if choice["path"] == "loop" and not agent:
+            choice = {**choice, "path": "direct", "why": "agent_off"}
+    ask_trace.note(path=choice["path"], why=choice["why"], routerCalls=asked,      # not "modelCalls": no double count
+                   **({"reason": choice["reason"]} if choice.get("reason") else {}))
+    route = {"path": choice["path"], "why": choice["why"]}
+    plan = os.environ.get("V2_ASK_PLAN", "").strip() == "1"
+
+    def counts(planner=None, summary=0, loop=None):
+        parts = {"routerCalls": asked, **({"plannerCalls": planner} if planner is not None else {}),
+                 **({"summaryRouteCalls": summary} if summary else {}), **({"loopCalls": loop} if loop is not None else {})}
+        return {**parts, "modelCalls": sum(parts.values())}
+
+    def done(reply, **more):
+        return _routed(reply, route=dict(route), first="router", **more)
+
+    def left_now():
+        return budget()[1] - (_clock() - started)
+
+    def run_loop(text, left):
+        token = ask_agent.LIMITS.set({"seconds": left, "plan": plan})
+        try:
+            return ask_agent.answer(req, principal, writer, dataset, text, history, body.get("conversation"))
+        finally:
+            ask_agent.LIMITS.reset(token)
+
+    def loop_calls(out):
+        return ((out.get("agent") or {}).get("usage") or {}).get("modelCalls") or 0
+
+    def rescued(first, planner=None, summary_calls=0, **more):
+        """T1: the one loop, once, for a process give-up of the direct or summary path (`first`: its reply, or None after an
+        error). The loop's reply replaces `first` only when it is a checked Answer or a Clarify with two real choices; else
+        `first` stands unchanged. None: no time is left, so the caller goes on as without a rescue. The loop runs as the
+        one loop (its tools, skills and code checks) on the question as typed, within the time left of the request."""
+        left = left_now()
+        if left < LOOP_MIN_SECONDS:
+            return None if first is not None else done(_out_of_time(dataset, question), rescue="kept", **counts(planner, summary_calls))
+        ask_trace.again(fallback="rescue")
+        ask_trace.phase("stepwise")
+        token = ask_agent.RESCUE.set(True)
+        try:
+            out = run_loop(body["text"], left)
+        except Exception:  # noqa: BLE001 - a loop that breaks never costs the first reply
+            out = None
+        finally:
+            ask_agent.RESCUE.reset(token)
+        good = isinstance(out, dict) and (out.get("status") == "answered" or (
+            out.get("status") == "clarify" and len(_shown_hints(req, dict(out)).get("hints") or ()) >= 2))
+        ask_trace.note(rescue="loop" if good else "kept")
+        if good:
+            return done(out, rescue="loop", fallback="rescue", **counts(planner, summary_calls, loop_calls(out)))
+        if first is None:       # the first path crashed: never its error, but the loop's own reply, or a refusal when it broke
+            return done(out if isinstance(out, dict) else _out_of_time(dataset, question, failed=True), rescue="kept",
+                        **counts(planner, summary_calls, loop_calls(out) if isinstance(out, dict) else 0))
+        return done(first, rescue="kept", **counts(planner, summary_calls, loop_calls(out) if isinstance(out, dict) else 0))
+    if rewrite_failed:          # T2: the Chinese rewrite failed: the loop reads the question as typed; else the refusal stands
+        first = ui_lang.refusal(body["text"], dataset)
+        return rescued(first, planner=0) or done(first, rescue="kept", **counts(0))
+    if choice["path"] == "loop":
+        ask_trace.phase("stepwise")
+        left = left_now()
+        if left < LOOP_MIN_SECONDS:
+            return done(_out_of_time(dataset, question), **counts())
+        try:
+            out = run_loop(body["text"] if body.get("conversation") else question, left)
+        except _Refusal:
+            raise
+        except Exception:  # noqa: BLE001 - the loop's own refusal for a run that broke, as the chain gives
+            return done(_out_of_time(dataset, question, failed=True), **counts())
+        return done(out, **counts(loop=loop_calls(out)))
+    summary_calls = 0
+    if choice["path"] == "summary":
+        from . import doc_db_route
+        try:
+            reply, calls = doc_db_route.route(req, principal, writer, dataset, body, question, _clock)
+        except _Refusal:
+            raise
+        except Exception:  # noqa: BLE001 - T1: a crash of the summary path is a process give-up
+            if not rescue_on:
+                raise
+            got = rescued(None, summary_calls=ask_trace.total("modelCalls"))      # read before `again` clears the steps
+            if got is None:
+                raise
+            return got
+        if reply is not None:
+            return done(reply, **counts(summary=loop_calls(reply)))
+        route["declined"] = True        # the route's documented decline: the older path runs
+        summary_calls = calls
+    ask_trace.phase("direct")
+    flags = {}
+    try:
+        reply = _answer(req, principal, writer, dataset, question, definition, verify=verify, history=history, flags=flags)
+    except _Refusal as e:
+        planner, left = ask_trace.total("modelCalls"), left_now()       # read before `again` clears the steps
+        if rescue_on and e.status == 500:      # T1: an internal error is a process give-up; its reply is the loop's, never the 500
+            return rescued(None, planner, summary_calls)
+        if e.status != 500 or definition or not agent or left < LOOP_MIN_SECONDS:
+            raise
+        error = e
+    except Exception as e:  # noqa: BLE001 - T1: any other crash of the direct path is a process give-up
+        planner = ask_trace.total("modelCalls")
+        if not rescue_on:
+            raise
+        return rescued(None, planner, summary_calls)
+    else:
+        planner = ask_trace.total("modelCalls")
+        gave_up = rescue_on and flags.get("giveUp") and reply.get("status") in ("refused", "clarify")
+        if gave_up:                         # T1: a process give-up (told by code, never by the words) gets the loop once
+            got = rescued(reply, planner, summary_calls)
+            if got is not None:
+                return got
+        if agent and not definition:        # D1: the loop does not take over, so a reply that is no answer says what to name
+            if flags.get("unmet") and reply.get("status") == "answered":
+                reply = _no_answer(dataset, question, unmet=True)
+            elif reply.get("status") == "clarify" and len(_shown_hints(req, dict(reply)).get("hints") or ()) < 2:
+                left = left_now()
+                if left < LOOP_MIN_SECONDS:
+                    reply = _no_answer(dataset, question)
+                else:       # D6: the one exception to R3: the loop builds real choices, once
+                    ask_trace.again(fallback="clarify")
+                    ask_trace.phase("stepwise")
+                    try:
+                        out = run_loop(question, left)
+                    except _Refusal:
+                        raise
+                    except Exception:  # noqa: BLE001 - the loop's own refusal for a run that broke
+                        out = _out_of_time(dataset, question, failed=True)
+                    return done(out, fallback="clarify", **counts(planner, summary_calls, loop_calls(out)))
+        return done(reply, **counts(planner, summary_calls))
+    ask_trace.again(fallback="error")       # R3: an internal error of the older path runs the loop once
+    ask_trace.phase("stepwise")
+    try:
+        out = run_loop(question, left)
+    except _Refusal:
+        raise
+    except Exception:  # noqa: BLE001 - the 500 stands when the loop breaks too
+        raise error from None
+    return done(out, fallback="error", **counts(planner, summary_calls, loop_calls(out)))
+
+
+NO_STATUS = "No answer was produced for this question. Ask it again, or name the measure, the condition or the document."
+
+
+def _with_status(result, status):
+    """The result of an Ask tool that is no answer, with a `status` when it has none (the page reads the tool, not this)."""
+    return result if "status" in result else {**result, "status": status}
+
+
+def _raise(error):
+    raise error
+
+
+def _no_answer(dataset, question, unmet=False):
+    """D1: a refusal in the loop's reply shape, for a reply of the older path that is no answer and that no loop takes over."""
+    from .ask_agent import _reply
+    from .ask_agent.loop import _say
+    reason = (_say("The stated part of the question was not found in the readable sources, so no answer is given.",
+                   "在可读取的来源中没有找到问题所述的部分，因此不给出答案。",
+                   "在可讀取的來源中沒有找到問題所述的部分，因此不給出答案。") if unmet else
+              _say("The question is not specific enough to answer.", "问题不够具体，无法回答。", "問題不夠具體，無法回答。")) + _say(
+        " Ask again, or name the measure, the condition or the document.", "请重新提问，或指明度量、条件或文件。",
+        "請重新提問，或指明度量、條件或文件。")
+    return _reply({"kind": "refuse", "reason": reason}, question, dataset)
 
 
 def _out_of_time(dataset, question, failed=False):

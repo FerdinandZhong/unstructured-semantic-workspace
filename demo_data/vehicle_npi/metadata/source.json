@@ -1,0 +1,30 @@
+{
+ "label": "Synthetic: authored demonstration data. Not real engineering, supplier or contract data.",
+ "dataset": "vehicle-npi",
+ "revision": "atlas-v2",
+ "snapshot_id": "snap-9a19c5496139b24c",
+ "provenance": "Vehicle NPI blueprint, commit 3bdc733: authored Ossie model, ontology and mapping, the atlas-v2 snapshot, and two SQLite tables filtered to that snapshot id.",
+ "tables": {
+  "program": "data/csv/program.csv",
+  "requirement": "data/csv/requirement.csv",
+  "design_spec": "data/csv/design_spec.csv",
+  "bom_item": "data/csv/bom_item.csv",
+  "supplier": "data/csv/supplier.csv",
+  "test_plan": "data/csv/test_plan.csv",
+  "test_result": "data/csv/test_result.csv",
+  "design_risk_score": "data/csv/design_risk_score.csv",
+  "reference_experiment": "data/csv/reference_experiment.csv"
+ },
+ "contracts": "Seven synthetic Simplified Chinese supplier documents (ATLAS-ZH-01 to 07), built outside the Workspace. links.json and links_more.json are answer keys for scoring only.",
+ "reference_study": {
+  "source_id": "RSC-C8RA06458J",
+  "title": "Thermal runaway of large automotive Li-ion batteries",
+  "doi": "10.1039/C8RA06458J",
+  "source_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9091216/",
+  "license_url": "https://creativecommons.org/licenses/by/3.0/",
+  "attribution": "Andrey W. Golubkov, René Planteu, Philipp Krohn, Bernhard Rasch, Bernhard Brunnsteiner, Alexander Thaler and Viktor Hacker (2018). Thermal runaway of large automotive Li-ion batteries. RSC Advances. DOI: 10.1039/C8RA06458J. CC BY 3.0.",
+  "chemistry": "LMO",
+  "license": "CC BY 3.0",
+  "note": "Real published data from an external LMO cell study (table extraction, not simulated). It does not measure Atlas components and is never an Atlas test result."
+ }
+}

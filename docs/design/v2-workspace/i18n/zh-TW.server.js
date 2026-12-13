@@ -447,5 +447,6 @@ window.V2I18n?.register('zh-TW', {
   "The key does not identify one record: the data holds more than one row for it. Ask the user which record they mean.": "此鍵不能確定唯一的一筆記錄：資料中有多列與之對應。請詢問使用者指的是哪筆記錄。",
   "The data needed for this is withheld for this account.": "所需的資料對本帳號不可見（withheld）。",
   "The data holds no record of {entity} with this key on {day}, the latest business date.": "資料中沒有鍵為此值的 {entity} 在 {day}（最新的業務日期）的記錄。",
-  "The data holds no record of {entity} with this key on {day}.": "資料中沒有鍵為此值的 {entity} 在 {day} 的記錄。"
+  "The data holds no record of {entity} with this key on {day}.": "資料中沒有鍵為此值的 {entity} 在 {day} 的記錄。",
+  "No answer was produced for this question. Ask it again, or name the measure, the condition or the document.": "這個問題沒有產生答案。請重新提問，或指明度量、條件或文件。"
 });
