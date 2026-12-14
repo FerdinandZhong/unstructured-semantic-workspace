@@ -182,14 +182,20 @@ concept_mappings:
   note: Scored entity is requirement.req_id or design_spec.spec_id by design_risk_score.entity_type.
   object_mappings:
   - referent_mappings:
-    - relationship: scores
-      expression: design_risk_score.entity_id
+    - relationship: nr
+      expression: design_risk_score.id
   link_mappings:
   - object_mapping:
       referent_mappings:
-      - relationship: scores
-        expression: design_risk_score.entity_id
+      - relationship: nr
+        expression: design_risk_score.id
     children:
+    - relationship: scores
+      object_mapping:
+        concept: Requirement
+        referent_mappings:
+        - relationship: nr
+          expression: design_risk_score.entity_id
     - relationship: value
       object_mapping:
         concept: Score
@@ -198,8 +204,22 @@ concept_mappings:
   metric: published_peak_temperature
   object_mappings:
   - referent_mappings:
+    - relationship: source
+      expression: reference_experiment.source_id
+    - relationship: nr
+      expression: reference_experiment.experiment_id
+  link_mappings:
+  - object_mapping:
+      referent_mappings:
+      - relationship: source
+        expression: reference_experiment.source_id
+      - relationship: nr
+        expression: reference_experiment.experiment_id
+    children:
     - relationship: peak_temperature
-      expression: reference_experiment.peak_cell_temperature_c
+      object_mapping:
+        concept: Temperature
+        expression: reference_experiment.peak_cell_temperature_c
 - concept: EngineeringConcept
   note: Instances are predefined in semantic_context.yaml (concepts); no table.
   object_mappings: []

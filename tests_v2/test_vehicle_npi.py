@@ -302,8 +302,8 @@ def test_semantic_store_accepts_the_workspace_model(tmp_path):
 
 
 # ---- decision B: approved foundation additions for the Part concept ----
-GIVEN_ONTOLOGY_SHA256 = "891b4d38f94f87389caa0533a97ae81211ec4dd4c157ed76dcb23d87a7ebd7e2"   # blueprint npi_ontology.yaml
-GIVEN_MAPPING_SHA256 = "b7af8fa36aa87aabb0ab9cdf21108a4f82c1ae699d93c13b1e7c9ced4ee722e2"     # blueprint npi_model.mapping.yaml
+GIVEN_ONTOLOGY_SHA256 = "2e5deab36582c8e860b09e6e60ed21643b3ea6e326dcbbeb866014e98262de0f"   # blueprint npi_ontology.yaml, corrected 15 December 2026 (see build_pack.py PINS)
+GIVEN_MAPPING_SHA256 = "e3ca66b4c8e17a6526924d74ced2be2e25a69e82e652b4c55a446cce38b337f8"     # blueprint npi_model.mapping.yaml, corrected the same day
 APPROVED = PACK / "ontology/foundation_additions_vehicle-npi.approved.yaml"
 PART_ADDED = {"bom_item.unit_cost", "bom_item.qty", "bom_item.name"}
 
@@ -314,7 +314,7 @@ def _foundation(monkeypatch, dataset=DATASET):
     return fd.load(dataset)
 
 
-def test_given_foundation_files_are_the_blueprint_files_byte_for_byte():
+def test_given_foundation_files_are_the_corrected_blueprint_files_byte_for_byte():
     assert sha(PACK / "ontology/vehicle_npi_ontology.yaml") == GIVEN_ONTOLOGY_SHA256
     assert sha(PACK / "ontology/vehicle_npi_model.mapping.yaml") == GIVEN_MAPPING_SHA256
 

@@ -26,10 +26,13 @@ SNAPSHOT_ID = "snap-9a19c5496139b24c"
 SNAPSHOT_SHA = "c9cd65cfb46c04a92d13d80b2b4f67e7c6e94dbaeb33604ddfb1638237f9ccf9"   # data/raw/snapshots/atlas-v2.json
 BLUEPRINT_COMMIT = "3bdc733"
 KNOWLEDGE = "02_backend/knowledge"
+# The ontology and the mapping are pinned to the copies corrected on 15 December 2026 (user decision): the files of blueprint
+# commit 3bdc733 break the official schema (ManyToMany, two entity types without identify_by), so the Workspace refused to build
+# an ontology. Until the blueprint adopts the correction, a rebuild from that commit stops at these two pins.
 PINS = {  # blueprint file -> sha256
     f"{KNOWLEDGE}/npi.ossie.yaml": "61d5c518d6a6e32d1cb128333fad9c49390fc2a79a5dba602f166dbf8173b596",
-    f"{KNOWLEDGE}/npi_ontology.yaml": "891b4d38f94f87389caa0533a97ae81211ec4dd4c157ed76dcb23d87a7ebd7e2",
-    f"{KNOWLEDGE}/npi_model.mapping.yaml": "b7af8fa36aa87aabb0ab9cdf21108a4f82c1ae699d93c13b1e7c9ced4ee722e2",
+    f"{KNOWLEDGE}/npi_ontology.yaml": "2e5deab36582c8e860b09e6e60ed21643b3ea6e326dcbbeb866014e98262de0f",
+    f"{KNOWLEDGE}/npi_model.mapping.yaml": "e3ca66b4c8e17a6526924d74ced2be2e25a69e82e652b4c55a446cce38b337f8",
 }
 CONTRACT_PINS = {
     "ATLAS-ZH-01.pdf": "e500bf1ada0ff6dd8e785227e1c2ac9f4797b6197fd5ac83abf5f1705961e414",

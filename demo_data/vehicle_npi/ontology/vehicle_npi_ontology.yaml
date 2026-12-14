@@ -131,6 +131,18 @@ ontology:
   type: ValueType
   extends:
   - String
+- concept: RiskScoreId
+  type: ValueType
+  extends:
+  - String
+- concept: SourceId
+  type: ValueType
+  extends:
+  - String
+- concept: ExperimentId
+  type: ValueType
+  extends:
+  - String
 - concept: AssetId
   type: ValueType
   description: Knowledge asset identifier such as REF-pack-module.
@@ -218,10 +230,9 @@ ontology:
     verbalizes:
     - '{Requirement} is stated in {Unit}'
   - name: concerns
-    description: Curated link; not a key join.
+    description: Curated link; not a key join. Many-to-many; the official schema has no value for it, so multiplicity is not stated.
     roles:
     - concept: EngineeringConcept
-    multiplicity: ManyToMany
     verbalizes:
     - '{Requirement} concerns {EngineeringConcept}'
 - concept: DesignSpec
@@ -369,7 +380,15 @@ ontology:
   type: EntityType
   description: A seeded ML design-risk signal for a requirement or design specification. Not a measured failure
     probability.
+  identify_by:
+  - nr
   relationships:
+  - name: nr
+    roles:
+    - concept: RiskScoreId
+    multiplicity: OneToOne
+    verbalizes:
+    - '{RiskScore} is identified by {RiskScoreId}'
   - name: scores
     description: Or a DesignSpec, depending on the scored entity type.
     roles:
@@ -386,7 +405,22 @@ ontology:
 - concept: ReferenceMeasurement
   type: EntityType
   description: A real published experiment row. Never an Atlas test result.
+  identify_by:
+  - source
+  - nr
   relationships:
+  - name: source
+    roles:
+    - concept: SourceId
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{ReferenceMeasurement} comes from source {SourceId}'
+  - name: nr
+    roles:
+    - concept: ExperimentId
+    multiplicity: ManyToOne
+    verbalizes:
+    - '{ReferenceMeasurement} is identified by {ExperimentId} within its source'
   - name: peak_temperature
     roles:
     - concept: Temperature
@@ -426,23 +460,20 @@ ontology:
     verbalizes:
     - '{KnowledgeAsset} is identified by {AssetId}'
   - name: illustrates
-    description: Curated reference; never an equality join.
+    description: Curated reference; never an equality join. Many-to-many; the official schema has no value for it, so multiplicity is not stated.
     roles:
     - concept: EngineeringConcept
-    multiplicity: ManyToMany
     verbalizes:
     - '{KnowledgeAsset} illustrates {EngineeringConcept}'
   - name: evidences
-    description: Only for synthetic test reports of the same program.
+    description: Only for synthetic test reports of the same program. Many-to-many; the official schema has no value for it, so multiplicity is not stated.
     roles:
     - concept: TestPlan
-    multiplicity: ManyToMany
     verbalizes:
     - '{KnowledgeAsset} evidences {TestPlan}'
   - name: depicts
-    description: Only for synthetic component images of the same program.
+    description: Only for synthetic component images of the same program. Many-to-many; the official schema has no value for it, so multiplicity is not stated.
     roles:
     - concept: Part
-    multiplicity: ManyToMany
     verbalizes:
     - '{KnowledgeAsset} depicts {Part}'
