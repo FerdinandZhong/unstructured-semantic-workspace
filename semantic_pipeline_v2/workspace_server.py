@@ -178,7 +178,11 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
             if re.fullmatch("[a-z0-9]+".join(map(re.escape, pattern.split("*"))), host)}
         origins = {f"http://{host}"} | ({f"https://{host}"} if host in public else set())
         origin = self.headers.get("Origin")
-        if (host not in allowed | public or self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}
+        # The page itself (no data in it) may be opened from another page: the workbench's application link and the
+        # return from its sign-in are top-level navigations the browser marks same-site or cross-site.
+        page = (not mutating and origin is None and urlsplit(getattr(self, "path", "") or "").path == "/"
+                and self.headers.get("Sec-Fetch-Mode") == "navigate" and self.headers.get("Sec-Fetch-Dest") == "document")
+        if (host not in allowed | public or (self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"} and not page)
                 or (origin is not None and origin not in origins)
                 or (mutating and origin is None)):
             self.send_json(403, {"error": "Same-origin loopback request required"})
@@ -297,6 +301,13 @@ class WorkspaceRequest(BaseHTTPRequestHandler):
         payload = asset.read_bytes()
         headers = []
         if name == "index.html":
+            if self.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+                # Opened from another page (`local_request` admits only that navigation): the SameSite=Strict session
+                # cookies were not sent, so the page is not served and no session is started here. This reply loads `/`
+                # again from this origin; that request carries the cookies.
+                self.reply(200, b'<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/"><title>Semantic Workspace</title>',
+                           "text/html; charset=utf-8", [("Content-Security-Policy", "frame-ancestors 'self'")])
+                return
             if RUNTIME_MARKER not in payload:
                 payload = payload.replace(b"</head>", RUNTIME_MARKER + b"</head>", 1)
             visited = re.search(rf"(?:^|;)\s*{VISITED_COOKIE}(?=\s|=|;|$)", self.headers.get("Cookie", ""))
